@@ -1,0 +1,11 @@
+# Keep exported operational snapshots out of public GitHub Pages repos
+data/
+sheets-import/
+legacy/
+PROMPT.md
+
+# OS and editor noise
+.DS_Store
+Thumbs.db
+*.log
+__pycache__/

@@ -1,0 +1,311 @@
+(function (root) {
+  'use strict';
+
+  const UNPLANNED_HEADERS = [
+    'Date',
+    'Ticket no.',
+    'Ticket link',
+    'Type',
+    'Description',
+    'Handled by',
+    'Minutes spent',
+    'Hours spent',
+    'Story points',
+    'Urgent',
+    'Request time',
+    'Requested by',
+    'Status',
+    'Delayed ticket no.',
+    'Delayed ticket link',
+    'Root cause / notes',
+    'App fix could remove it?',
+    'Counted in totals'
+  ];
+
+  const TICKET_HEADERS = [
+    'Ticket #',
+    'Title',
+    'PIC',
+    'Team',
+    'Stage',
+    'Health',
+    'Blocked',
+    'Kendala',
+    'Latest Update',
+    'Last Check-in',
+    'Stage Since',
+    'Redmine Link'
+  ];
+
+  function strCell(val) {
+    return { t: 's', v: String(val ?? '') };
+  }
+
+  function numCell(val) {
+    if (val === null || val === undefined || val === '') return strCell('');
+    const n = Number(val);
+    return Number.isFinite(n) ? { t: 'n', v: n } : strCell('');
+  }
+
+  function boolCell(val) {
+    return { t: 'b', v: Boolean(val) };
+  }
+
+  function linkCell(display, target) {
+    if (!display || !target) return strCell('');
+    return { t: 's', v: String(display), l: { Target: String(target) } };
+  }
+
+  function buildSheetFromCells(XLSX, headers, cellRows) {
+    const ws = {};
+    const totalRows = cellRows.length + 1;
+    const totalCols = headers.length;
+    const widths = headers.map((h) => String(h).length);
+
+    for (let c = 0; c < totalCols; c++) {
+      ws[XLSX.utils.encode_cell({ r: 0, c })] = strCell(headers[c]);
+    }
+
+    for (let r = 0; r < cellRows.length; r++) {
+      const row = cellRows[r];
+      for (let c = 0; c < totalCols; c++) {
+        const cell = row[c] || strCell('');
+        ws[XLSX.utils.encode_cell({ r: r + 1, c })] = cell;
+        const len = String(cell.v ?? '').length;
+        if (len > widths[c]) widths[c] = len;
+      }
+    }
+
+    ws['!ref'] = XLSX.utils.encode_range({
+      s: { r: 0, c: 0 },
+      e: { r: Math.max(0, totalRows - 1), c: Math.max(0, totalCols - 1) }
+    });
+    ws['!cols'] = widths.map((w) => ({ wch: Math.min(60, Math.max(10, w + 2)) }));
+    ws['!views'] = [{ state: 'frozen', ySplit: 1 }];
+    return ws;
+  }
+
+  function roundHours(minutes) {
+    return Math.round((minutes / 60) * 100) / 100;
+  }
+
+  function unplannedToCells(entries, rmBase, longQ) {
+    const sorted = [...entries].sort(
+      (a, b) => String(a.date || '').localeCompare(String(b.date || '')) || ((a.ts || 0) - (b.ts || 0))
+    );
+    return sorted.map((l) => {
+      const mins = l.minutes === null || l.minutes === undefined || l.minutes === '' ? null : Number(l.minutes);
+      const hrs = mins !== null && Number.isFinite(mins) ? roundHours(mins) : null;
+      const ticketNo = String(l.ticket || '');
+      const delayedNo = String(l.delayed || '');
+      return [
+        strCell(l.date || ''),
+        strCell(ticketNo),
+        ticketNo ? linkCell('#' + ticketNo, rmBase + encodeURIComponent(ticketNo)) : strCell(''),
+        strCell(l.type || ''),
+        strCell(l.desc || ''),
+        strCell(l.by || ''),
+        numCell(mins),
+        numCell(hrs),
+        numCell(l.sp),
+        boolCell(l.urgent),
+        strCell(l.reqTime || ''),
+        strCell(l.reqBy || ''),
+        strCell(l.status || ''),
+        strCell(delayedNo),
+        delayedNo ? linkCell('#' + delayedNo, rmBase + encodeURIComponent(delayedNo)) : strCell(''),
+        strCell(l.notes || ''),
+        strCell(l.appFix || ''),
+        strCell(longQ(l) ? 'Excluded (>8h)' : 'Yes')
+      ];
+    });
+  }
+
+  function buildSummarySheet(XLSX, entries, opts) {
+    const longExcluded = entries.filter(opts.longQ);
+    const counted = entries.filter((l) => !opts.longQ(l));
+    const sumMin = (arr) => arr.reduce((acc, x) => acc + (Number(x.minutes) || 0), 0);
+    const totalMin = sumMin(counted);
+    const urgentCount = counted.filter((l) => l.urgent).length;
+
+    const rows = [
+      [strCell('From'), strCell(opts.from || ''), strCell(''), strCell(''), strCell('')],
+      [strCell('To'), strCell(opts.to || ''), strCell(''), strCell(''), strCell('')],
+      [strCell('Counted entries'), numCell(counted.length), strCell(''), strCell(''), strCell('')],
+      [strCell('Excluded entries (>8h)'), numCell(longExcluded.length), strCell(''), strCell(''), strCell('')],
+      [strCell('Total counted hours'), numCell(roundHours(totalMin)), strCell(''), strCell(''), strCell('')],
+      [strCell('Urgent requests'), numCell(urgentCount), strCell(''), strCell(''), strCell('')],
+      [strCell(''), strCell(''), strCell(''), strCell(''), strCell('')],
+      [strCell('By work type'), strCell('Requests'), strCell('Minutes'), strCell('Hours'), strCell('Share %')]
+    ];
+
+    for (const t of opts.types) {
+      const sub = counted.filter((l) => l.type === t.n);
+      const m = sumMin(sub);
+      const share = totalMin > 0 ? Math.round((m / totalMin) * 1000) / 10 : 0;
+      rows.push([strCell(t.n), numCell(sub.length), numCell(m), numCell(roundHours(m)), numCell(share)]);
+    }
+
+    rows.push([strCell(''), strCell(''), strCell(''), strCell(''), strCell('')]);
+    rows.push([strCell('By person'), strCell('Requests'), strCell('Minutes'), strCell('Hours'), strCell('Share %')]);
+
+    for (const p of opts.internalPeople) {
+      const sub = counted.filter((l) => l.by === p);
+      const m = sumMin(sub);
+      const share = totalMin > 0 ? Math.round((m / totalMin) * 1000) / 10 : 0;
+      rows.push([strCell(p), numCell(sub.length), numCell(m), numCell(roundHours(m)), numCell(share)]);
+    }
+
+    rows.push([strCell(''), strCell(''), strCell(''), strCell(''), strCell('')]);
+    rows.push([strCell('By requester'), strCell('Requests'), strCell('Minutes'), strCell('Hours'), strCell('')]);
+
+    const byReq = new Map();
+    for (const l of counted) {
+      const req = String(l.reqBy || 'Unknown').trim() || 'Unknown';
+      const rec = byReq.get(req) || { req, count: 0, mins: 0 };
+      rec.count += 1;
+      rec.mins += Number(l.minutes) || 0;
+      byReq.set(req, rec);
+    }
+    const reqRows = [...byReq.values()].sort((a, b) => b.mins - a.mins || b.count - a.count);
+    for (const r of reqRows) {
+      rows.push([strCell(r.req), numCell(r.count), numCell(r.mins), numCell(roundHours(r.mins)), strCell('')]);
+    }
+
+    return buildSheetFromCells(XLSX, ['Metric', 'Value', 'Minutes', 'Hours', 'Share %'], rows);
+  }
+
+  function buildUnplannedWorkbook(XLSX, opts) {
+    const wb = XLSX.utils.book_new();
+    const filteredCells = unplannedToCells(opts.filtered, opts.rmBase, opts.longQ);
+    const wsMain = buildSheetFromCells(XLSX, UNPLANNED_HEADERS, filteredCells);
+    XLSX.utils.book_append_sheet(wb, wsMain, 'Unplanned log');
+
+    const wsSummary = buildSummarySheet(XLSX, opts.filtered, opts);
+    XLSX.utils.book_append_sheet(wb, wsSummary, 'Summary');
+
+    if (opts.isFiltered && Array.isArray(opts.all)) {
+      const allCells = unplannedToCells(opts.all, opts.rmBase, opts.longQ);
+      const wsAll = buildSheetFromCells(XLSX, UNPLANNED_HEADERS, allCells);
+      XLSX.utils.book_append_sheet(wb, wsAll, 'All entries');
+    }
+
+    const from = opts.from || 'start';
+    const to = opts.to || 'end';
+    return {
+      workbook: wb,
+      filename: `marvel-unplanned-${from}_to_${to}.xlsx`,
+      rowCount: opts.filtered.length
+    };
+  }
+
+  function ticketsToCells(list, opts) {
+    return list.map((t) => {
+      const h = opts.healthOf(t);
+      const no = String(t.no || '');
+      return [
+        strCell(no ? '#' + no : ''),
+        strCell(t.title || ''),
+        strCell(t.pic || ''),
+        strCell(t.team || opts.teamOf(t.pic) || ''),
+        strCell(opts.stageLabel(t.status)),
+        strCell(opts.healthLabels[h] || 'Closed'),
+        boolCell(t.blocked),
+        strCell(t.kendala || ''),
+        strCell(t.update || ''),
+        strCell(t.updatedOn || ''),
+        strCell(t.statusSince || ''),
+        no ? linkCell('#' + no, opts.rmBase + encodeURIComponent(no)) : strCell('')
+      ];
+    });
+  }
+
+  function buildTicketsWorkbook(XLSX, opts) {
+    const wb = XLSX.utils.book_new();
+    const activeCells = ticketsToCells(opts.active, opts);
+    const wsActive = buildSheetFromCells(XLSX, TICKET_HEADERS, activeCells);
+    XLSX.utils.book_append_sheet(wb, wsActive, 'Active board');
+
+    const archiveCells = ticketsToCells(opts.archived, opts);
+    const wsArchive = buildSheetFromCells(XLSX, TICKET_HEADERS, archiveCells);
+    XLSX.utils.book_append_sheet(wb, wsArchive, 'Archive');
+
+    return {
+      workbook: wb,
+      filename: `marvel-sprint-board-${opts.todayStr}.xlsx`,
+      rowCount: opts.active.length + opts.archived.length
+    };
+  }
+
+  function csvEscape(val) {
+    const s = String(val ?? '');
+    if (/[",\r\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+    return s;
+  }
+
+  function buildCsvFallback(headers, cellRows) {
+    const lines = [headers.map(csvEscape).join(',')];
+    for (const row of cellRows) {
+      lines.push(row.map((c) => csvEscape(c.v)).join(','));
+    }
+    return '\uFEFF' + lines.join('\r\n');
+  }
+
+  function triggerDownload(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function exportUnplannedExcel(opts) {
+    if (!opts.filtered || opts.filtered.length === 0) {
+      return { exported: false, reason: 'empty' };
+    }
+    if (root.XLSX) {
+      const { workbook, filename, rowCount } = buildUnplannedWorkbook(root.XLSX, opts);
+      root.XLSX.writeFile(workbook, filename);
+      return { exported: true, format: 'xlsx', filename, rowCount };
+    }
+    const cells = unplannedToCells(opts.filtered, opts.rmBase, opts.longQ);
+    const csv = buildCsvFallback(UNPLANNED_HEADERS, cells);
+    const filename = `marvel-unplanned-${opts.from || 'start'}_to_${opts.to || 'end'}.csv`;
+    triggerDownload(new Blob([csv], { type: 'text/csv;charset=utf-8' }), filename);
+    return { exported: true, format: 'csv', filename, rowCount: opts.filtered.length };
+  }
+
+  function exportTicketsExcel(opts) {
+    const total = (opts.active?.length || 0) + (opts.archived?.length || 0);
+    if (total === 0) {
+      return { exported: false, reason: 'empty' };
+    }
+    if (root.XLSX) {
+      const { workbook, filename, rowCount } = buildTicketsWorkbook(root.XLSX, opts);
+      root.XLSX.writeFile(workbook, filename);
+      return { exported: true, format: 'xlsx', filename, rowCount };
+    }
+    const cells = ticketsToCells([...opts.active, ...opts.archived], opts);
+    const csv = buildCsvFallback(TICKET_HEADERS, cells);
+    const filename = `marvel-sprint-board-${opts.todayStr}.csv`;
+    triggerDownload(new Blob([csv], { type: 'text/csv;charset=utf-8' }), filename);
+    return { exported: true, format: 'csv', filename, rowCount: total };
+  }
+
+  root.MarvelExporter = {
+    UNPLANNED_HEADERS,
+    TICKET_HEADERS,
+    buildUnplannedWorkbook,
+    buildTicketsWorkbook,
+    buildCsvFallback,
+    exportUnplannedExcel,
+    exportTicketsExcel
+  };
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = root.MarvelExporter;
+  }
+})(typeof window !== 'undefined' ? window : globalThis);

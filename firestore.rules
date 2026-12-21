@@ -1,0 +1,33 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedInEmail() {
+      return request.auth != null && request.auth.token.email != null
+        ? request.auth.token.email.lower()
+        : '';
+    }
+
+    function isInternal() {
+      return signedInEmail() in [
+        'william.antony@simasjiwa.co.id',
+        'pengky@simasjiwa.co.id',
+        'silviana.putri@simasjiwa.co.id'
+      ];
+    }
+
+    function isTeam() {
+      return isInternal() || signedInEmail() in [
+        'slamet.yulianto@example.com',
+        'zulkifli.machmur@example.com'
+      ];
+    }
+
+    match /tickets/{ticketId} {
+      allow read, write: if isTeam();
+    }
+
+    match /unplanned/{entryId} {
+      allow read, write: if isInternal();
+    }
+  }
+}
