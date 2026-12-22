@@ -44,6 +44,7 @@ function createMockFirebaseSdk(initialCollections, deniedCollections = new Set()
   function emitCollection(col) {
     const map = store.get(col) || new Map();
     const snap = {
+      metadata: { fromCache: false, hasPendingWrites: false },
       docs: [...map.entries()].map(([id, data]) => ({
         id,
         data: () => ({ ...data })
@@ -91,7 +92,7 @@ function createMockFirebaseSdk(initialCollections, deniedCollections = new Set()
         listeners.set(name, new Set());
       }
       return {
-        onSnapshot(cb, errCb) {
+        onSnapshot(options, cb, errCb) {
           if (deniedCollections.has(name)) {
             const err = new Error('Missing or insufficient permissions.');
             err.code = 'permission-denied';
@@ -143,7 +144,7 @@ function createMockFirebaseSdk(initialCollections, deniedCollections = new Set()
     firestore: () => firestore
   };
 
-  return { sdk, store, resetEmailsSent };
+  return { sdk, store, resetEmailsSent, listeners };
 }
 
 async function testFirebaseAdapter() {
@@ -169,6 +170,10 @@ async function testFirebaseAdapter() {
     snapTickets = s.docs.map((d) => ({ id: d.id, ...d.data() }));
   });
   assert.equal(snapTickets.length, 32);
+  const [deliver] = mock.listeners.get('tickets');
+  deliver({ docs: [], metadata: { fromCache: true, hasPendingWrites: false } });
+  deliver({ docs: [], metadata: { fromCache: false, hasPendingWrites: true } });
+  assert.equal(snapTickets.length, 32, 'Ignore cached and unconfirmed snapshots');
 
   await db.doc('tickets/99901').set({
     no: '99901',
@@ -197,6 +202,8 @@ async function testFirebaseAdapter() {
   await db.doc('tickets/99901').delete();
   assert.equal(snapTickets.length, 32);
   unsub();
+  deliver({ docs: [], metadata: { fromCache: false, hasPendingWrites: false } });
+  assert.equal(snapTickets.length, 32, 'Ignore a queued snapshot after access ends');
 
   // 2. Permission-denied gating for outsourced developer
   const restricted = createMockFirebaseSdk(
