@@ -72,7 +72,7 @@ function createMockFirebaseSdk(initialCollections, deniedCollections = new Set()
       return { user: authUser };
     },
     async signInWithPopup() {
-      authUser = { email: 'william.antony@simasjiwa.co.id' };
+      authUser = { email: 'team1@example.test' };
       for (const cb of authListeners) cb(authUser);
       return { user: authUser };
     },
@@ -155,15 +155,15 @@ async function testFirebaseAdapter() {
   });
   const { auth, db } = FirebaseDb.createFirebaseAdapter(mock.sdk, { apiKey: 'k', projectId: 'p' });
 
-  await assert.rejects(() => auth.signIn('william.antony@simasjiwa.co.id', 'bad'), /Incorrect email or password/);
-  await auth.signIn('william.antony@simasjiwa.co.id', 'secret123');
-  assert.equal(auth.currentUser().email, 'william.antony@simasjiwa.co.id');
+  await assert.rejects(() => auth.signIn('team1@example.test', 'bad'), /Incorrect email or password/);
+  await auth.signIn('team1@example.test', 'secret123');
+  assert.equal(auth.currentUser().email, 'team1@example.test');
   await auth.signOut();
   await auth.signInWithGoogle();
-  assert.equal(auth.currentUser().email, 'william.antony@simasjiwa.co.id');
+  assert.equal(auth.currentUser().email, 'team1@example.test');
 
-  await auth.sendPasswordReset('william.antony@simasjiwa.co.id');
-  assert.deepEqual(mock.resetEmailsSent, ['william.antony@simasjiwa.co.id']);
+  await auth.sendPasswordReset('team1@example.test');
+  assert.deepEqual(mock.resetEmailsSent, ['team1@example.test']);
 
   let snapTickets = [];
   const unsub = db.collection('tickets').onSnapshot((s) => {

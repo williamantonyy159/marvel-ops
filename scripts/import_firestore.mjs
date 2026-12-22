@@ -8,8 +8,8 @@
  *
  * Usage:
  *   node scripts/import_firestore.mjs --dry-run
- *   node scripts/import_firestore.mjs --email william.antony@simasjiwa.co.id --password YOUR_PASS
- *   node scripts/import_firestore.mjs --email william.antony@simasjiwa.co.id --password YOUR_PASS --verify
+ *   node scripts/import_firestore.mjs --email team1@example.test --password YOUR_PASS
+ *   node scripts/import_firestore.mjs --email team1@example.test --password YOUR_PASS --verify
  */
 import fs from 'node:fs';
 import path from 'node:path';
