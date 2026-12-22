@@ -92,6 +92,11 @@ header .sp{flex:1}
 .hbtn:hover{border-color:var(--head-ink);background:color-mix(in srgb,var(--head-ink) 10%,transparent)}
 .authform{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,260px));gap:10px;align-items:end;margin-top:12px}
 .authacts{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+.access-row{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:16px 0;border-top:1px solid var(--line)}
+.access-row strong{flex:1 1 240px;overflow-wrap:anywhere}
+.access-row select.in{width:auto}
+.access-row small{display:block;color:var(--mute);font-weight:400}
+.authacts .btn:disabled,.access-row .btn:disabled{opacity:.6;cursor:wait}
 @media(max-width:700px){header .wrap{padding-block:4px}header .sp{display:none}}
 </style>
 <header><div class="wrap">
@@ -448,6 +453,8 @@ function health(t){if(isClosed(t))return 'done';const s=stage(t.status);if(t.blo
 function hText(t,h){if(h==='fresh')return `Fresh · ${ago(t.updatedOn)}`;if(h==='due')return t.updatedOn?`Due · last ${ago(t.updatedOn)}`:'Due · no check-in';if(h==='wait'){const d=since(t.statusSince||t.updatedOn);return d===null?'':`in ${slabel(t.status)} ${d}d`}if(h==='blocked')return 'Blocked';return 'Nothing left for dev'}
 let db=null,auth=null,tickets=[],logs=[],canBoard=null,canLog=null,boardReady=false,logReady=false;
 let authState='loading',authError='',authInfo='',authEmail='',unsubs=[];
+let accessStatus='',reviewQueue=null,stopAccess=null,stopQueue=null;
+const canEditBoard=()=>canBoard===true&&['legacy','editor'].includes(accessStatus);
 let view='board',pic='',editLog=null,editT=null,devOnly=false,shown=25;
 let rPreset='week',rFrom='',rTo='';
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem('mops.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('mops.'+k,JSON.stringify(v))}catch{}}};
@@ -504,7 +511,10 @@ function updateConn(){
   if(authState==='unconfigured'){$('conn').textContent='Setup required';return}
   if(authState==='loading'){$('conn').textContent='Connecting…';return}
   if(authState==='signed_out'){$('conn').textContent='Signed out';return}
-  if(view==='board'&&canBoard===true){$('conn').textContent=boardReady?`${tickets.length} tickets · live`:'Loading tickets…';return}
+  if(reviewQueue){$('conn').textContent='Access review';return}
+  if(accessStatus==='verify'){$('conn').textContent='Verify email';return}
+  if(accessStatus==='pending'){$('conn').textContent='Awaiting approval';return}
+  if(view==='board'&&canBoard===true){$('conn').textContent=`${tickets.length} tickets · live${accessStatus==='viewer'?' · View only':''}`;return}
   if((view==='unplanned'||view==='pulse')&&canLog===true){$('conn').textContent=logReady?`${logs.length} entries · live`:'Loading entries…';return}
   if((MODE==='board'&&boardReady)||(MODE==='internal'&&logReady)||(MODE==='auto'&&boardReady&&logReady)){$('conn').textContent='No access';return}
   $('conn').textContent='Checking access…';
@@ -525,7 +535,7 @@ function render(){
   if(!ok.length){
     for(const v of['board','unplanned','pulse'])$('v-'+v).hidden=true;
     const done=(MODE==='board'&&boardReady)||(MODE==='internal'&&logReady)||(MODE==='auto'&&boardReady&&logReady);
-    if(done&&MODE==='internal'&&canLog===false){
+    if(done&&MODE==='internal'&&canLog===false&&!reviewQueue&&['viewer','editor'].includes(accessStatus)){
       $('v-unplanned').hidden=false;$('unplLocked').hidden=false;$('unplBody').hidden=$('rangeU').hidden=true;
     }
     updateConn();band();return;
@@ -591,14 +601,14 @@ function band(){
     return;
   }
   if(authState==='signed_out'){
-    b.innerHTML=`<div class="bhead"><b>Sign in</b><span>Sign in with your Google account or team email to open Marvel ops.</span></div>${authError?`<p class="bsub" style="color:var(--bad)">${esc(authError)}</p>`:''}${authInfo?`<p class="bsub" style="color:var(--good)">${esc(authInfo)}</p>`:''}<div class="authacts"><button type="button" class="btn pri" id="googleSignInBtn">Sign in with Google</button></div><details style="margin-top:14px"><summary class="muted" style="cursor:pointer;font-size:14px">Or sign in with email and password</summary><form id="authForm" class="authform"><div><label class="lab" for="auth_email">Email</label><input class="in" id="auth_email" type="email" autocomplete="email" required value="${esc(authEmail)}" placeholder="name@simasjiwa.co.id"></div><div><label class="lab" for="auth_pass">Password</label><input class="in" id="auth_pass" type="password" autocomplete="current-password" required placeholder="Password"></div><div class="authacts" style="margin:0"><button type="submit" class="btn" id="authSubmitBtn">Sign in</button><button type="button" class="btn ghost" id="authResetBtn">Reset password</button></div></form></details>`;
+    b.innerHTML=`<div class="bhead"><b>Sign in</b><span>Sign in to open Marvel ops or request sprint board access.</span></div>${authError?`<p class="bsub" style="color:var(--bad)">${esc(authError)}</p>`:''}${authInfo?`<p class="bsub" style="color:var(--good)">${esc(authInfo)}</p>`:''}<div class="authacts"><button type="button" class="btn pri" id="googleSignInBtn">Sign in with Google</button></div><details style="margin-top:14px"><summary class="muted" style="cursor:pointer;font-size:14px">Or sign in with email and password</summary><form id="authForm" class="authform"><div><label class="lab" for="auth_email">Email</label><input class="in" id="auth_email" type="email" autocomplete="email" required value="${esc(authEmail)}" placeholder="name@example.com"></div><div><label class="lab" for="auth_pass">Password</label><input class="in" id="auth_pass" type="password" autocomplete="current-password" required placeholder="Password"></div><div class="authacts" style="margin:0"><button type="submit" class="btn" id="authSubmitBtn">Sign in</button><button type="button" class="btn ghost" id="authResetBtn">Reset password</button><button type="submit" class="btn" id="authCreateBtn">Create account</button></div></form></details>`;
     return;
   }
   const ok=allowedViews();
   const done=(MODE==='board'&&boardReady)||(MODE==='internal'&&logReady)||(MODE==='auto'&&boardReady&&logReady);
   if(!ok.length){
-    if(done){
-      b.innerHTML=`<div class="bhead"><b>No access</b><span>${esc(authEmail||'This account')} is not listed in the team access rules. Ask William to add your email, or sign out and use another account.</span></div>`;
+    if(done||accessStatus==='verify'||accessStatus==='error'||reviewQueue){
+      renderAccess(b);
     }else{
       b.innerHTML='<div class="bhead"><b>–</b><span>Checking access…</span></div>';
     }
@@ -619,24 +629,25 @@ function band(){
 function renderBoard(){
   const counts={};tickets.filter(t=>!isClosed(t)).forEach(t=>counts[t.pic]=(counts[t.pic]||0)+1);
   $('picBar').innerHTML=`<button class="chip np" aria-pressed="${!pic}" data-p="">Everyone</button>`+PEOPLE.map(p=>`<button class="chip" aria-pressed="${pic===p.n}" data-p="${esc(p.n)}" data-tip="${esc((counts[p.n]||0)+' open tickets (not archived)')}">${av(p.n)}${esc(p.s||p.n)} <span class="muted">${counts[p.n]||0}</span></button>`).join('')+`<button class="chip np" id="devOnly" aria-pressed="${devOnly}" data-tip="Hide the waiting stages and show only On Development and SIT">Dev stages only</button><span style="flex:1"></span><button class="btn" id="copyT" type="button">Copy for Sheets</button><button class="btn" id="exportT" type="button">Export Excel</button><button class="btn pri" id="newT" type="button">+ Ticket</button>`;
+  $('newT').hidden=!canEditBoard();
   const list=tickets.filter(t=>!pic||t.pic===pic);
   const rank={blocked:0,due:1,fresh:2,wait:3,done:4};
   $('board').innerHTML=STAGES.filter(s=>!devOnly||s.kind==='dev').map(s=>{
     const cs=list.filter(t=>!isClosed(t)&&t.status===s.k).map(t=>({t,h:health(t)})).sort((a,b)=>rank[a.h]-rank[b.h]||((since(b.t.updatedOn)??99)-(since(a.t.updatedOn)??99)));
-    return `<section class="col k-${s.kind}" data-s="${esc(s.k)}"><header><h3>${esc(s.l||s.k)}<b>${cs.length}</b></h3><small>${esc(s.sub)}</small></header><div class="cards">${cs.length?cs.map(x=>card(x.t,x.h)).join(''):'<div class="empty">Drop a card here</div>'}</div></section>`}).join('');
+    return `<section class="col k-${s.kind}" data-s="${esc(s.k)}"><header><h3>${esc(s.l||s.k)}<b>${cs.length}</b></h3><small>${esc(s.sub)}</small></header><div class="cards">${cs.length?cs.map(x=>card(x.t,x.h)).join(''):`<div class="empty">${canEditBoard()?'Drop a card here':'No tickets'}</div>`}</div></section>`}).join('');
   const cl=list.filter(isClosed);
   $('closedSum').textContent=`Archive: Review, Complete, Closed (${cl.length})`;
   $('closedList').innerHTML=cl.map(t=>`<div class="crow" data-id="${esc(t.id)}">${av(t.pic)}<b>#${esc(t.no)}</b><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.title)}</span><span class="tag">${esc(t.status)}</span></div>`).join('')||'<p class="muted">Nothing archived. Set a ticket\'s stage to Review, Complete or Closed to move it here.</p>';
 }
-function card(t,h){const H_=HEALTH[h];const w=h==='wait';return `<article class="card" style="--hc:${w?'var(--line)':H_.c}" draggable="true" data-id="${esc(t.id)}" data-tip="${esc((t.update?'Latest: '+t.update:'No update text yet')+'\nStage: '+slabel(t.status)+(t.updatedOn?'\nLast check-in: '+fd(t.updatedOn):''))}"><div class="no">#${esc(t.no)} ${t.blocked?'<span class="tag red">Blocked</span>':''}</div><div class="tt">${esc(t.title)}</div>${t.blocked&&t.kendala?`<div class="kd">${esc(t.kendala)}</div>`:''}<div class="ft">${av(t.pic)}<span>${esc(pname(t.pic))}</span><span class="sp"></span>${w?`<span class="wt muted" style="font-size:12px">${esc(hText(t,h))}</span>`:`<span class="hl"><i class="dot ${h}" style="background:${H_.c}"></i>${esc(hText(t,h))}</span>`}</div></article>`}
+function card(t,h){const H_=HEALTH[h];const w=h==='wait';return `<article class="card" style="--hc:${w?'var(--line)':H_.c}" draggable="${canEditBoard()}" data-id="${esc(t.id)}" data-tip="${esc((t.update?'Latest: '+t.update:'No update text yet')+'\nStage: '+slabel(t.status)+(t.updatedOn?'\nLast check-in: '+fd(t.updatedOn):''))}"><div class="no">#${esc(t.no)} ${t.blocked?'<span class="tag red">Blocked</span>':''}</div><div class="tt">${esc(t.title)}</div>${t.blocked&&t.kendala?`<div class="kd">${esc(t.kendala)}</div>`:''}<div class="ft">${av(t.pic)}<span>${esc(pname(t.pic))}</span><span class="sp"></span>${w?`<span class="wt muted" style="font-size:12px">${esc(hText(t,h))}</span>`:`<span class="hl"><i class="dot ${h}" style="background:${H_.c}"></i>${esc(hText(t,h))}</span>`}</div></article>`}
 $('picBar').addEventListener('click',e=>{if(e.target.closest('#devOnly')){devOnly=!devOnly;LS.set('devOnly',devOnly);renderBoard();return}const b=e.target.closest('[data-p]');if(b){pic=b.dataset.p;renderBoard();return}if(e.target.id==='newT')openT(null);if(e.target.id==='copyT')copyTickets();if(e.target.id==='exportT')exportTickets()});
 $('board').addEventListener('click',e=>{const c=e.target.closest('.card');if(c)openT(c.dataset.id)});
 $('closedList').addEventListener('click',e=>{const c=e.target.closest('.crow');if(c)openT(c.dataset.id)});
 let dragId=null;
-$('board').addEventListener('dragstart',e=>{const c=e.target.closest('.card');if(!c)return;tip.hidden=true;dragId=c.dataset.id;c.classList.add('drag');e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',dragId)});
+$('board').addEventListener('dragstart',e=>{if(!canEditBoard())return;const c=e.target.closest('.card');if(!c)return;tip.hidden=true;dragId=c.dataset.id;c.classList.add('drag');e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',dragId)});
 $('board').addEventListener('dragend',e=>{e.target.closest?.('.card')?.classList.remove('drag');document.querySelectorAll('.col.over').forEach(c=>c.classList.remove('over'))});
 $('board').addEventListener('dragover',e=>{const c=e.target.closest('.col');if(!c||!dragId)return;e.preventDefault();document.querySelectorAll('.col.over').forEach(x=>x!==c&&x.classList.remove('over'));c.classList.add('over')});
-$('board').addEventListener('drop',async e=>{const c=e.target.closest('.col');if(!c||!dragId)return;e.preventDefault();c.classList.remove('over');const t=tickets.find(x=>x.id===dragId);const s=c.dataset.s;dragId=null;if(!t||t.status===s)return;
+$('board').addEventListener('drop',async e=>{if(!canEditBoard())return;const c=e.target.closest('.col');if(!c||!dragId)return;e.preventDefault();c.classList.remove('over');const t=tickets.find(x=>x.id===dragId);const s=c.dataset.s;dragId=null;if(!t||t.status===s)return;
   const prev={status:t.status,updatedOn:t.updatedOn,statusSince:t.statusSince};
   Object.assign(t,{status:s,updatedOn:today(),statusSince:today()});renderBoard();band();
   try{await db.doc('tickets/'+t.id).update({status:s,updatedOn:today(),statusSince:today()});toast(`#${esc(t.no)} moved to <i>${esc(slabel(s))}</i>`)}catch(err){Object.assign(t,prev);renderBoard();band();toast('Could not save. You may only have view access.')}});
@@ -653,12 +664,18 @@ function openT(id){
   $('t_update').value=t?.update||'';$('t_blocked').checked=!!t?.blocked;$('t_kendala').value=t?.kendala||'';
   $('kWrap').hidden=!$('t_blocked').checked;
   $('tMeta').textContent=t?(t.updatedOn?`Last check-in ${fd(t.updatedOn)}. Saving counts as today's check-in.`:'No check-in yet. Saving counts as today\'s check-in.'):'';
-  $('tDel').hidden=!t;$('tSave').textContent=t?'Save check-in':'Add ticket';
+  const editable=canEditBoard();
+  for(const field of $('tform').querySelectorAll('input,select,textarea'))field.disabled=!editable;
+  $('qup').hidden=$('tSave').hidden=!editable;
+  $('tCancel').textContent=editable?'Cancel':'Close';
+  if(!editable)$('tMeta').textContent='View only';
+  $('tDel').hidden=!editable||!t;$('tSave').textContent=t?'Save check-in':'Add ticket';
   $('tdlg').showModal();
 }
 $('t_blocked').addEventListener('change',()=>{$('kWrap').hidden=!$('t_blocked').checked});
 $('tCancel').addEventListener('click',()=>$('tdlg').close());
 $('tSave').addEventListener('click',async()=>{
+  if(!canEditBoard())return;
   const no=digits($('t_no').value);const title=$('t_title').value.trim();const p=document.querySelector('input[name=t_pic]:checked')?.value;
   if(!no||!title||!p){toast('Ticket #, title and PIC are needed');return}
   const status=$('t_status').value;
@@ -671,7 +688,7 @@ $('tSave').addEventListener('click',async()=>{
     $('tdlg').close();toast(`#${esc(no)} checked in · <i>fresh</i>`);
   }catch(err){toast('Could not save. You may only have view access.')}finally{btn.disabled=false}
 });
-$('tDel').addEventListener('click',async()=>{if(!editT)return;const b=$('tDel');if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap again to delete';setTimeout(()=>{b.dataset.armed='';b.textContent='Delete'},3000);return}
+$('tDel').addEventListener('click',async()=>{if(!canEditBoard()||!editT)return;const b=$('tDel');if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap again to delete';setTimeout(()=>{b.dataset.armed='';b.textContent='Delete'},3000);return}
   try{await db.doc('tickets/'+editT.id).delete();$('tdlg').close();toast('Ticket removed')}catch{toast('Could not delete')}});
 
 /* column chart (stacked by type) */
@@ -875,32 +892,138 @@ function isConfigured(){
 function teardownSubs(){
   unsubs.forEach(u=>{try{u()}catch{}});
   unsubs=[];
+  $('tdlg').close();$('tform').reset();editT=null;dragId=null;
+  resetComposer();
+  for(const id of ['board','picBar','closedList','closedSum','logList','weekChart','weekLead','reqList','pgrid'])$(id).replaceChildren();
+  tip.hidden=true;
   tickets=[];logs=[];canBoard=null;canLog=null;boardReady=false;logReady=false;
 }
 
+function renderAccess(b){
+  if(reviewQueue){
+    const pending=reviewQueue.filter(r=>r.status==='pending').length;
+    b.innerHTML=`<div class="bhead"><b>Access requests</b><span role="status">${pending} pending</span></div>
+      <p>Viewers can read the sprint board. Editors can also add, change and delete tickets. Neither role includes Unplanned work or Pulse.</p>
+      ${reviewQueue.map(r=>`<div class="access-row" data-uid="${esc(r.uid)}">
+        <strong>${esc(r.email)}<small>${esc(r.status)}</small></strong>
+        <select class="in" aria-label="Role for ${esc(r.email)}">
+          <option value="viewer">Viewer</option><option value="editor" ${r.status==='editor'?'selected':''}>Editor</option>
+        </select>
+        <button class="btn pri" data-action="approve">${['viewer','editor'].includes(r.status)?'Save role':'Approve'}</button>
+        ${r.status==='denied'?'':`<button class="btn danger" data-action="deny">${r.status==='pending'?'Deny':'Revoke'}</button>`}
+      </div>`).join('')||'<p class="muted">New requests will appear here.</p>'}`;
+    return;
+  }
+  const states={
+    verify:['Verify your email','Send a verification link, open it in your inbox, then return here to continue.'],
+    pending:['Request pending','You’ll get access here as soon as your request is approved.'],
+    denied:['Access denied','Contact the reviewer if you need this decision reconsidered.'],
+    error:['Could not check access','Check your connection and try again.'],
+    viewer:['Board access only','Your role gives you access to the sprint board.'],
+    editor:['Board access only','Your role gives you access to the sprint board.'],
+    new:['Request access','Ask for access to the sprint board. The reviewer will choose your role.']
+  };
+  const [title,description]=states[accessStatus]||states.error;
+  b.innerHTML=`<div class="bhead" role="status"><b>${title}</b><span>${description}</span></div>
+    <p class="muted" style="overflow-wrap:anywhere">Signed in as ${esc(authEmail)}</p>
+    <div class="authacts">
+      ${accessStatus==='new'?'<button class="btn pri" data-action="request">Request access</button>':''}
+      ${accessStatus==='verify'?'<button class="btn pri" data-action="send">Send verification email</button><button class="btn" data-action="refresh">I’ve verified my email</button>':''}
+      ${accessStatus==='error'?'<button class="btn" data-action="retry">Try again</button>':''}
+    </div>`;
+}
+
+function startSession(user){
+  stopAccess?.();stopQueue?.();teardownSubs();
+  reviewQueue=null;accessStatus='';
+  authState=user?'signed_in':'signed_out';
+  authEmail=user?.email||'';
+  authError='';authInfo='';
+  if(!user){render();return}
+  if(!user.emailVerified){accessStatus='verify';render();return}
+  render();
+  const fail=()=>{
+    teardownSubs();reviewQueue=null;accessStatus='error';render();
+  };
+  stopAccess=db.watchAccess(user,request=>{
+    stopQueue?.();teardownSubs();reviewQueue=null;
+    if(request){
+      accessStatus=request.email===authEmail.toLowerCase()?request.status:'denied';
+      if(accessStatus==='viewer'||accessStatus==='editor')subscribeCollections();
+      else{boardReady=logReady=true;render()}
+      return;
+    }
+    // Only the verified reviewer may list requests. Other users retain the
+    // original collection-based checks for existing team membership.
+    accessStatus='new';
+    stopQueue=db.collection('accessRequests').onSnapshot(s=>{
+      reviewQueue=s.docs.map(d=>({uid:d.id,...d.data()}))
+        .sort((a,b)=>Number(b.status==='pending')-Number(a.status==='pending')||a.email.localeCompare(b.email));
+      render();
+    },err=>{
+      if(!reviewQueue&&window.FirebaseDb.isPermissionDenied(err))subscribeCollections();
+      else fail();
+    });
+    render();
+  },fail);
+}
+
+$('band').addEventListener('click',async e=>{
+  const btn=e.target.closest('button[data-action]');
+  if(!btn)return;
+  const user=auth.currentUser();
+  const action=btn.dataset.action;
+  const row=btn.closest('.access-row');
+  const buttons=(row||btn.parentElement).querySelectorAll('button');
+  buttons.forEach(b=>b.disabled=true);
+  try{
+    if(action==='retry')startSession(user);
+    if(action==='send'){
+      await auth.sendVerification();
+      toast('Verification email sent. Check your inbox.');
+    }
+    if(action==='refresh'){
+      const refreshed=await auth.refreshVerification();
+      if(user.uid!==auth.currentUser()?.uid)return;
+      if(refreshed.emailVerified)startSession(refreshed);
+      else toast('Open the verification link first, then try again.');
+    }
+    if(action==='request')await db.requestAccess();
+    if(row){
+      const status=action==='deny'?'denied':row.querySelector('select').value;
+      await db.reviewAccess(row.dataset.uid,status);
+      toast('Access updated');
+    }
+  }catch{
+    toast('Could not complete this action. Please try again.');
+  }finally{buttons.forEach(b=>b.disabled=false)}
+});
+
 function subscribeCollections(){
-  teardownSubs();
   if(MODE!=='internal'){
     unsubs.push(db.collection('tickets').onSnapshot(s=>{
+      if(accessStatus==='new')accessStatus='legacy';
       canBoard=true;boardReady=true;
       tickets=s.docs.map(d=>{const x={id:d.id,...d.data()};x.status=norm(x.status);return x});
       route();
     },err=>{
-      if(window.FirebaseDb.isPermissionDenied(err)){canBoard=false;boardReady=true;route();return}
-      $('conn').textContent='Could not load tickets';
+      tickets=[];canBoard=false;boardReady=true;
+      if(accessStatus==='legacy'||!window.FirebaseDb.isPermissionDenied(err))accessStatus='error';
+      route();
     }));
   }else{
     canBoard=false;boardReady=true;
   }
 
-  if(MODE!=='board'){
+  if(MODE!=='board'&&accessStatus==='new'){
     unsubs.push(db.collection('unplanned').onSnapshot(s=>{
       canLog=true;logReady=true;
       logs=s.docs.map(d=>({id:d.id,...d.data()}));
       route();
     },err=>{
-      if(window.FirebaseDb.isPermissionDenied(err)){canLog=false;logReady=true;route();return}
-      $('conn').textContent='Could not load entries';
+      logs=[];canLog=false;logReady=true;
+      if(!window.FirebaseDb.isPermissionDenied(err))accessStatus='error';
+      route();
     }));
   }else{
     canLog=false;logReady=true;
@@ -911,12 +1034,13 @@ function subscribeCollections(){
 $('band').addEventListener('submit',async e=>{
   if(e.target.id!=='authForm')return;
   e.preventDefault();
-  const emailEl=$('auth_email'),passEl=$('auth_pass'),btn=$('authSubmitBtn');
+  const emailEl=$('auth_email'),passEl=$('auth_pass'),btn=e.submitter||$('authSubmitBtn');
+  const create=btn.id==='authCreateBtn';
   authEmail=emailEl.value.trim();
   authError='';authInfo='';
-  btn.disabled=true;btn.textContent='Signing in…';
+  btn.disabled=true;btn.textContent=create?'Creating account…':'Signing in…';
   try{
-    await auth.signIn(authEmail,passEl.value);
+    await auth.signIn(authEmail,passEl.value,create);
   }catch(err){
     authError=err?.message||'Sign-in failed.';
     render();
@@ -965,18 +1089,7 @@ async function boot(){
   db=adapter.db;
   authState='loading';
   render();
-  auth.onAuthStateChanged(user=>{
-    if(user){
-      authEmail=user.email||'';
-      authError='';authInfo='';
-      authState='signed_in';
-      subscribeCollections();
-    }else{
-      teardownSubs();
-      authState='signed_out';
-      render();
-    }
-  });
+  auth.onAuthStateChanged(startSession);
 }
 boot();
 }

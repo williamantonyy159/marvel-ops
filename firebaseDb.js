@@ -6,6 +6,8 @@
     'auth/wrong-password': 'Incorrect email or password.',
     'auth/user-not-found': 'No account found for that email.',
     'auth/invalid-email': 'Enter a valid email address.',
+    'auth/email-already-in-use': 'Try signing in or resetting your password.',
+    'auth/weak-password': 'Choose a stronger password with at least six characters.',
     'auth/too-many-requests': 'Too many attempts. Wait a minute and try again.',
     'auth/user-disabled': 'This account has been disabled.',
     'auth/network-request-failed': 'Network error. Check your connection and try again.',
@@ -59,15 +61,25 @@
       currentUser() {
         return fbAuth.currentUser || null;
       },
-      async signIn(email, password) {
+      async signIn(email, password, create = false) {
         try {
-          const cred = await fbAuth.signInWithEmailAndPassword(String(email || '').trim(), String(password || ''));
+          const method = create ? 'createUserWithEmailAndPassword' : 'signInWithEmailAndPassword';
+          const cred = await fbAuth[method](String(email || '').trim(), String(password || ''));
           return cred.user;
         } catch (err) {
           const wrapped = new Error(friendlyAuthError(err));
           wrapped.code = err && err.code ? err.code : 'auth/error';
           throw wrapped;
         }
+      },
+      sendVerification() {
+        return fbAuth.currentUser.sendEmailVerification();
+      },
+      async refreshVerification() {
+        const user = fbAuth.currentUser;
+        await user.reload();
+        await user.getIdToken(true);
+        return user;
       },
       async signInWithGoogle() {
         try {
@@ -101,12 +113,42 @@
       }
     };
 
+    // A previous account's local cache is not evidence of this account's permissions.
+    function listen(ref, next, error) {
+      let active = true;
+      const stop = ref.onSnapshot({ includeMetadataChanges: true }, snap => {
+        if (active && !snap.metadata.fromCache && !snap.metadata.hasPendingWrites) next(snap);
+      }, err => {
+        if (active && error) error(err);
+      });
+      return () => {
+        active = false;
+        stop();
+      };
+    }
+
+    const requests = firestore.collection('accessRequests');
     const db = {
+      watchAccess(user, next, error) {
+        return listen(requests.doc(user.uid), snap => next(snap.data() || null), error);
+      },
+      requestAccess() {
+        const user = fbAuth.currentUser;
+        return requests.doc(user.uid).set({
+          email: user.email.toLowerCase(), status: 'pending',
+          updatedAt: sdk.firestore.FieldValue.serverTimestamp()
+        });
+      },
+      reviewAccess(uid, status) {
+        return requests.doc(uid).update({
+          status, updatedAt: sdk.firestore.FieldValue.serverTimestamp()
+        });
+      },
       collection(name) {
         const ref = firestore.collection(name);
         return {
           onSnapshot(cb, errCb) {
-            return ref.onSnapshot(
+            return listen(ref,
               (snap) => {
                 const docs = (snap.docs || []).map((d) => ({
                   id: d.id,

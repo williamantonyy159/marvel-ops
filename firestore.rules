@@ -7,27 +7,64 @@ service cloud.firestore {
         : '';
     }
 
+    function verified() {
+      return request.auth != null && request.auth.token.email_verified == true
+        && signedInEmail() != '';
+    }
+
+    function reviewerAddress() {
+      // Compare the chosen Google address without publishing it in the Pages source.
+      return hashing.sha256(signedInEmail()).toHexString().upper()
+          == '1A50393CBBC39E66077DAFA2EA09FD0F3C78C7E20D4589337B35C2C997BD45E6';
+    }
+
+    function isReviewer() {
+      return verified() && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && reviewerAddress();
+    }
+
     function isInternal() {
       return signedInEmail() in [
-        'william.antony@simasjiwa.co.id',
-        'pengky@simasjiwa.co.id',
-        'silviana.putri@simasjiwa.co.id'
+        'team1@example.test',
+        'team2@example.test',
+        'team3@example.test'
       ];
     }
 
     function isTeam() {
       return isInternal() || signedInEmail() in [
-        'slamet.yulianto@example.com',
-        'zulkifli.machmur@example.com'
+        'team4@example.test',
+        'team5@example.test'
       ];
     }
 
+    function hasRole(roles) {
+      let path = /databases/$(database)/documents/accessRequests/$(request.auth.uid);
+      return exists(path) && get(path).data.email == signedInEmail()
+        && get(path).data.status in roles;
+    }
+
+    match /accessRequests/{uid} {
+      allow get: if (verified() && request.auth.uid == uid) || isReviewer();
+      allow list: if isReviewer();
+      allow create: if verified() && request.auth.uid == uid && !isTeam() && !reviewerAddress()
+        && request.resource.data.keys().hasOnly(['email', 'status', 'updatedAt'])
+        && request.resource.data.email == signedInEmail()
+        && request.resource.data.status == 'pending'
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isReviewer() && request.auth.uid != uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && request.resource.data.status in ['viewer', 'editor', 'denied']
+        && request.resource.data.updatedAt == request.time;
+    }
+
     match /tickets/{ticketId} {
-      allow read, write: if isTeam();
+      allow read: if verified() && (isTeam() || hasRole(['viewer', 'editor']));
+      allow write: if verified() && (isTeam() || hasRole(['editor']));
     }
 
     match /unplanned/{entryId} {
-      allow read, write: if isInternal();
+      allow read, write: if verified() && isInternal();
     }
   }
 }

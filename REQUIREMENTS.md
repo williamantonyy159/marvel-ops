@@ -16,7 +16,7 @@ The migration includes five deliverables:
 The following items are out of scope:
 - Visual redesign of `index.html`, new Pulse charts, or changes to ticket stages, health rules, story-point conversions, or `mops.*` localStorage keys.
 - Backend servers, Cloud Functions, or paid Firebase Blaze features.
-- Editing the user allowlist inside the app UI. Manage accounts in Firebase Authentication and `firestore.rules`.
+- Changing the original internal and outsourced team lists in the app. Those remain in `firestore.rules`.
 
 ## UI preservation rules
 
@@ -93,7 +93,7 @@ The selected layout uses nine files:
 | `exporter.js` | Pure functions that build `.xlsx` workbooks for Sprint board and Unplanned work, plus a browser download helper |
 | `config.example.js` | Template holding `firebaseConfig`, optional `mode`, and `boardUrl` |
 | `config.js` | Deployed Firebase web config containing non-secret client identifiers |
-| `firestore.rules` | Server-enforced Firestore access rules for the five team emails |
+| `firestore.rules` | Enforces team permissions, sprint board roles and access request review |
 | `scripts/import_firestore.mjs` | One-time importer for `data/tickets.json` and `data/unplanned.json` |
 | `scripts/test_app.mjs` | Automated tests for `firebaseDb.js` and `exporter.js` |
 | `SETUP.md` | Step-by-step Firebase setup, rule deployment, data import, and GitHub Pages guide |
@@ -102,45 +102,10 @@ The migration deletes `sheetsDb.js` and `scripts/import_sheets.py` so only one d
 
 ## Authentication and access control
 
-1. **Sign-in method.** Use Firebase Authentication with Email and Password. Email and Password avoids Google Workspace OAuth blocks and keeps users signed in across sessions via `browserLocalPersistence`.
-2. **Password recovery.** Place a **Reset password** button in the sign-in panel that calls `sendPasswordResetEmail`. Admin-created accounts can set their first password through that email link.
-3. **Server-enforced rules (`firestore.rules`).** Define access by lowercased email address:
-	```javascript
-	rules_version = '2';
-	service cloud.firestore {
-		match /databases/{database}/documents {
-			function signedInEmail() {
-				return request.auth != null && request.auth.token.email != null
-					? request.auth.token.email.lower()
-					: '';
-			}
-			function isInternal() {
-				return signedInEmail() in [
-					'william.antony@simasjiwa.co.id',
-					'pengky@simasjiwa.co.id',
-					'silviana.putri@simasjiwa.co.id'
-				];
-			}
-			function isTeam() {
-				return isInternal() || signedInEmail() in [
-					'anto-email@example.com',
-					'zul-email@example.com'
-				];
-			}
-			match /tickets/{ticketId} {
-				allow read, write: if isTeam();
-			}
-			match /unplanned/{entryId} {
-				allow read, write: if isInternal();
-			}
-		}
-	}
-	```
-	Do not check `request.auth.token.email_verified == true` unless you send verification links, because accounts created in Firebase Console start with `email_verified` set to `false`.
-4. **View gating in `index.html`.** Subscribe to `tickets` and `unplanned` right after sign-in:
-   - When `unplanned` returns `permission-denied` and `tickets` succeeds, set `canLog = false` and show only **Sprint board**.
-   - When both succeed, show **Sprint board**, **Unplanned work**, and **Pulse**.
-   - When both return `permission-denied`, show an access denied message and a **Sign out** button.
+1. **Sign-in.** Support Google and email/password. Password users can create an account, reset a password and verify email ownership before accessing Firestore.
+2. **Existing members.** Verified members keep their original ticket permissions. Only internal members can read and write unplanned entries or see Pulse.
+3. **Access requests.** A verified user outside the lists can create a single pending request for their own UID and email. The designated Google reviewer can list requests and change their status. Pending and denied requests grant no access.
+4. **Board roles.** Viewer allows reading, copying and exporting tickets. Editor also permits creating, modifying and deleting tickets. Neither role grants review or internal permissions. Reflect role changes and revocation while signed in.
 5. **Header status (`#conn`).** Display live counts (for example, `32 tickets, live` or `238 entries, live`) updated by Firestore `onSnapshot` listeners.
 
 ## Excel export requirements
@@ -198,5 +163,4 @@ The workbook contains two tabs:
 ## Open decisions before implementation
 
 1. **Export tab structure.** Confirm the multi-tab workbooks above (Tab 1 for the active filtered view, Tab 2 for Summary or Archive, and `All entries` when filtered) versus a single flat sheet per export.
-2. **Sign-in method.** Confirm **Email and Password** only versus enabling both **Email and Password** and **Sign in with Google** inside Firebase Authentication.
-3. **Cleanup of Sheets artifacts.** Confirm removing `sheetsDb.js` and `scripts/import_sheets.py` during this migration (keeping `data/` and `sheets-import/` as raw backups), and confirm whether to leave the two `[TEST]` spreadsheets in your Work Drive as-is.
+2. **Cleanup of Sheets artifacts.** Confirm removing `sheetsDb.js` and `scripts/import_sheets.py` during this migration (keeping `data/` and `sheets-import/` as raw backups), and confirm whether to leave the two `[TEST]` spreadsheets in your Work Drive as-is.
