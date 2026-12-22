@@ -401,7 +401,7 @@ dialog h2 a{font-size:14px;color:var(--acc);font-weight:500}
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="vendor/xlsx.full.min.js"></script>
 <script src="config.js"></script>
-<script src="firebaseDb.js"></script>
+<script id="firebaseAdapter" src="firebaseDb.js?v=bdd75e521a4f"></script>
 <script src="exporter.js"></script>
 <script>
 {
@@ -508,6 +508,7 @@ function route(){
 }
 addEventListener('hashchange',route);
 function updateConn(){
+  if(authState==='adapter_error'){$('conn').textContent='Connection failed';return}
   if(authState==='unconfigured'){$('conn').textContent='Setup required';return}
   if(authState==='loading'){$('conn').textContent='Connecting…';return}
   if(authState==='signed_out'){$('conn').textContent='Signed out';return}
@@ -592,6 +593,11 @@ function capBar(A,from,to,label){
   ${long.length?`<div class="warnline"><b>${long.length} ${long.length>1?'entries':'entry'} (${H(sum(long))}) left out of the totals.</b> Each is longer than a working day, which usually means elapsed time, not hands-on effort. Fix the hours, or confirm they're right.<div class="wls">${long.map(l=>`<div class="wrow"><span>${esc(l.desc)} · ${esc(fd(l.date))} · ${esc(l.by)} · <b>${H(+l.minutes)}</b></span><button type="button" class="wl" data-log="${esc(l.id)}">Fix hours</button><button type="button" class="ok" data-ok="${esc(l.id)}">Hours are right</button></div>`).join('')}</div></div>`:''}`}
 function band(){
   const b=$('band');
+  if(authState==='adapter_error'){
+    b.innerHTML='<div class="bhead" role="alert"><b>Could not load sign-in</b><span>Check your connection and try again.</span></div><button class="btn pri" id="retryLoad">Try again</button>';
+    $('retryLoad').onclick=boot;
+    return;
+  }
   if(authState==='unconfigured'){
     b.innerHTML=`<div class="bhead"><b>Setup needed</b><span>Copy <code>config.example.js</code> to <code>config.js</code> and paste your Firebase Web App config. See <code>SETUP.md</code> for setup steps.</span></div>`;
     return;
@@ -886,7 +892,21 @@ function isConfigured(){
   const fc=CFG.firebaseConfig||{};
   if(!fc.apiKey||fc.apiKey.startsWith('YOUR_'))return false;
   if(!fc.projectId||fc.projectId.startsWith('YOUR_'))return false;
-  return Boolean(window.firebase&&window.FirebaseDb);
+  return Boolean(window.firebase);
+}
+
+function loadFreshAdapter(){
+  // A cached adapter can predate the access-request API. Retry once per boot.
+  return new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    const url=new URL($('firebaseAdapter').src);
+    url.searchParams.set('retry',Date.now());
+    script.src=url.href;
+    const timer=setTimeout(reject,15000);
+    script.onload=()=>{clearTimeout(timer);resolve()};
+    script.onerror=()=>{clearTimeout(timer);reject()};
+    document.head.append(script);
+  });
 }
 
 function teardownSubs(){
@@ -1084,11 +1104,23 @@ async function boot(){
     render();
     return;
   }
-  const adapter=window.FirebaseDb.createFirebaseAdapter(window.firebase,CFG.firebaseConfig);
-  auth=adapter.auth;
-  db=adapter.db;
   authState='loading';
   render();
+  const create=()=>window.FirebaseDb?.createFirebaseAdapter?.(window.firebase,CFG.firebaseConfig);
+  try{
+    let adapter=create();
+    if(typeof adapter?.db?.watchAccess!=='function'){
+      await loadFreshAdapter();
+      adapter=create();
+    }
+    if(typeof adapter?.db?.watchAccess!=='function')throw new Error('Incompatible Firebase adapter');
+    auth=adapter.auth;
+    db=adapter.db;
+  }catch{
+    authState='adapter_error';
+    render();
+    return;
+  }
   auth.onAuthStateChanged(startSession);
 }
 boot();
