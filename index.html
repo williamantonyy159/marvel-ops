@@ -332,10 +332,12 @@ textarea.in{min-height:70px;resize:vertical}
 .bars i{display:block;height:100%}
 .bars i:last-child{border-radius:0 4px 4px 0}
 .bars.trk{background:var(--sunk);border-radius:0 4px 4px 0}
-.cc{position:relative;height:250px;margin:26px 0 0 40px}
+.cc{position:relative;height:300px;margin:26px 0 0 40px}
 .cc .gl{position:absolute;left:0;right:0;border-top:1px solid var(--line)}
 .cc .gl span{position:absolute;left:-40px;top:-9px;font-size:12px;color:var(--mute);width:32px;text-align:right}
-.cc .capl{position:absolute;left:0;right:0;border-top:1.5px dashed var(--mute);pointer-events:none}
+.cc .capl{position:absolute;left:0;right:0;border-top:2px dashed var(--ink);pointer-events:none}
+.cc .avgl{position:absolute;left:0;right:0;border-top:2px solid var(--h3);pointer-events:none}
+.leg .ln{width:20px;flex:none;border-top:2px solid var(--h3)}
 .cc .capl span{position:absolute;right:0;top:-20px;font-size:12px;background:var(--bg);padding:0 4px;color:var(--mute)}
 .cc .cols{position:absolute;inset:0;display:flex}
 .cc .c{flex:1;height:100%;border:0;background:none;padding:0;display:flex;flex-direction:column-reverse;gap:2px;position:relative}
@@ -343,7 +345,7 @@ textarea.in{min-height:70px;resize:vertical}
 .cc .c:disabled{cursor:default;background:none}
 .cc .c i{display:block;width:62%;max-width:24px;margin:0 auto;flex:none}
 .cc .c i:last-of-type{border-radius:4px 4px 0 0}
-.cc .c .v{position:absolute;left:50%;transform:translateX(-50%);font-size:12px;font-weight:600;padding-bottom:3px;white-space:nowrap}
+.cc .c .v{position:absolute;left:50%;transform:translateX(-50%);font-size:12px;font-weight:600;line-height:1.2;margin-bottom:3px;padding:0 3px;background:var(--bg);white-space:nowrap}
 .cx{display:flex;margin-left:40px;font-size:12px;color:var(--mute);margin-top:6px;height:20px}
 .cx span{flex:1;display:flex;justify-content:center;white-space:nowrap}
 .cx span.td{color:var(--ink);font-weight:600}
@@ -783,16 +785,18 @@ $('tDel').addEventListener('click',async()=>{if(!canEditBoard()||!editT)return;c
 
 /* column chart (stacked by type) */
 function buckets(from,to,weekly){const out=[];const d=pd(from),e=pd(to);if(weekly)d.setDate(d.getDate()-(d.getDay()+6)%7);while(d<=e){const s=ymd(d);const n=new Date(d);n.setDate(n.getDate()+(weekly?7:1));const end=ymd(new Date(n-864e5));out.push({s,end,lab:weekly?pd(s).toLocaleDateString('en-GB',{day:'numeric',month:'short'}):pd(s).toLocaleDateString('en-GB',{weekday:'short',day:'numeric'}),wk:!weekly&&(d.getDay()===0||d.getDay()===6)});d.setTime(n)}return out}
+// average pace for one column: hours per working day, times 5 for a week
+function avgPace(L,from,to,weekly){const wd=workdaysFrom(from,to);return wd?sum(L)/wd*(weekly?5:1):0}
 function colChart(L,from,to,weekly){
   const bs=buckets(from,to,weekly),capM=weekly?TEAMDAY*5:TEAMDAY;
   bs.forEach(b=>{b.E=L.filter(l=>l.date>=b.s&&l.date<=b.end);b.tot=sum(b.E)});
-  const top=Math.max(...bs.map(b=>b.tot)),showCap=top>=capM*.6;
-  const need=Math.max(showCap?capM*1.08:0,top*1.08,60)/60,step=[.5,1,2,4,5,10,20,40,50,100,200,500].find(x=>need/x<=5)||1000,ymax=Math.ceil(need/step)*step*60;
+  const top=Math.max(...bs.map(b=>b.tot)),avg=avgPace(L,from,to,weekly);
+  const need=Math.max(capM*1.08,top*1.08)/60,step=[.5,1,2,4,5,6,8,10,20,30,40,50,100,200,500].find(x=>need/x<=5)||1000,ymax=need*60;
   const grid=[];for(let v=0;v<=ymax/60+.001;v+=step)grid.push(v);
   const n=bs.length,every=Math.ceil(n/7);
   const lab=(b,i)=>n<=10?b.lab:weekly?(i%every?'':b.lab):pd(b.s).getDay()===1?pd(b.s).toLocaleDateString('en-GB',{day:'numeric',month:'short'}):'';
-  return `<div class="cc">${grid.map(v=>`<div class="gl" style="bottom:${v*60/ymax*100}%"><span>${v}h</span></div>`).join('')}<div class="cols">${bs.map(b=>{const name=weekly?'Week of '+b.lab:fd(b.s),t=name+'\n'+(b.E.length?plural(b.E.length,'request')+', '+H(b.tot)+' ('+pct(b.tot,capM)+' of a full team '+(weekly?'week':'day')+')\n'+typeTip(b.E):'Nothing logged');
-    return `<button type="button" class="c" tabindex="-1" ${b.E.length?`data-dr="${dr(name,l=>l.date>=b.s&&l.date<=b.end)}"`:'disabled'} aria-label="${esc(t.replace(/\n/g,', '))}" data-tip="${esc(t)}">${typeParts(b.E).filter(p=>p.m).map(p=>`<i style="height:calc(${p.m/ymax*100}% - 2px);background:var(${p.t.v})"></i>`).join('')}${b.tot&&(n<=7||b.tot===top)?`<span class="v" style="bottom:${b.tot/ymax*100}%">${H(b.tot)}</span>`:''}</button>`}).join('')}</div>${showCap?`<div class="capl" style="bottom:${capM/ymax*100}%"><span>full team ${weekly?'week 120h':'day 24h'}</span></div>`:''}</div>
+  return `<div class="cc">${grid.map(v=>`<div class="gl" style="bottom:${v*60/ymax*100}%"><span>${v}h</span></div>`).join('')}${avg?`<div class="avgl" style="bottom:${avg/ymax*100}%"></div>`:''}<div class="cols">${bs.map(b=>{const name=weekly?'Week of '+b.lab:fd(b.s),t=name+'\n'+(b.E.length?plural(b.E.length,'request')+', '+H(b.tot)+' ('+pct(b.tot,capM)+' of a full team '+(weekly?'week':'day')+')\n'+typeTip(b.E):'Nothing logged');
+    return `<button type="button" class="c" tabindex="-1" ${b.E.length?`data-dr="${dr(name,l=>l.date>=b.s&&l.date<=b.end)}"`:'disabled'} aria-label="${esc(t.replace(/\n/g,', '))}" data-tip="${esc(t)}">${typeParts(b.E).filter(p=>p.m).map(p=>`<i style="height:calc(${p.m/ymax*100}% - 2px);background:var(${p.t.v})"></i>`).join('')}${b.tot&&(n<=7||b.tot===top)?`<span class="v" style="bottom:${b.tot/ymax*100}%">${H(b.tot)}</span>`:''}</button>`}).join('')}</div><div class="capl" style="bottom:${capM/ymax*100}%"><span>full team ${weekly?'week':'day'} ${H(capM)} (${INTERNAL.length} people × ${weekly?40:8}h)</span></div></div>
   <div class="cx" aria-hidden="true">${bs.map((b,i)=>`<span class="${b.s<=today()&&today()<=b.end?'td':''}">${esc(lab(b,i))}</span>`).join('')}</div>`;
 }
 
@@ -963,7 +967,7 @@ function renderPulse(){
   const weekly=(pd(rTo)-pd(rFrom))/864e5>35,u=weekly?'week':'day',capM=weekly?TEAMDAY*5:TEAMDAY;
   const bs=buckets(rFrom,rTo,weekly).map(b=>({...b,m:sum(L.filter(l=>l.date>=b.s&&l.date<=b.end))})),pk=bs.reduce((a,b)=>b.m>a.m?b:a);
   const peak=`Busiest: <b>${weekly?'week of '+esc(pk.lab):esc(fd(pk.s))}</b>, ${H(pk.m)}, or ${pct(pk.m,capM)} of a full team ${u} (${capM/60}h).`;
-  $('pgrid').innerHTML=`<section class="panel w8"><h2>Hours by ${u}</h2><p class="lead">${peak} Select a column to see its entries.</p>${colChart(L,rFrom,rTo,weekly)}<div class="leg">${TYPES.map(t=>`<span><i class="dot" style="background:var(${t.v})"></i>${t.n}</span>`).join('')}</div></section>
+  $('pgrid').innerHTML=`<section class="panel w8"><h2>Hours by ${u}</h2><p class="lead">${peak} Select a column to see its entries.</p>${colChart(L,rFrom,rTo,weekly)}<div class="leg">${TYPES.map(t=>`<span><i class="dot" style="background:var(${t.v})"></i>${t.n}</span>`).join('')}${avgPace(L,rFrom,rTo,weekly)?`<span><i class="ln"></i>Average pace ${H(avgPace(L,rFrom,rTo,weekly))} a ${weekly?'week':'working day'}</span>`:''}</div></section>
   <section class="panel w4"><h2>Who did the work</h2>${peopleHeat(L,workdaysFrom(rFrom,rTo))}</section>
   <section class="panel"><h2>Who asked for it</h2><p class="lead">Requesters by hours, coloured by kind of work.</p>${requesterTable(L)}</section>
   <section class="panel"><h2>What to fix first</h2>${fixTable(L)}</section>
