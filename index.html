@@ -9,10 +9,9 @@
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#121416);--panel:var(--bg);--sunk:light-dark(#eef6f5,#1a1e21);--ink:light-dark(#062A4A,#e7eeef);--mute:light-dark(#4b6475,#9aa4a9);--line:light-dark(#d6e5e6,#2a2f33);--acc:var(--ink);--on:light-dark(#fff,#121416);
 --head:light-dark(#062A4A,#0a2236);--head-ink:#D7F9EE;--head-acc:#36D9C6;
---t1:light-dark(#2861FF,#7196ff);--t2:light-dark(#E76A3C,#f08a63);--t3:light-dark(#b8862f,#e0b867);--t4:light-dark(#8796a1,#6f8291);
+--t1:light-dark(#2861FF,#6a90ff);--t2:light-dark(#d95a2b,#e2774a);--t3:light-dark(#12907f,#22a894);--t4:light-dark(#8796a1,#6f8291);
 --good:light-dark(#0D7F7B,#36D9C6);--warn:#D9A652;--warn-ink:light-dark(#80570a,#e0b867);--bad:light-dark(#c23b2a,#ff7b6b);--wait:light-dark(#9aa7b0,#55606a);
---h0:light-dark(#eef2f3,#1c2023);--h1:light-dark(#D7F9EE,#0b4651);--h2:light-dark(#36D9C6,#0D7F7B);--h3:light-dark(#0D7F7B,#36D9C6);--h4:light-dark(#062A4A,#D7F9EE);
---hi1:light-dark(#062A4A,#D7F9EE);--hi2:light-dark(#062A4A,#ffffff);--hi3:light-dark(#ffffff,#062A4A);--hi4:light-dark(#ffffff,#062A4A)}
+--h0:var(--sunk);--h1:color-mix(in srgb,var(--ink) 14%,var(--bg));--h2:color-mix(in srgb,var(--ink) 32%,var(--bg));--h3:color-mix(in srgb,var(--ink) 70%,var(--bg));--h4:var(--ink)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -36,24 +35,18 @@ button{cursor:pointer}
 #tip{position:fixed;z-index:30;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:8px 10px;border-radius:6px;white-space:pre-line;max-width:280px;line-height:1.4}
 /* motion v1 (Dec 19) */
 @keyframes mo-fade{from{opacity:0}to{opacity:1}}
-@keyframes mo-up{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
-@keyframes mo-grow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
-@keyframes mo-growx{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 .view:not([hidden]){animation:mo-fade .18s ease-out}
-.entry{animation:mo-up .2s ease-out both}
-.cc .c i{transform-origin:bottom;animation:mo-grow .35s cubic-bezier(.2,.7,.3,1) both}
-.rk .tr i{transform-origin:left;animation:mo-growx .35s cubic-bezier(.2,.7,.3,1) both}
-.hm .cl,.dm .cell{animation:mo-fade .25s ease-out both}
+.dm .cell{animation:mo-fade .25s ease-out both}
 .btn,.chip,.seg button{transition:transform .08s ease-out,background-color .15s,color .15s,border-color .15s}
 .btn:active,.chip:active,.seg button:active{transform:scale(.97)}
-.entry,.crow{transition:background-color .15s}
+.log tr,.crow{transition:background-color .15s}
 /* end motion v1 */
 /* icons v1 (Dec 19) */
 :root{--i-plus:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14'/%3E%3Cpath d='M12 5v14'/%3E%3C/svg%3E");--i-copy:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='14' height='14' x='8' y='8' rx='2' ry='2'/%3E%3Cpath d='M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2'/%3E%3C/svg%3E");--i-trash:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6h18'/%3E%3Cpath d='M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6'/%3E%3Cpath d='M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2'/%3E%3Cpath d='M10 11v6'/%3E%3Cpath d='M14 11v6'/%3E%3C/svg%3E");--i-pencil:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z'/%3E%3Cpath d='m15 5 4 4'/%3E%3C/svg%3E");--i-check:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");--i-ext:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 3h6v6'/%3E%3Cpath d='M10 14 21 3'/%3E%3Cpath d='M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'/%3E%3C/svg%3E");--i-flame:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z'/%3E%3C/svg%3E");--i-list:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12h.01'/%3E%3Cpath d='M3 18h.01'/%3E%3Cpath d='M3 6h.01'/%3E%3Cpath d='M8 12h13'/%3E%3Cpath d='M8 18h13'/%3E%3Cpath d='M8 6h13'/%3E%3C/svg%3E");--i-chart:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 3v18h18'/%3E%3Cpath d='M18 17V9'/%3E%3Cpath d='M13 17V5'/%3E%3Cpath d='M8 17v-3'/%3E%3C/svg%3E");--i-chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");--i-ccheck:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='m9 12 2 2 4-4'/%3E%3C/svg%3E");--i-cdash:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.1 2.182a10 10 0 0 1 3.8 0'/%3E%3Cpath d='M13.9 21.818a10 10 0 0 1-3.8 0'/%3E%3Cpath d='M17.609 3.721a10 10 0 0 1 2.69 2.7'/%3E%3Cpath d='M2.182 13.9a10 10 0 0 1 0-3.8'/%3E%3Cpath d='M20.279 17.609a10 10 0 0 1-2.7 2.69'/%3E%3Cpath d='M21.818 10.1a10 10 0 0 1 0 3.8'/%3E%3Cpath d='M3.721 6.391a10 10 0 0 1 2.7-2.69'/%3E%3Cpath d='M6.391 20.279a10 10 0 0 1-2.69-2.7'/%3E%3C/svg%3E");--i-dl:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4'/%3E%3Cpolyline points='7 10 12 15 17 10'/%3E%3Cline x1='12' x2='12' y1='15' y2='3'/%3E%3C/svg%3E")}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px}nav a{gap:7px}
-#logBtn::before,#newT::before,#copyLog::before,#copyT::before,#exportLog::before,#exportT::before,#delLog::before,#tDel::before,.wrow button.wl::before,.wrow button.ok::before,#tabUnpl::before,#tabPulse::before,label[for=l_st_0]::before,label[for=l_st_1]::before,.entry .tag.red::before,#boardLink::after,.entry .m a::after,#tLink::after,.composer details summary::after{content:"";display:inline-block;flex:none;width:1em;height:1em;background:currentColor;-webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat;vertical-align:-.125em}
-#logBtn::before,#newT::before{--ic:var(--i-plus)}
-#copyLog::before,#copyT::before{--ic:var(--i-copy)}
+#logBtn::before,#newT::before,#openLog::before,#copyLog::before,#copyT::before,#copySum::before,#exportLog::before,#exportT::before,#delLog::before,#tDel::before,.wrow button.wl::before,.wrow button.ok::before,#tabUnpl::before,#tabPulse::before,label[for=l_st_0]::before,label[for=l_st_1]::before,.log .tag.red::before,#boardLink::after,.log .m a::after,#tLink::after,.composer details summary::after{content:"";display:inline-block;flex:none;width:1em;height:1em;background:currentColor;-webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat;vertical-align:-.125em}
+#logBtn::before,#newT::before,#openLog::before{--ic:var(--i-plus)}
+#copyLog::before,#copyT::before,#copySum::before{--ic:var(--i-copy)}
 #exportLog::before,#exportT::before{--ic:var(--i-dl)}
 #delLog::before,#tDel::before{--ic:var(--i-trash)}
 .wrow button.wl::before{--ic:var(--i-pencil)}
@@ -62,12 +55,12 @@ button{cursor:pointer}
 #tabPulse::before{--ic:var(--i-chart)}
 label[for=l_st_0]::before{--ic:var(--i-ccheck)}
 label[for=l_st_1]::before{--ic:var(--i-cdash)}
-.entry .tag.red::before{--ic:var(--i-flame)}
-#boardLink::after,.entry .m a::after,#tLink::after{--ic:var(--i-ext)}
+.log .tag.red::before{--ic:var(--i-flame)}
+#boardLink::after,.log .m a::after,#tLink::after{--ic:var(--i-ext)}
 .composer details summary::after{--ic:var(--i-chev)}
-.entry .m a::after,#tLink::after{width:.8em;height:.8em;margin-left:3px;opacity:.7}
+.log .m a::after,#tLink::after{width:.8em;height:.8em;margin-left:3px;opacity:.7}
 #boardLink::after{margin-left:6px;width:.9em;height:.9em}
-.entry .tag.red::before{margin-right:3px;width:.95em;height:.95em}
+.log .tag.red::before{margin-right:3px;width:.95em;height:.95em}
 .wrow button{display:inline-flex;align-items:center;gap:5px}
 .composer details summary{gap:6px}.composer details summary::after{transition:transform .15s}.composer details[open] summary::after{transform:rotate(180deg)}
 #l_q{padding-left:36px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237d8b94' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cpath d='m21 21-4.3-4.3'/%3E%3C/svg%3E") 12px center/16px no-repeat var(--bg)}
@@ -115,6 +108,29 @@ header .sp{flex:1}
 <style>
 .band{background:var(--bg);border-bottom:1px solid var(--line)}
 .band .wrap{padding-block:24px 22px}
+.rbar{display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap;margin-bottom:24px}
+.rbar label{display:inline-flex;gap:6px;align-items:center;font-size:14px;color:var(--mute)}
+.rbar input{min-height:44px;padding:4px 8px;border-radius:6px;border:1px solid var(--line);background:var(--panel);font-size:15px}
+.rbar .sp{flex:1}
+.rep{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:24px 56px;align-items:start}
+.rep .big-n{font-size:clamp(44px,6vw,68px);font-weight:600;line-height:1;letter-spacing:-.03em;display:block;margin-bottom:12px}
+.rep p{margin:0 0 8px;max-width:46ch}
+.rep .main{font-size:18px}
+.rep .note,.unote{font-size:14px;color:var(--mute)}
+.lk{border:0;background:none;padding:0;color:inherit;font:inherit;text-align:left;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent);text-underline-offset:3px}
+.lk:hover{text-decoration-color:currentColor}
+.tb{width:100%;border-collapse:collapse;font-size:15px}
+.tb th{font-weight:400;font-size:13px;color:var(--mute);text-align:left;padding:0 0 6px 12px;vertical-align:bottom}
+.tb td{padding:8px 0 8px 12px;border-top:1px solid var(--line);vertical-align:middle}
+.tb th:first-child,.tb td:first-child{padding-left:0}
+.tb .n{text-align:right;white-space:nowrap}
+.tb th.n{white-space:normal}
+.tb td.n:not(.sub){font-weight:600}
+.tb .sub{color:var(--mute)}
+.tb tbody tr:hover td{background:var(--sunk)}
+.kind{display:flex;gap:8px;align-items:center}.rep .axis{margin-bottom:18px}
+@media(max-width:900px){.rep{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){.rbar .seg{display:grid;grid-template-columns:repeat(6,1fr);width:100%;gap:1px;background:var(--line)}.rbar .seg button{grid-column:span 2;padding:0 4px;background:var(--bg)}.rbar .seg button[aria-pressed=true]{background:var(--ink)}.rbar .seg button:nth-child(n+4){grid-column:span 3}.rbar label{flex:1 1 40%;flex-direction:column;align-items:stretch;gap:2px}.rbar .sp{display:none}.rbar .btn{width:100%}}
 .bhead{display:flex;align-items:baseline;gap:10px 16px;flex-wrap:wrap;margin-bottom:12px}
 .bhead b{font-size:clamp(30px,5vw,44px);font-weight:600;line-height:1;letter-spacing:-.02em}
 .bhead span{color:var(--mute);max-width:75ch}
@@ -133,17 +149,19 @@ header .sp{flex:1}
 .leg b{font-weight:600}
 .how{font-size:13px;color:var(--mute);margin:10px 0 0;max-width:110ch}
 .how b{color:var(--ink);font-weight:500}
-.warnline{margin-top:18px;font-size:14px;padding:12px 14px;border-radius:6px;background:var(--sunk)}
-.warnline>b{color:var(--warn-ink)}
+.warnline{margin-top:14px;font-size:14px;padding:4px 14px;border-radius:6px;background:var(--sunk)}
+.warnline summary{min-height:44px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;cursor:pointer}
+.warnline summary::before{content:"";width:1em;height:1em;background:currentColor;-webkit-mask:var(--i-chev) center/contain no-repeat;mask:var(--i-chev) center/contain no-repeat;transform:rotate(-90deg)}
+.warnline[open] summary::before{transform:none}
+.warnline summary b{color:var(--warn-ink)}
 .wls{display:grid;margin-top:6px}
 .wrow{display:flex;gap:4px 14px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--line);padding:4px 0}
 .wrow:first-child{border-top:0}
 .wrow span{flex:1;min-width:200px}
-.wrow button{border:0;background:none;min-height:36px;padding:0;text-decoration:underline;text-underline-offset:3px;font-size:14px;color:var(--ink)}
+.wrow button{border:0;background:none;min-height:44px;padding:0;text-decoration:underline;text-underline-offset:3px;font-size:14px;color:var(--ink)}
 .wrow button.ok{color:var(--mute)}
-@media(max-width:700px){body[data-view=unplanned] .band .cap,body[data-view=unplanned] .band .axis,body[data-view=unplanned] .band .leg,body[data-view=unplanned] .band .bsub,body[data-view=unplanned] .band .wls{display:none}body[data-view=unplanned] .band .wrap{padding-block:16px}body[data-view=unplanned] .warnline{margin-top:4px}}
 </style>
-<section class="band"><div class="wrap" id="band"><div class="bhead"><b>–</b><span>loading…</span></div></div></section>
+<section class="band"><div class="wrap"><div id="rangeBar" class="rbar" hidden></div><div id="band"><div class="bhead"><b>–</b><span>loading…</span></div></div></div></section>
 
 <style>
 main{padding:20px 0 60px}
@@ -187,9 +205,12 @@ details.closed summary{min-height:40px;display:flex;align-items:center;cursor:po
 </section>
 
 <style>
-.ugrid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px 48px;align-items:start}
-@media(max-width:960px){.ugrid{grid-template-columns:minmax(0,1fr)}}
-.composer{border-top:1px solid var(--line);padding-top:18px;position:relative}
+.ugrid{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:28px 56px;align-items:start}
+.composer{position:relative}
+#openLog{display:none}
+@media(max-width:1000px){.ugrid{grid-template-columns:minmax(0,1fr)}#openLog{display:flex;width:100%}.composer:not(.open){display:none}}
+.err{color:var(--bad);font-size:14px;margin:6px 0 0}
+[aria-invalid=true].in{border-color:var(--bad)}
 .composer h2{font-size:24px;margin-bottom:4px}
 .composer.editing{border-top:3px solid var(--ink);padding-top:16px}
 .fs{border:0;padding:0;margin:16px 0 0}
@@ -212,32 +233,45 @@ textarea.in{min-height:70px;resize:vertical}
 .composer details summary{min-height:40px;display:flex;align-items:center;cursor:pointer;color:var(--mute)}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:20px;align-items:center}
 .acts .sp{flex:1}
-.day{margin-bottom:14px}
-.day h3{font-size:14px;color:var(--ink);font-weight:600;display:flex;justify-content:space-between;padding:10px 6px 6px}
-.entry{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:12px;border-top:1px solid var(--line);padding:11px 6px;cursor:pointer}
-.entry>i{width:10px;height:10px;border-radius:2px;margin-top:7px}
-.entry:hover{background:var(--sunk)}
-.entry.nc .t{color:var(--mute);text-decoration:line-through}
-.entry .d{font-weight:500;font-size:15px;overflow-wrap:anywhere}
-.entry .m{font-size:13px;color:var(--mute);display:flex;gap:6px 10px;flex-wrap:wrap;align-items:center;margin-top:3px}
-.entry .t{text-align:right;font-weight:600;font-size:18px;line-height:1.1}
-.entry .t small{display:block;font-weight:400;font-size:12px;color:var(--mute)}
+.lbar{display:grid;grid-template-columns:minmax(200px,1fr) auto auto auto;gap:8px;margin:14px 0 12px}
+.lsum{display:flex;gap:8px 14px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.lsum .sp{flex:1}
+.drill{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:0;border-radius:6px;background:var(--ink);color:var(--bg);font-weight:500;max-width:100%}
+.drill span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#logHead{font-size:24px}#logHead:focus{outline:none}
+.log{width:100%;border-collapse:collapse;font-size:15px;table-layout:fixed}
+.log th{text-align:left;font-weight:400;font-size:13px;color:var(--mute);padding:0 12px 6px 0}
+.log td{padding:10px 12px 10px 0;border-top:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+.log .by{width:92px}.log .fr{width:150px}.log .tm{width:64px}.log .h{width:72px;text-align:right;padding-right:0}
+.log td.by,.log td.fr,.log td.tm{color:var(--mute)}
+.log td.h{font-weight:600}
+.log .dayr th{padding:22px 0 8px;font-size:15px;font-weight:600;color:var(--ink)}
+.log .dayr:first-child th{padding-top:10px}
+.log .dayr span{float:right}
+.log tr.e{cursor:pointer}.log tr.e:hover{background:var(--sunk)}
+.log tr.now{background:var(--sunk);box-shadow:-3px 0 0 var(--ink)}
+.log .d{border:0;background:none;padding:0;text-align:left;font-weight:500;display:block;width:100%;overflow-wrap:anywhere}
+.log .m{font-size:13px;color:var(--mute);display:flex;gap:4px 12px;flex-wrap:wrap;align-items:center;margin-top:3px}
+.log .m a{color:inherit}
+.log .nc .h{color:var(--mute);text-decoration:line-through;font-weight:400}
+@media(max-width:700px){.lbar{grid-template-columns:1fr 1fr}.lbar>:first-child{grid-column:1/-1}.lbar>:last-child{grid-column:1/-1}.lsum .btn{flex:1}.lsum .sp{flex-basis:100%;height:0}
+.log,.log tbody{display:block}.log thead{display:none}.log .dayr,.log .dayr th{display:block}
+.log tr.e{display:flex;flex-wrap:wrap;gap:0 12px;border-top:1px solid var(--line);padding:10px 0}
+.log td{border:0;padding:0;font-size:13px}.log td.rq{flex:1 1 calc(100% - 84px);font-size:15px}.log td.h{order:1;font-size:16px;width:72px}.log td.by,.log td.fr,.log td.tm{order:2;width:auto}.log td:empty{display:none}.lsum .btn{padding:0 10px;font-size:15px;white-space:nowrap}.tb{font-size:14px}.tb td,.tb th{padding-left:8px}.log td.fr:not(:empty)::before{content:"from "}}
 .locked{border-top:1px solid var(--line);padding:24px 0;max-width:560px}
-.mini{border-top:1px solid var(--line);padding-top:18px;margin-bottom:24px}
-.mini h3{font-size:15px;margin-bottom:2px}
 </style>
 <section class="view" id="v-unplanned" hidden>
  <div id="unplLocked" class="locked" hidden><h2>This tab is for the internal team</h2><p class="muted">You don't have access to the unplanned work log. Ask William to share this page with you.</p></div>
- <div id="rangeU"></div>
  <div class="ugrid" id="unplBody">
-  <form class="composer" id="logf" autocomplete="off">
+  <button class="btn pri big" type="button" id="openLog" aria-expanded="false" aria-controls="logf">Log a request</button>
+  <form class="composer" id="logf" autocomplete="off" novalidate>
     <h2 id="cTitle">What pulled you off the sprint?</h2>
     <div class="muted" id="cSub">Date and time fill in for you.</div>
-    <fieldset class="fs"><legend>Who handled it</legend><div class="chips" id="byChips"></div></fieldset>
-    <fieldset class="fs"><legend>What kind</legend><div class="chips" id="typeChips"></div></fieldset>
-    <div style="margin-top:16px"><label class="lab" for="l_desc">What was it</label><input class="in big" id="l_desc" placeholder="e.g. Patching status BPAY jadi success"></div>
+    <div style="margin-top:16px"><label class="lab" for="l_desc">What was it</label><input class="in big" id="l_desc" placeholder="e.g. Patching status BPAY jadi success" aria-describedby="e_desc"><p class="err" id="e_desc" hidden>Say what the request was.</p></div>
+    <fieldset class="fs"><legend>Who handled it</legend><div class="chips" id="byChips"></div><p class="err" id="e_by" hidden>Choose who handled it.</p></fieldset>
+    <fieldset class="fs"><legend>What kind</legend><div class="chips" id="typeChips"></div><p class="err" id="e_type" hidden>Choose the kind of work.</p></fieldset>
     <fieldset class="fs"><legend>How long did you actually work on it (effort, not waiting time)</legend><div class="chips" id="minChips"></div>
-      <div style="display:flex;gap:8px;align-items:center;margin-top:8px"><input class="in" id="l_minc" type="number" min="1" inputmode="numeric" placeholder="or type minutes" style="max-width:180px"><span class="muted" id="minRead"></span></div></fieldset>
+      <div style="display:flex;gap:8px;align-items:center;margin-top:8px"><input class="in" id="l_minc" type="number" min="1" inputmode="numeric" placeholder="or type minutes" style="max-width:180px"><span class="muted" id="minRead"></span></div><p class="err" id="e_min" hidden>Choose or type how long it took.</p></fieldset>
     <div class="row2">
       <div><label class="lab" for="l_ticket">Redmine ticket #</label><input class="in" id="l_ticket" inputmode="numeric" placeholder="46643"></div>
       <div><label class="lab" for="l_req">Requested by</label><input class="in" id="l_req" list="reqList" placeholder="Name"><datalist id="reqList"></datalist></div>
@@ -264,65 +298,59 @@ textarea.in{min-height:70px;resize:vertical}
     </div>
   </form>
   <div>
-    <div class="mini"><h3 id="weekTitle">Day by day</h3><div class="muted" style="font-size:13px" id="weekLead"></div><div id="weekChart"></div></div>
-    <div class="bar">
-      <input class="in" id="l_q" placeholder="Search description, ticket, requester" style="flex:1;min-width:180px">
-      <select class="in" id="l_fby" style="width:auto"><option value="">Everyone</option><option>Pengky</option><option>William</option><option>Rani</option></select>
-      <button class="btn" type="button" id="copyLog">Copy for Sheets</button>
-      <button class="btn" type="button" id="exportLog">Export Excel</button>
+    <h2 id="logHead" tabindex="-1">Log</h2>
+    <div class="lbar">
+      <input class="in" id="l_q" type="search" aria-label="Search the log" placeholder="Search description, ticket, requester">
+      <select class="in" id="l_fby" aria-label="Handled by"><option value="">Everyone</option><option>Pengky</option><option>William</option><option>Rani</option></select>
+      <select class="in" id="l_fty" aria-label="Kind of work"><option value="">All kinds</option></select>
+      <select class="in" id="l_fst" aria-label="Show"><option value="">All entries</option><option value="open">In progress</option><option value="urgent">Urgent</option><option value="long">Not counted</option><option value="nofix">App fix not answered</option></select>
     </div>
+    <div id="drillBox"></div>
+    <div class="lsum"><span id="logSum" role="status"></span><button class="btn ghost" type="button" id="clearF" hidden>Clear filters</button><span class="sp"></span>
+      <button class="btn" type="button" id="copyLog">Copy all for Sheets</button>
+      <button class="btn" type="button" id="exportLog">Export Excel</button></div>
     <div id="logList"></div><div id="logMore" class="more"></div>
   </div>
  </div>
 </section>
 
 <style>
-.rbar{display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
-.rbar label{display:inline-flex;gap:6px;align-items:center;font-size:13px;color:var(--mute)}
-.rbar input{min-height:40px;padding:4px 8px;border-radius:6px;border:1px solid var(--line);background:var(--panel);font-size:15px}
-.rbar .seg{flex-wrap:wrap}
 .more{display:flex;gap:10px;align-items:center;justify-content:center;margin:8px 0 0;font-size:13px;color:var(--mute);flex-wrap:wrap}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--bg)}
 .seg button{border:0;background:none;min-height:40px;padding:0 14px;font-weight:500;color:var(--mute)}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-.pg{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:40px 48px}
+.pg{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:52px 56px}
 .pg>*{grid-column:span 6}
-.pg>.w8{grid-column:span 8}.pg>.w4{grid-column:span 4}.pg>.w12{grid-column:1/-1}
-@media(max-width:960px){.pg{column-gap:0}.pg>*,.pg>.w8,.pg>.w4{grid-column:1/-1}}
-.panel{border-top:1px solid var(--line);padding-top:18px;overflow-x:auto}
-.panel h2{font-size:20px;margin-bottom:4px;letter-spacing:-.01em}
-.panel .lead{font-size:14px;color:var(--mute);margin:0 0 14px}
-
-/* column chart */
-.cc{position:relative;height:230px;margin:30px 0 0 36px}
+.pg>.w8{grid-column:span 8}.pg>.w4{grid-column:span 4}
+@media(max-width:1000px){.pg{column-gap:0}.pg>*,.pg>.w8,.pg>.w4{grid-column:1/-1}}
+.panel h2{font-size:20px;margin-bottom:6px;letter-spacing:-.01em}
+.panel .lead{font-size:15px;color:var(--mute);margin:0 0 18px;max-width:62ch}
+.panel .lead b{color:var(--ink);font-weight:600}
+.bars{display:flex;gap:2px;height:14px;min-width:40px}
+.bars i{display:block;height:100%}
+.bars i:last-child{border-radius:0 4px 4px 0}
+.bars.trk{background:var(--sunk);border-radius:0 4px 4px 0}
+.cc{position:relative;height:250px;margin:26px 0 0 40px}
 .cc .gl{position:absolute;left:0;right:0;border-top:1px solid var(--line)}
-.cc .gl span{position:absolute;left:-36px;top:-9px;font-size:12px;color:var(--mute);width:32px;text-align:right}
-.cc .capl{position:absolute;left:0;right:0;border-top:2px dashed var(--ink);opacity:.55}
-.cc .capl span{position:absolute;right:0;top:-20px;font-size:12px;background:var(--panel);padding:0 4px}
-.cc .cols{position:absolute;inset:0;display:flex;gap:6px;align-items:flex-end}
-.cc .c{flex:1;height:100%;display:flex;flex-direction:column-reverse;gap:2px;position:relative;cursor:default}
-.cc .c i{display:block;width:100%;max-width:56px;margin:0 auto}
-.cc .c i:last-of-type{border-radius:2px 2px 0 0}
-.cc .c .v{position:absolute;left:0;right:0;text-align:center;font-size:12px;font-weight:600;transform:translateY(-100%);padding-bottom:2px}
-.cc .c.clip i:last-of-type{border-top:3px dotted var(--panel)}
-.cx{display:flex;gap:6px;margin-left:36px;font-size:12px;color:var(--mute);margin-top:6px}
-.cx span{flex:1;text-align:center;white-space:nowrap;overflow:hidden}
+.cc .gl span{position:absolute;left:-40px;top:-9px;font-size:12px;color:var(--mute);width:32px;text-align:right}
+.cc .capl{position:absolute;left:0;right:0;border-top:1.5px dashed var(--mute);pointer-events:none}
+.cc .capl span{position:absolute;right:0;top:-20px;font-size:12px;background:var(--bg);padding:0 4px;color:var(--mute)}
+.cc .cols{position:absolute;inset:0;display:flex}
+.cc .c{flex:1;height:100%;border:0;background:none;padding:0;display:flex;flex-direction:column-reverse;gap:2px;position:relative}
+.cc .c:hover,.cc .c:focus-visible{background:color-mix(in srgb,var(--ink) 7%,transparent)}
+.cc .c:disabled{cursor:default;background:none}
+.cc .c i{display:block;width:62%;max-width:24px;margin:0 auto;flex:none}
+.cc .c i:last-of-type{border-radius:4px 4px 0 0}
+.cc .c .v{position:absolute;left:50%;transform:translateX(-50%);font-size:12px;font-weight:600;padding-bottom:3px;white-space:nowrap}
+.cx{display:flex;margin-left:40px;font-size:12px;color:var(--mute);margin-top:6px;height:20px}
+.cx span{flex:1;display:flex;justify-content:center;white-space:nowrap}
 .cx span.td{color:var(--ink);font-weight:600}
-/* heatmap */
-.hm{display:grid;gap:3px;font-size:13px}
-.hm .h{color:var(--mute);font-size:11.5px;line-height:1.25;text-align:center;align-self:end}
-.hm .rl{display:flex;gap:6px;align-items:center;white-space:nowrap;overflow:hidden}
-.hm .cl{border-radius:3px;min-height:38px;display:grid;place-items:center;font-weight:600;font-size:13px}
-.hm .tot{color:var(--mute);text-align:center;align-self:center;font-weight:500}
-.ramp{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mute);margin-top:10px}
-.ramp i{width:84px;height:12px;background:linear-gradient(90deg,var(--h0) 0 16%,transparent 16% 21%,var(--h1) 21% 37%,transparent 37% 42%,var(--h2) 42% 58%,transparent 58% 63%,var(--h3) 63% 79%,transparent 79% 84%,var(--h4) 84%)}
-/* ranked stacked */
-.rk{display:grid;grid-template-columns:minmax(90px,160px) minmax(0,1fr) auto;gap:8px 10px;align-items:center;font-size:14px}
-.rk .tr{display:flex;gap:2px;height:20px}
-.rk .tr i{display:block;height:100%}
-.rk .tr i:last-child{border-radius:0 2px 2px 0}
-.rk .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rk b{font-weight:600;text-align:right;white-space:nowrap}
+.ar{width:100%;border-collapse:separate;border-spacing:2px;table-layout:fixed;font-size:13px}
+.ar th{font-weight:400;color:var(--mute);padding:0 0 2px;font-size:12px}
+.ar tbody th{text-align:left;width:38px}.ar thead th:first-child{width:38px}
+.ar td{padding:0;height:34px}
+.ar td button{width:100%;height:100%;border:0;border-radius:3px;font-weight:600;padding:0}
+.ar td.z{background:var(--h0);border-radius:3px}
 /* dot map */
 .dm{display:grid;gap:4px;font-size:13px;overflow-x:auto}
 .dm .h{font-size:12px;color:var(--mute);text-align:center;align-self:end;line-height:1.2;padding-bottom:4px}
@@ -333,36 +361,8 @@ textarea.in{min-height:70px;resize:vertical}
 .dm .tk:hover{transform:scale(1.35)}
 .dm .tk.done,.dot.done{box-shadow:inset 0 0 0 2px var(--mute)}
 .nodata{color:var(--mute);font-size:14px;padding:24px 0;text-align:center}
-/* pulse-style hour heatmap */
-.pz{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:18px 20px 16px}
-.pz .mono,.pz-a,.pz-d{font-family:ui-monospace,'IBM Plex Mono',SFMono-Regular,Menlo,monospace;letter-spacing:.06em}
-.pz-top{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;color:var(--mute)}
-.pz-live{color:var(--good);display:inline-flex;gap:7px;align-items:center;font-size:15px;font-weight:500}
-.pz-live::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor;animation:pz-beat 2s ease-in-out infinite}
-@keyframes pz-beat{50%{opacity:.35}}
-.pz-big{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:6px 0 16px}
-.pz-big b{font-size:clamp(32px,4vw,42px);font-weight:600;letter-spacing:-.02em;line-height:1}
-.pz-big span{color:var(--mute);font-size:15px}
-.pz-g{display:grid;grid-template-columns:22px repeat(24,minmax(0,1fr));gap:3px}
-.pz-g i{aspect-ratio:1;border-radius:3px;animation:mo-fade .25s ease-out both}
-.pz-g i:hover{outline:2px solid var(--ink);outline-offset:1px}
-.pz-d{font-size:10.5px;color:var(--mute);align-self:center}
-.pz-a{display:flex;justify-content:center;white-space:nowrap;font-size:12px;color:var(--mute);margin-top:8px}
-.pz-ft{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:12px;color:var(--mute);margin-top:12px}
-.pz-lg{display:inline-flex;gap:5px;align-items:center}
-.pz-lg i{width:12px;height:12px;border-radius:3px}
-.pz-pk{font-size:13px;color:var(--mute);margin:12px 0 0}
-.pz-t{display:grid;gap:6px;align-items:center}
-.pz-t .hd{font-family:ui-monospace,'IBM Plex Mono',SFMono-Regular,Menlo,monospace;letter-spacing:.06em;font-size:10.5px;color:var(--mute);text-align:center;align-self:end;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pz-t .hd i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-bottom:3px}
-.pz-t .nm{font-family:ui-monospace,'IBM Plex Mono',SFMono-Regular,Menlo,monospace;letter-spacing:.06em;font-size:11.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pz-t .cl{border-radius:12px;min-height:46px;display:grid;place-items:center;font-weight:600;font-size:13px;animation:mo-fade .25s ease-out both}
-.pz-t .cl:hover{outline:2px solid var(--ink);outline-offset:1px}
-.pz-t .tot{font-family:ui-monospace,'IBM Plex Mono',SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--mute);text-align:right;white-space:nowrap}
-.pz-lg.rd i{border-radius:5px}
 </style>
 <section class="view" id="v-pulse" hidden>
-  <div id="rangeP"></div>
   <div class="pg" id="pgrid"></div>
 </section>
 
@@ -376,8 +376,8 @@ dialog h2{font-size:20px;display:flex;gap:10px;align-items:baseline;flex-wrap:wr
 dialog h2 a{font-size:14px;color:var(--acc);font-weight:500}
 .qup{display:flex;gap:6px;flex-wrap:wrap}
 .qup button{min-height:34px;font-size:13px;padding:0 10px;border-radius:6px;border:1px solid var(--line);background:none;color:var(--mute)}
-.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,120px);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:6px;font-weight:500;transition:transform .2s ease-out;z-index:20;max-width:calc(100vw - 32px)}
-.toast.on{transform:translate(-50%,0)}
+.toast{visibility:hidden;position:fixed;left:50%;bottom:24px;transform:translate(-50%,120px);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:6px;font-weight:500;transition:transform .2s ease-out,visibility .2s;z-index:20;max-width:calc(100vw - 32px)}
+.toast.on{visibility:visible;transform:translate(-50%,0)}
 .toast i{font-style:normal;font-weight:700}
 </style>
 <dialog id="tdlg"><form id="tform" method="dialog">
@@ -455,6 +455,7 @@ let db=null,auth=null,tickets=[],logs=[],canBoard=null,canLog=null,boardReady=fa
 let authState='loading',authError='',authInfo='',authEmail='',unsubs=[];
 let accessStatus='',reviewQueue=null,stopAccess=null,stopQueue=null;
 const canEditBoard=()=>canBoard===true&&['legacy','editor'].includes(accessStatus);
+let drill=null,DR=[],warnOpen=false;
 let view='board',pic='',editLog=null,editT=null,devOnly=false,shown=25;
 let rPreset='week',rFrom='',rTo='';
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem('mops.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('mops.'+k,JSON.stringify(v))}catch{}}};
@@ -466,10 +467,12 @@ const tip=$('tip');
 document.addEventListener('pointermove',e=>{const el=e.target.closest?.('[data-tip]');if(!el){tip.hidden=true;return}tip.textContent=el.dataset.tip;tip.hidden=false;const w=tip.offsetWidth,h=tip.offsetHeight;let x=e.clientX+14,y=e.clientY+14;if(x+w>innerWidth-8)x=e.clientX-w-14;if(y+h>innerHeight-8)y=e.clientY-h-14;tip.style.left=x+'px';tip.style.top=y+'px'});
 document.addEventListener('pointerleave',()=>tip.hidden=true);
 addEventListener('scroll',()=>tip.hidden=true,true);
+document.addEventListener('focusin',e=>{const el=e.target.closest?.('[data-tip]');if(!el||!el.matches(':focus-visible')){tip.hidden=true;return}tip.textContent=el.dataset.tip;tip.hidden=false;const r=el.getBoundingClientRect();tip.style.left=Math.max(8,Math.min(r.left,innerWidth-tip.offsetWidth-8))+'px';tip.style.top=Math.max(8,r.top-tip.offsetHeight-8)+'px'});
 
 /* static controls */
 $('byChips').innerHTML=INTERNAL.map(n=>`<input type="radio" name="l_by" id="l_by_${n}" value="${n}"><label class="chip" for="l_by_${n}">${av(n)}${n}</label>`).join('');
 $('typeChips').innerHTML=TYPES.map((t,i)=>`<input type="radio" name="l_type" id="l_type_${i}" value="${t.n}"><label class="chip np tchip" style="--tc:var(${t.v})" for="l_type_${i}">${t.n}</label>`).join('');
+$('l_fty').innerHTML+=TYPES.map(t=>`<option>${t.n}</option>`).join('');
 $('minChips').innerHTML=MINS.map(([m,l])=>`<input type="radio" name="l_min" id="l_min_${m}" value="${m}"><label class="chip np" for="l_min_${m}">${l}</label>`).join('');
 $('stChips').innerHTML=['Done','In progress'].map((s,i)=>`<input type="radio" name="l_st" id="l_st_${i}" value="${s}"${i?'':' checked'}><label class="chip np" for="l_st_${i}">${s}</label>`).join('');
 $('tPic').innerHTML=PEOPLE.map((p,i)=>`<input type="radio" name="t_pic" id="t_pic_${i}" value="${esc(p.n)}"><label class="chip" for="t_pic_${i}">${av(p.n)}${esc(p.s||p.n)}</label>`).join('');
@@ -484,8 +487,12 @@ function resetComposer(keepBy){
   $('l_date').value=today();
   const n=new Date();$('l_time').value=pad(n.getHours())+':'+pad(n.getMinutes());
   editLog=null;$('logf').classList.remove('editing');$('cTitle').textContent='What pulled you off the sprint?';$('cSub').textContent='Date and time fill in for you.';
-  $('logBtn').textContent='Log it';$('cancelEdit').hidden=true;$('delLog').hidden=true;minRead();
+  $('logBtn').textContent='Log it';$('cancelEdit').hidden=true;$('delLog').hidden=true;minRead();formErr([]);markEditing();
 }
+function markEditing(){document.querySelectorAll('.log tr.e').forEach(r=>r.classList.toggle('now',r.dataset.id===editLog?.id))}
+function openForm(on){$('logf').classList.toggle('open',on);$('openLog').setAttribute('aria-expanded',on);$('openLog').hidden=on}
+function formErr(miss){for(const k of['desc','by','type','min'])$('e_'+k).hidden=!miss.includes(k);$('l_desc').setAttribute('aria-invalid',miss.includes('desc'));$('l_minc').setAttribute('aria-invalid',miss.includes('min'))}
+$('openLog').addEventListener('click',()=>{openForm(true);$('l_desc').focus()});
 function getMin(){const c=parseInt($('l_minc').value,10);if(c>0)return c;const r=document.querySelector('input[name=l_min]:checked');return r?+r.value:0}
 function minRead(){const m=getMin();$('minRead').textContent=m?`= ${H(m)}${m>DAY?' · more than one working day':''}`:''}
 $('l_minc').addEventListener('input',()=>{if($('l_minc').value)document.querySelectorAll('input[name=l_min]').forEach(r=>r.checked=false);minRead()});
@@ -521,7 +528,7 @@ function updateConn(){
   $('conn').textContent='Checking access…';
 }
 function render(){
-  applyPreset();syncRange();
+  applyPreset();syncRange();DR=[];$('rangeBar').hidden=true;
   $('signOutBtn').hidden=authState!=='signed_in';
   if(authState!=='signed_in'){
     $('tabBoard').hidden=$('tabUnpl').hidden=$('tabPulse').hidden=$('boardLink').hidden=true;
@@ -537,7 +544,7 @@ function render(){
     for(const v of['board','unplanned','pulse'])$('v-'+v).hidden=true;
     const done=(MODE==='board'&&boardReady)||(MODE==='internal'&&logReady)||(MODE==='auto'&&boardReady&&logReady);
     if(done&&MODE==='internal'&&canLog===false&&!reviewQueue&&['viewer','editor'].includes(accessStatus)){
-      $('v-unplanned').hidden=false;$('unplLocked').hidden=false;$('unplBody').hidden=$('rangeU').hidden=true;
+      $('v-unplanned').hidden=false;$('unplLocked').hidden=false;$('unplBody').hidden=true;
     }
     updateConn();band();return;
   }
@@ -545,8 +552,8 @@ function render(){
   document.querySelectorAll('nav a').forEach(a=>a.toggleAttribute('aria-current',a.dataset.v===view));
   for(const v of['board','unplanned','pulse'])$('v-'+v).hidden=v!==view;
   document.body.dataset.view=view;
-  if(view==='unplanned'){$('unplLocked').hidden=canLog!==false;$('unplBody').hidden=$('rangeU').hidden=canLog===false}
-  $('rangeP').hidden=!canLog;
+  if(view==='unplanned'){$('unplLocked').hidden=canLog!==false;$('unplBody').hidden=canLog===false}
+  $('rangeBar').hidden=view==='board'||!canLog;$('copySum').hidden=view!=='pulse';
   updateConn();
   band();
   if(view==='board')renderBoard();else if(view==='unplanned')renderLog();else renderPulse();
@@ -554,7 +561,6 @@ function render(){
 
 /* ranges */
 const PRESETS=[['week','This week'],['lastweek','Last week'],['month','This month'],['30d','Last 30 days'],['all','All time']];
-const PLABEL={week:'this week',lastweek:'last week',month:'this month','30d':'in the last 30 days',all:'all time'};
 function presetRange(k){const t=pd(today()),d=new Date(t);const mon=x=>{x.setDate(x.getDate()-(x.getDay()+6)%7);return x};
   if(k==='week')return[ymd(mon(d)),today()];
   if(k==='lastweek'){mon(d);d.setDate(d.getDate()-7);const e=new Date(d);e.setDate(e.getDate()+6);return[ymd(d),ymd(e)]}
@@ -562,15 +568,22 @@ function presetRange(k){const t=pd(today()),d=new Date(t);const mon=x=>{x.setDat
   if(k==='30d'){d.setDate(d.getDate()-29);return[ymd(d),today()]}
   return[logs.map(l=>l.date).filter(Boolean).sort()[0]||today(),today()]}
 function applyPreset(){if(rPreset!=='custom')[rFrom,rTo]=presetRange(rPreset);if(!rFrom||!rTo)[rFrom,rTo]=presetRange('week');if(rFrom>rTo)[rFrom,rTo]=[rTo,rFrom]}
-const rangeLabel=()=>rPreset==='custom'?(rFrom===rTo?`on ${fd(rFrom)}`:`from ${fd(rFrom)} to ${fd(rTo)}`):PLABEL[rPreset];
-function workdaysFrom(from,to){let n=0;const d=pd(from),e=pd(to||today());while(d<=e){const w=d.getDay();if(w&&w<6)n++;d.setDate(d.getDate()+1)}return Math.max(n,1)}
+function workdaysFrom(from,to){let n=0;const d=pd(from),e=pd(to||today());while(d<=e){const w=d.getDay();if(w&&w<6)n++;d.setDate(d.getDate()+1)}return n}
+const shift=(s,n)=>{const d=pd(s);d.setDate(d.getDate()+n);return ymd(d)};
+// "1–23 Dec", "28 Nov – 3 Dec"; the year only when it isn't this one
+function dspan(a,b){const f=(s,o)=>pd(s).toLocaleDateString('en-GB',o),y=b.slice(0,4)===today().slice(0,4)&&a.slice(0,4)===b.slice(0,4)?{}:{year:'numeric'},dm={day:'numeric',month:'short',...y};
+  return a===b?f(a,dm):a.slice(0,7)===b.slice(0,7)?+a.slice(8)+'–'+f(b,dm):f(a,dm)+' – '+f(b,dm)}
+// the same stretch one period earlier, so a half-finished week is compared with half a week
+function prevRange(){
+  if(rPreset==='all')return null;
+  if(rPreset==='month'){const d=pd(rFrom),y=d.getFullYear(),m=d.getMonth(),last=new Date(y,m,0).getDate();return[ymd(new Date(y,m-1,1)),ymd(new Date(y,m-1,Math.min(last,+rTo.slice(8))))]}
+  const n=rPreset==='week'||rPreset==='lastweek'?7:Math.round((pd(rTo)-pd(rFrom))/864e5)+1;return[shift(rFrom,-n),shift(rTo,-n)]}
 const inRange=(from,to)=>logs.filter(l=>l.date>=from&&l.date<=to);
 // entries longer than a working day are usually elapsed time; leave them out of totals until someone confirms them
 const longQ=l=>(+l.minutes||0)>DAY&&!l.longOk;
 const counted=L=>L.filter(l=>!longQ(l));
-const rbHTML=p=>`<div class="rbar"><div class="seg">${PRESETS.map(([k,l])=>`<button type="button" data-preset="${k}">${l}</button>`).join('')}</div><label>From <input type="date" id="${p}_from" class="rfrom"></label><label>To <input type="date" id="${p}_to" class="rto"></label><span class="muted rnote" style="font-size:13px"></span></div>`;
-$('rangeU').innerHTML=rbHTML('u');$('rangeP').innerHTML=rbHTML('p');
-function syncRange(){document.querySelectorAll('.rbar').forEach(b=>{b.querySelectorAll('[data-preset]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.preset===rPreset));const f=b.querySelector('.rfrom'),t=b.querySelector('.rto');if(document.activeElement!==f)f.value=rFrom;if(document.activeElement!==t)t.value=rTo;f.max=rTo;t.min=rFrom;b.querySelector('.rnote').textContent=rPreset==='custom'?'Custom range':`${fd(rFrom)} – ${fd(rTo)}`})}
+$('rangeBar').innerHTML=`<div class="seg">${PRESETS.map(([k,l])=>`<button type="button" data-preset="${k}">${l}</button>`).join('')}</div><label>From <input type="date" class="rfrom"></label><label>To <input type="date" class="rto"></label><span class="sp"></span><button class="btn" type="button" id="copySum">Copy summary</button>`;
+function syncRange(){const b=$('rangeBar');b.querySelectorAll('[data-preset]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.preset===rPreset));const f=b.querySelector('.rfrom'),t=b.querySelector('.rto');if(document.activeElement!==f)f.value=rFrom;if(document.activeElement!==t)t.value=rTo;f.max=rTo;t.min=rFrom}
 function saveRange(){LS.set('range',{p:rPreset,f:rFrom,t:rTo});shown=25;render()}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-preset]');if(!b)return;rPreset=b.dataset.preset;saveRange()});
 document.addEventListener('change',e=>{const el=e.target;if(!el.matches?.('.rfrom,.rto')||!el.value)return;rPreset='custom';if(el.classList.contains('rfrom'))rFrom=el.value;else rTo=el.value;if(rFrom>rTo)[rFrom,rTo]=[rTo,rFrom];saveRange()});
@@ -580,17 +593,39 @@ function boardHealth(list){const c={fresh:[],due:[],wait:[],blocked:[],done:[]};
 function healthBar(c){const order=['fresh','due','blocked'];const tot=order.reduce((a,k)=>a+c[k].length,0)||1;
   return `<div class="sbar">${order.filter(k=>c[k].length).map(k=>`<i style="flex-grow:${c[k].length};flex-basis:0;background:${HEALTH[k].c};color:${HEALTH[k].ink}" data-tip="${esc(HEALTH[k].l+': '+c[k].length+'\n'+c[k].slice(0,8).map(t=>'#'+t.no+' '+pname(t.pic)).join('\n'))}">${c[k].length/tot>.05?c[k].length:''}</i>`).join('')}</div>
   <div class="leg">${order.map(k=>`<span><i class="dot" style="background:${HEALTH[k].c}"></i><b>${c[k].length}</b> ${HEALTH[k].l}</span>`).join('')}<span class="muted">${c.wait.length} more in waiting stages, not tracked</span></div>`}
-function capBar(A,from,to,label){
-  const long=A.filter(longQ),L=counted(A);
-  const wd=workdaysFrom(from,to);const min=sum(L),cap=wd*TEAMDAY,max=Math.max(min,cap);
-  const segs=TYPES.map(t=>({t,m:sum(L.filter(l=>l.type===t.n))})).filter(s=>s.m);
-  const top=[...segs].sort((a,b)=>b.m-a.m)[0],urg=L.filter(l=>l.urgent).length,fixY=sum(L.filter(l=>l.appFix==='Yes'));
-  const subl=L.length?`<p class="bsub">${L.length} request${L.length>1?'s':''}, ${urg} urgent. Most hours went to <b>${esc(top.t.n.toLowerCase())}</b> (${H(top.m)}).${fixY?` An app fix could remove ${H(fixY)}.`:''}</p>`:'';
-  return `<div class="bhead"><b>${H(min)}</b><span>of unplanned work ${label}. The internal team had about ${Math.round(cap/60)}h (${wd} working day${wd>1?'s':''} × 3 people × 8h)${min>cap?`, so this is <b style="font-size:inherit;color:var(--bad)">${(min/cap).toFixed(1)}× capacity</b>`:`, so ${Math.round(min/cap*100)}% of capacity went to it`}.</span></div>${subl}
-  <div class="cap"><div class="sbar">${segs.map(s=>`<i style="flex-grow:${s.m};flex-basis:0;background:var(${s.t.v});color:var(--on)" data-tip="${esc(s.t.n+': '+H(s.m))}">${s.m/max>.08?esc(H(s.m)):''}</i>`).join('')}${max>min?`<i style="flex-grow:${max-min};flex-basis:0;background:transparent" data-tip="${esc('Capacity left: '+H(max-min))}"></i>`:''}</div>${min>cap?`<span class="mark" style="left:${cap/max*100}%"></span>`:''}</div>
-  <div class="axis"><span style="left:0">0h</span>${min>cap?`<span style="left:${cap/max*100}%">team capacity ${Math.round(cap/60)}h</span><span class="r" style="left:100%">${H(min)}</span>`:`<span class="r" style="left:100%">team capacity ${Math.round(cap/60)}h</span>`}</div>
-  <div class="leg">${TYPES.map(t=>`<span><i class="dot" style="background:var(${t.v})"></i>${t.n}</span>`).join('')}</div>
-  ${long.length?`<div class="warnline"><b>${long.length} ${long.length>1?'entries':'entry'} (${H(sum(long))}) left out of the totals.</b> Each is longer than a working day, which usually means elapsed time, not hands-on effort. Fix the hours, or confirm they're right.<div class="wls">${long.map(l=>`<div class="wrow"><span>${esc(l.desc)} · ${esc(fd(l.date))} · ${esc(l.by)} · <b>${H(+l.minutes)}</b></span><button type="button" class="wl" data-log="${esc(l.id)}">Fix hours</button><button type="button" class="ok" data-ok="${esc(l.id)}">Hours are right</button></div>`).join('')}</div></div>`:''}`}
+const dr=(label,test)=>DR.push({label,test})-1;
+const pct=(a,b)=>{if(!b)return '–';const p=a/b*100;return p>0&&p<1?'<1%':Math.round(p)+'%'};
+const plural=(n,w)=>n+' '+w+(n===1?'':'s');
+const typeParts=E=>TYPES.map(t=>({t,m:sum(E.filter(l=>l.type===t.n))}));
+const typeTip=E=>typeParts(E).filter(p=>p.m).map(p=>p.t.n+': '+H(p.m)).join('\n');
+const bars=(E,max,trk)=>`<span class="bars${trk?' trk':''}">${typeParts(E).filter(p=>p.m).map(p=>`<i style="width:${p.m/max*100}%;background:var(${p.t.v})"></i>`).join('')}</span>`;
+function periodFacts(){
+  const A=inRange(rFrom,rTo),L=counted(A),min=sum(L),wd=workdaysFrom(rFrom,rTo),cap=wd*TEAMDAY;
+  const pr=prevRange(),first=logs.reduce((a,l)=>l.date&&l.date<a?l.date:a,'9999');let prev=null;
+  if(pr&&first<=pr[0]){const P=counted(inRange(...pr));prev={span:dspan(...pr),L:P,min:sum(P),wd:workdaysFrom(...pr)}}
+  return{A,L,min,wd,cap,prev,long:A.filter(longQ)}}
+const diffText=(a,b)=>{const d=Math.round((a-b)/6)/10;return d?`${Math.abs(d)}h ${d>0?'more':'less'}`:'same'};
+function compareText(f){
+  if(rPreset==='all')return '';
+  if(!f.prev)return 'The log doesn’t go back far enough to compare with the period before.';
+  const p=f.prev,d=diffText(f.min,p.min),w=p.wd-f.wd;
+  return `${d==='same'?'The same as':d+' than'} ${p.span} (${H(p.min)}${w?`, with ${plural(Math.abs(w),(w>0?'more':'fewer')+' working day')}`:''}).`}
+function pulseBand(){
+  const f=periodFacts(),{L,min,cap,prev,long,wd}=f,max=Math.max(min,cap)||1,cmp=compareText(f);
+  return `<div class="rep"><div><b class="big-n">${H(min)}</b>
+  <p class="main">of unplanned work from ${plural(L.length,'request')}, ${dspan(rFrom,rTo)}.${cap?` That is <b>${pct(min,cap)}</b> of the team’s time.`:''}</p>
+  ${cmp?`<p>${esc(cmp)}</p>`:''}
+  <p class="note">${cap?`Team time is ${Math.round(cap/60)}h: ${plural(wd,'working day')} × ${INTERNAL.length} people × 8h. Public holidays and leave are not taken out.`:'There are no working days in this period.'}</p>
+  ${long.length?`<p class="note"><button type="button" class="lk" data-dr="${dr('Not counted: over 8h',longQ)}">${long.length} ${long.length>1?'entries':'entry'} (${H(sum(long))})</button> left out for being over 8h.</p>`:''}</div>
+  <div><div class="cap"><div class="sbar">${typeParts(L).filter(p=>p.m).map(p=>`<i style="flex:${p.m} 0 0;background:var(${p.t.v})"></i>`).join('')}${max>min?`<i style="flex:${max-min} 0 0"></i>`:''}</div>${min>cap?`<span class="mark" style="left:${cap/max*100}%"></span>`:''}</div>
+  <div class="axis"><span style="left:0">0h</span>${min>cap?`<span class="r" style="left:${cap/max*100}%">team time ${Math.round(cap/60)}h</span>`:`<span class="r" style="left:100%">team time ${Math.round(cap/60)}h</span>`}</div>
+  <table class="tb"><thead><tr><th>Kind of work</th><th class="n">Requests</th><th class="n">Hours</th><th class="n">Share</th>${prev?`<th class="n">vs ${esc(prev.span)}</th>`:''}</tr></thead><tbody>${TYPES.map(t=>{const E=L.filter(l=>l.type===t.n),m=sum(E);return `<tr><td><span class="kind"><i class="dot" style="background:var(${t.v})"></i>${E.length?`<button type="button" class="lk" data-dr="${dr(t.n,l=>l.type===t.n)}">${t.n}</button>`:t.n}</span></td><td class="n sub">${E.length}</td><td class="n">${H(m)}</td><td class="n sub">${pct(m,min)}</td>${prev?`<td class="n sub">${diffText(m,sum(prev.L.filter(l=>l.type===t.n)))}</td>`:''}</tr>`}).join('')}</tbody></table></div></div>`}
+function logBand(){
+  const{L,min,long}=periodFacts();
+  return `<div class="bhead" style="margin:0"><b>${H(min)}</b><span>from ${plural(L.length,'request')}, ${dspan(rFrom,rTo)}. <a href="#pulse" style="color:inherit">See the report in Pulse</a></span></div>
+  ${long.length?`<details class="warnline"${warnOpen?' open':''}><summary><b>${long.length} ${long.length>1?'entries are':'entry is'} not counted (${H(sum(long))}).</b> Over 8h usually means elapsed time. Check the hours.</summary><div class="wls">${long.map(l=>`<div class="wrow"><span>${esc(l.desc)}, ${esc(fd(l.date))}, ${esc(l.by)}, <b>${H(+l.minutes)}</b></span><button type="button" class="wl" data-log="${esc(l.id)}">Fix hours</button><button type="button" class="ok" data-ok="${esc(l.id)}">Hours are right</button></div>`).join('')}</div></details>`:''}`}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-dr]');if(!b)return;drill=DR[+b.dataset.dr]||null;if(!drill)return;clearFilters();shown=25;location.hash='unplanned';setTimeout(()=>{$('logHead').focus({preventScroll:true});$('logHead').scrollIntoView({block:'start'})},60)});
+$('band').addEventListener('toggle',e=>{if(e.target.matches('.warnline'))warnOpen=e.target.open},true);
 function band(){
   const b=$('band');
   if(authState==='adapter_error'){
@@ -622,7 +657,7 @@ function band(){
   }
   if(view!=='board'&&canLog){
     if(!logReady){b.innerHTML='<div class="bhead"><b>–</b><span>loading entries…</span></div>';return}
-    b.innerHTML=capBar(inRange(rFrom,rTo),rFrom,rTo,rangeLabel());return;
+    b.innerHTML=view==='pulse'?pulseBand():logBand();return;
   }
   if(!boardReady){b.innerHTML='<div class="bhead"><b>–</b><span>loading tickets…</span></div>';return}
   const c=boardHealth(tickets.filter(t=>!isClosed(t)));const act=c.fresh.length+c.due.length+c.blocked.length;
@@ -700,19 +735,16 @@ $('tDel').addEventListener('click',async()=>{if(!canEditBoard()||!editT)return;c
 /* column chart (stacked by type) */
 function buckets(from,to,weekly){const out=[];const d=pd(from),e=pd(to);if(weekly)d.setDate(d.getDate()-(d.getDay()+6)%7);while(d<=e){const s=ymd(d);const n=new Date(d);n.setDate(n.getDate()+(weekly?7:1));const end=ymd(new Date(n-864e5));out.push({s,end,lab:weekly?pd(s).toLocaleDateString('en-GB',{day:'numeric',month:'short'}):pd(s).toLocaleDateString('en-GB',{weekday:'short',day:'numeric'}),wk:!weekly&&(d.getDay()===0||d.getDay()===6)});d.setTime(n)}return out}
 function colChart(L,from,to,weekly){
-  const bs=buckets(from,to,weekly);
-  const capM=weekly?TEAMDAY*5:TEAMDAY;
-  bs.forEach(b=>{const E=L.filter(l=>l.date>=b.s&&l.date<=b.end);b.tot=sum(E);b.parts=TYPES.map(t=>({t,m:sum(E.filter(l=>l.type===t.n))}));b.n=E.length});
-  const vals=bs.map(b=>b.tot).sort((a,b)=>b-a);
-  let ymax=Math.max(capM*1.15,vals[0]||0);let clipAt=null;
-  if(vals[0]>capM*2.5){ymax=Math.max(capM*1.6,(vals[1]||0)*1.15);clipAt=ymax*.9}
-  const step=ymax/60>40?Math.ceil(ymax/60/4/10)*10:Math.max(2,Math.ceil(ymax/60/4));
-  const grid=[];for(let v=0;v<=ymax/60+0.001;v+=step)grid.push(v);
-  const showAll=bs.length<=10;
-  const html=`<div class="cc">${grid.map(v=>`<div class="gl" style="bottom:${v*60/ymax*100}%"><span>${v}h</span></div>`).join('')}<div class="capl" style="bottom:${capM/ymax*100}%"><span>${weekly?'team week 120h (3 devs × 40h)':'full team day 24h (3 devs × 8h)'}</span></div><div class="cols">${bs.map(b=>{const clip=clipAt&&b.tot>clipAt;const scale=clip?clipAt/b.tot:1;
-    return `<div class="c${clip?' clip':''}" data-tip="${esc((weekly?'Week of '+b.lab:fd(b.s))+'\n'+(b.n?b.n+' entr'+(b.n>1?'ies':'y')+' · '+H(b.tot)+'\n'+b.parts.filter(p=>p.m).map(p=>p.t.n+': '+H(p.m)).join('\n')+(clip?'\n(bar cut off to fit the chart)':''):'Nothing logged'))}">${b.parts.filter(p=>p.m).map(p=>`<i style="height:${p.m*scale/ymax*100}%;background:var(${p.t.v})"></i>`).join('')}${b.tot&&(showAll||b.tot===vals[0])?`<span class="v" style="bottom:${Math.min(b.tot,clipAt||b.tot)/ymax*100}%">${H(b.tot)}${clip?' ↑':''}</span>`:''}</div>`}).join('')}</div></div>
-  <div class="cx">${bs.map(b=>`<span class="${b.s<=today()&&today()<=b.end?'td':''}">${esc(b.lab)}</span>`).join('')}</div>`;
-  return html;
+  const bs=buckets(from,to,weekly),capM=weekly?TEAMDAY*5:TEAMDAY;
+  bs.forEach(b=>{b.E=L.filter(l=>l.date>=b.s&&l.date<=b.end);b.tot=sum(b.E)});
+  const top=Math.max(...bs.map(b=>b.tot)),showCap=top>=capM*.6;
+  const need=Math.max(showCap?capM*1.08:0,top*1.08,60)/60,step=[.5,1,2,4,5,10,20,40,50,100,200,500].find(x=>need/x<=5)||1000,ymax=Math.ceil(need/step)*step*60;
+  const grid=[];for(let v=0;v<=ymax/60+.001;v+=step)grid.push(v);
+  const n=bs.length,every=Math.ceil(n/7);
+  const lab=(b,i)=>n<=10?b.lab:weekly?(i%every?'':b.lab):pd(b.s).getDay()===1?pd(b.s).toLocaleDateString('en-GB',{day:'numeric',month:'short'}):'';
+  return `<div class="cc">${grid.map(v=>`<div class="gl" style="bottom:${v*60/ymax*100}%"><span>${v}h</span></div>`).join('')}<div class="cols">${bs.map(b=>{const name=weekly?'Week of '+b.lab:fd(b.s),t=name+'\n'+(b.E.length?plural(b.E.length,'request')+', '+H(b.tot)+' ('+pct(b.tot,capM)+' of a full team '+(weekly?'week':'day')+')\n'+typeTip(b.E):'Nothing logged');
+    return `<button type="button" class="c" tabindex="-1" ${b.E.length?`data-dr="${dr(name,l=>l.date>=b.s&&l.date<=b.end)}"`:'disabled'} aria-label="${esc(t.replace(/\n/g,', '))}" data-tip="${esc(t)}">${typeParts(b.E).filter(p=>p.m).map(p=>`<i style="height:calc(${p.m/ymax*100}% - 2px);background:var(${p.t.v})"></i>`).join('')}${b.tot&&(n<=7||b.tot===top)?`<span class="v" style="bottom:${b.tot/ymax*100}%">${H(b.tot)}</span>`:''}</button>`}).join('')}</div>${showCap?`<div class="capl" style="bottom:${capM/ymax*100}%"><span>full team ${weekly?'week 120h':'day 24h'}</span></div>`:''}</div>
+  <div class="cx" aria-hidden="true">${bs.map((b,i)=>`<span class="${b.s<=today()&&today()<=b.end?'td':''}">${esc(lab(b,i))}</span>`).join('')}</div>`;
 }
 
 /* unplanned */
@@ -720,22 +752,26 @@ function renderLog(){
   if(!canLog)return;
   const reqs=[...new Set(logs.map(l=>(l.reqBy||'').trim()).filter(Boolean))].sort();
   $('reqList').innerHTML=reqs.map(r=>`<option value="${esc(r)}">`).join('');
-  const wl=inRange(rFrom,rTo);const weekly=(pd(rTo)-pd(rFrom))/864e5>35;
-  $('weekTitle').textContent=`${weekly?'Week':'Day'} by ${weekly?'week':'day'}, ${rangeLabel()}`;
-  $('weekLead').textContent=`Hours logged per ${weekly?'week':'day'}, by kind. Dashed line = full team ${weekly?'week (3 devs × 40h = 120h)':'day (3 devs × 8h = 24h)'}.`;
-  const wc=counted(wl);
-  $('weekChart').innerHTML=wc.length?colChart(wc,rFrom,rTo,weekly):'<div class="nodata">Nothing logged in this period.</div>';
-  const q=$('l_q').value.trim().toLowerCase(),fb=$('l_fby').value;
   const L=filteredLogs().sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.ts||0)-(a.ts||0));
   const dayTot={};L.forEach(l=>dayTot[l.date]=(dayTot[l.date]||0)+(longQ(l)?0:(+l.minutes||0)));
   const groups={};L.slice(0,shown).forEach(l=>(groups[l.date]=groups[l.date]||[]).push(l));
-  $('logMore').innerHTML=L.length>shown?`<span>Showing ${shown} of ${L.length} entries ${esc(rangeLabel())}</span><button class="btn" type="button" id="moreBtn">Show 25 more</button>`:(L.length>25?`<span>All ${L.length} entries shown</span><button class="btn ghost" type="button" id="lessBtn">Show fewer</button>`:'');
-  $('logList').innerHTML=Object.keys(groups).map(d=>{const g=groups[d];
-    return `<div class="day"><h3><span>${d===today()?'Today':esc(fd(d))}</span><span>${H(dayTot[d])}</span></h3>${g.map(l=>`<div class="entry${longQ(l)?' nc':''}" data-id="${esc(l.id)}"><i style="background:${tc(l.type)}"></i><div><div class="d">${esc(l.desc)}</div><div class="m"><span>${esc(l.by)}</span><span>${esc(l.type)}</span>${l.ticket?`<a href="${RM}${encodeURIComponent(l.ticket)}" target="_blank" rel="noopener">#${esc(l.ticket)}</a>`:''}${l.reqBy?`<span>from ${esc(l.reqBy)}</span>`:''}${l.urgent?'<span class="tag red">Urgent</span>':''}${l.status&&l.status!=='Done'?`<span class="tag">${esc(l.status)}</span>`:''}${l.delayed?`<span>delayed #${esc(l.delayed)}</span>`:''}${longQ(l)?'<span class="tag or">Not counted: over a working day</span>':''}</div></div><div class="t">${H(+l.minutes||0)}<small>${esc(l.reqTime||'')}</small></div></div>`).join('')}</div>`}).join('')||'<div class="empty">No entries in this period'+(q||fb?' match your search':'')+'.</div>';
+  const nc=L.filter(longQ).length,any=drill||$('l_q').value.trim()||$('l_fby').value||$('l_fty').value||$('l_fst').value;
+  $('logSum').innerHTML=`<b>${plural(L.length,'entr'+(L.length===1?'y':'ie')).replace(/ie$/,'ies')}</b>, ${H(sum(counted(L)))}${nc?` (${nc} not counted)`:''}`;
+  $('clearF').hidden=!any;
+  $('drillBox').innerHTML=drill?`<button type="button" class="drill" id="dropDrill" aria-label="Remove filter ${esc(drill.label)}" style="margin-bottom:10px"><span>From Pulse: ${esc(drill.label)}</span><b aria-hidden="true">×</b></button>`:'';
+  $('logMore').innerHTML=L.length>shown?`<span>Showing ${shown} of ${L.length}</span><button class="btn" type="button" id="moreBtn">Show 25 more</button>`:(L.length>25?`<span>All ${L.length} entries shown</span><button class="btn ghost" type="button" id="lessBtn">Show fewer</button>`:'');
+  const h2=m=>Math.round(m/60*100)/100+'h';
+  const row=l=>`<tr class="e${longQ(l)?' nc':''}" data-id="${esc(l.id)}"><td class="rq"><button type="button" class="d" aria-label="Edit ${esc(l.desc)}">${esc(l.desc)}</button><div class="m"><span><i class="dot" style="background:${tc(l.type)};margin-right:6px"></i>${esc(l.type)}</span>${l.ticket?`<a href="${RM}${encodeURIComponent(l.ticket)}" target="_blank" rel="noopener">#${esc(l.ticket)}</a>`:''}${l.urgent?'<span class="tag red">Urgent</span>':''}${l.status&&l.status!=='Done'?`<span class="tag or">${esc(l.status)}</span>`:''}${l.delayed?`<span>delayed #${esc(l.delayed)}</span>`:''}${longQ(l)?'<span class="tag or">Not counted: over 8h</span>':''}</div></td><td class="by">${esc(l.by)}</td><td class="fr">${esc(l.reqBy||'')}</td><td class="tm">${esc(l.reqTime||'')}</td><td class="h">${h2(+l.minutes||0)}</td></tr>`;
+  $('logList').innerHTML=L.length?`<table class="log"><thead><tr><th>Request</th><th class="by">Handled by</th><th class="fr">Requested by</th><th class="tm">Time</th><th class="h">Hours</th></tr></thead>${Object.keys(groups).map(d=>`<tbody><tr class="dayr"><th colspan="5" scope="rowgroup">${d===today()?'Today':esc(fd(d))}<span>${h2(dayTot[d])}</span></th></tr>${groups[d].map(row).join('')}</tbody>`).join('')}</table>`:`<div class="empty">${any?'No entries match these filters in this period.':'Nothing logged in this period.'}</div>`;
+  markEditing();
 }
+function clearFilters(){for(const i of['l_q','l_fby','l_fty','l_fst'])$(i).value=''}
+$('clearF').addEventListener('click',()=>{clearFilters();drill=null;shown=25;renderLog();$('l_q').focus()});
+$('drillBox').addEventListener('click',e=>{if(e.target.closest('#dropDrill')){drill=null;shown=25;renderLog();$('l_q').focus()}});
+for(const i of['l_fty','l_fst'])$(i).addEventListener('change',()=>{shown=25;renderLog()});
 $('l_q').addEventListener('input',()=>{shown=25;renderLog()});$('l_fby').addEventListener('change',()=>{shown=25;renderLog()});
 $('logMore').addEventListener('click',e=>{if(e.target.id==='moreBtn'){shown+=25;renderLog()}if(e.target.id==='lessBtn'){shown=25;renderLog();$('logList').scrollIntoView({block:'start'})}});
-$('logList').addEventListener('click',e=>{if(e.target.closest('a'))return;const en=e.target.closest('.entry');if(!en)return;const l=logs.find(x=>x.id===en.dataset.id);if(l)editEntry(l)});
+$('logList').addEventListener('click',e=>{if(e.target.closest('a'))return;const en=e.target.closest('.e');if(!en)return;const l=logs.find(x=>x.id===en.dataset.id);if(l)editEntry(l)});
 $('band').addEventListener('click',async e=>{const k=e.target.closest('[data-ok]');if(k){try{await db.doc('unplanned/'+k.dataset.ok).update({longOk:true});toast('Confirmed. It now counts in the totals')}catch{toast('Could not save. You may only have view access.')}return}const b=e.target.closest('.wl');if(!b)return;const l=logs.find(x=>x.id===b.dataset.log);if(!l)return;if(view!=='unplanned')location.hash='unplanned';setTimeout(()=>editEntry(l),60)});
 function editEntry(l){
   resetComposer();editLog=l;
@@ -747,24 +783,27 @@ function editEntry(l){
   $(l.status==='In progress'?'l_st_1':'l_st_0').checked=true;
   $('l_date').value=l.date||today();$('l_delayed').value=l.delayed||'';$('l_sp').value=l.sp??'';$('l_fix').value=l.appFix||'';$('l_notes').value=l.notes||'';
   $('more').open=!!(l.delayed||l.notes||l.sp||l.appFix);
-  $('logf').classList.add('editing');$('cTitle').textContent='Editing entry';$('cSub').textContent=`Logged ${fd(l.date)} by ${l.by}`;$('logBtn').textContent='Save changes';$('cancelEdit').hidden=false;$('delLog').hidden=false;minRead();
-  $('logf').scrollIntoView({behavior:'smooth',block:'start'});
+  openForm(true);markEditing();$('logf').classList.add('editing');$('cTitle').textContent='Editing entry';$('cSub').textContent=`Logged ${fd(l.date)} by ${l.by}`;$('logBtn').textContent='Save changes';$('cancelEdit').hidden=false;$('delLog').hidden=false;minRead();
+  $('logf').scrollIntoView({block:'start'});$('l_desc').focus({preventScroll:true});
 }
-$('cancelEdit').addEventListener('click',()=>resetComposer(true));
+// after an edit, go back to the row it started from
+function leaveEdit(id){resetComposer(true);openForm(false);setTimeout(()=>{const r=id&&document.querySelector(`.log tr[data-id="${CSS.escape(id)}"]`);if(r){r.scrollIntoView({block:'center'});r.querySelector('.d').focus({preventScroll:true})}},30)}
+$('cancelEdit').addEventListener('click',()=>leaveEdit(editLog?.id));
 $('delLog').addEventListener('click',async()=>{if(!editLog)return;const b=$('delLog');if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap again to delete';setTimeout(()=>{b.dataset.armed='';b.textContent='Delete'},3000);return}
-  try{await db.doc('unplanned/'+editLog.id).delete();toast('Entry deleted');resetComposer(true)}catch{toast('Could not delete')}});
+  try{await db.doc('unplanned/'+editLog.id).delete();toast('Entry deleted');leaveEdit()}catch{toast('Could not delete')}});
 $('logf').addEventListener('submit',async e=>{
   e.preventDefault();
   const by=document.querySelector('input[name=l_by]:checked')?.value,type=document.querySelector('input[name=l_type]:checked')?.value,desc=$('l_desc').value.trim(),minutes=getMin();
-  const miss=[!by&&'who',!type&&'what kind',!desc&&'what it was',!minutes&&'how long'].filter(Boolean);
-  if(miss.length){toast('Missing: '+miss.join(', '));return}
+  const miss=[!desc&&'desc',!by&&'by',!type&&'type',!minutes&&'min'].filter(Boolean);
+  formErr(miss);
+  if(miss.length){({desc:$('l_desc'),by:$('l_by_'+INTERNAL[0]),type:$('l_type_0'),min:$('l_minc')})[miss[0]].focus();return}
   const sp=parseFloat($('l_sp').value);
   const d={date:$('l_date').value||today(),by,type,desc,minutes,ticket:digits($('l_ticket').value),reqBy:$('l_req').value.trim(),reqTime:$('l_time').value,urgent:$('l_urg').checked,status:document.querySelector('input[name=l_st]:checked')?.value||'Done',delayed:digits($('l_delayed').value),sp:isNaN(sp)?null:sp,appFix:$('l_fix').value,notes:$('l_notes').value.trim()};
   LS.set('by',by);
   const btn=$('logBtn');btn.disabled=true;
   try{
-    if(editLog){await db.doc('unplanned/'+editLog.id).update(d);toast('Entry updated');resetComposer(true)}
-    else{const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);await db.doc('unplanned/'+id).set({...d,ts:Date.now()});toast(`<i>+${H(minutes)}</i> logged for ${esc(by)}`);resetComposer(true)}
+    if(editLog){await db.doc('unplanned/'+editLog.id).update(d);const id=editLog.id;toast('Entry updated');leaveEdit(id)}
+    else{const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);await db.doc('unplanned/'+id).set({...d,ts:Date.now()});toast(`<i>+${H(minutes)}</i> logged for ${esc(by)}`);leaveEdit()}
   }catch(err){toast('Could not save. Only Editors can log unplanned work.')}finally{btn.disabled=false}
 });
 const TSVH=['Date','Ticket no.','Ticket link','Type','Description','Handled by','Minutes spent','Hours spent','Story points','Urgent','Request time','Requested by','Status','Delayed ticket no.','Delayed ticket link','Root cause / notes','App fix could remove it?'];
@@ -773,8 +812,9 @@ $('copyLog').addEventListener('click',async()=>{const L=[...logs].sort((a,b)=>(a
   const rows=L.map(l=>{const d=pd(l.date);return[`${d.getMonth()+1}/${d.getDate()}/${d.getFullYear()}`,l.ticket,l.ticket?'#'+l.ticket:'',l.type,l.desc,l.by,l.minutes,(l.minutes/60).toFixed(1),l.sp??'',l.urgent?'TRUE':'FALSE',l.reqTime,l.reqBy,l.status,l.delayed,l.delayed?'#'+l.delayed:'',l.notes,l.appFix].map(cell).join('\t')});
   try{await navigator.clipboard.writeText([TSVH.join('\t'),...rows].join('\n'));toast(`Copied ${rows.length} rows. Paste into the Log tab.`)}catch{toast('Copy was blocked by the browser')}});
 function filteredLogs(){
-  const q=$('l_q').value.trim().toLowerCase(),fb=$('l_fby').value;
-  return inRange(rFrom,rTo).filter(l=>(!fb||l.by===fb)&&(!q||[l.desc,l.ticket,l.reqBy,l.type,l.notes].join(' ').toLowerCase().includes(q)));
+  const q=$('l_q').value.trim().toLowerCase(),fb=$('l_fby').value,ft=$('l_fty').value,fs=$('l_fst').value;
+  const st={open:l=>l.status==='In progress',urgent:l=>l.urgent,long:longQ,nofix:l=>!l.appFix}[fs];
+  return inRange(rFrom,rTo).filter(l=>(!drill||drill.test(l))&&(!fb||l.by===fb)&&(!ft||l.type===ft)&&(!st||st(l))&&(!q||[l.desc,l.ticket,l.reqBy,l.type,l.notes].join(' ').toLowerCase().includes(q)));
 }
 $('exportLog').addEventListener('click',()=>{
   if(!window.MarvelExporter){toast('Export helper failed to load');return}
@@ -809,56 +849,52 @@ async function copyTickets(){const rows=tickets.map(t=>['#'+t.no,t.title,t.pic,t
   try{await navigator.clipboard.writeText([['Ticket #','Title','PIC','Team','Stage','Blocked?','Kendala','Latest Update','Last check-in','Health'].join('\t'),...rows].join('\n'));toast(`Copied ${rows.length} tickets`)}catch{toast('Copy was blocked by the browser')}}
 
 /* pulse */
-const heatLv=(v,mx)=>v?Math.min(4,Math.max(1,Math.ceil(v/mx*4))):0;
-const heatBg=(v,mx)=>`var(--h${heatLv(v,mx)})`;
-const heatInk=(v,mx)=>v?`var(--hi${heatLv(v,mx)})`:'var(--ink)';
-function personTypeHeat(L){
-  const mx=Math.max(1,...INTERNAL.flatMap(p=>TYPES.map(t=>sum(L.filter(l=>l.by===p&&l.type===t.n)))));
-  const zero='color-mix(in srgb,var(--line) 75%,transparent)';
-  const sd=s=>pd(s).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
-  const dates=rFrom===rTo?sd(rFrom):sd(rFrom)+' – '+sd(rTo);
-  const rl=rPreset==='custom'?dates:(PRESETS.find(p=>p[0]===rPreset)||[,''])[1]+' · '+dates;
-  const tot=sum(L.filter(l=>INTERNAL.includes(l.by)));
-  const per=INTERNAL.map(p=>({p,v:sum(L.filter(l=>l.by===p))})).sort((a,b)=>b.v-a.v);
-  return `<div class="pz"><div class="pz-top"><span class="pz-live">Live</span><span class="mono" style="text-align:right">${esc(rl.toUpperCase())}</span></div>
-  <div class="pz-big"><b>${H(tot)}</b><span>unplanned hours logged</span></div>
-  <div class="pz-t" style="grid-template-columns:minmax(56px,90px) repeat(${TYPES.length},minmax(0,1fr)) minmax(44px,auto)"><span></span>${TYPES.map(t=>`<span class="hd" title="${t.n}"><i style="background:var(${t.v})"></i><br>${esc(t.s.toUpperCase())}</span>`).join('')}<span class="hd" style="text-align:right">TOTAL</span>
-  ${INTERNAL.map(p=>{const P=L.filter(l=>l.by===p);return `<span class="nm">${esc(p)}</span>${TYPES.map(t=>{const E=P.filter(l=>l.type===t.n),v=sum(E);return `<span class="cl" style="background:${v?heatBg(v,mx):zero};color:${heatInk(v,mx)}" data-tip="${esc(p+' · '+t.n+'\n'+(E.length?E.length+' entr'+(E.length>1?'ies':'y')+', '+H(v):'none'))}">${v?H(v):''}</span>`}).join('')}<span class="tot">${H(sum(P))}</span>`}).join('')}</div>
-  <div class="pz-ft"><span class="mono">HOURS</span><span class="pz-lg rd mono">Low <i style="background:${zero}"></i>${[1,2,3,4].map(i=>`<i style="background:var(--h${i})"></i>`).join('')} High</span></div></div>
-  ${per[0]?.v?`<p class="pz-pk">Most hours: <b style="color:var(--ink);font-weight:600">${esc(per[0].p)}</b>, ${H(per[0].v)}${tot?` (${Math.round(per[0].v/tot*100)}% of the team's)`:''}.</p>`:''}`;
-}
-function personTypeHeatOld(L){
-  const mx=Math.max(1,...INTERNAL.flatMap(p=>TYPES.map(t=>sum(L.filter(l=>l.by===p&&l.type===t.n)))));
-  return `<div class="hm" style="grid-template-columns:minmax(64px,120px) repeat(${TYPES.length},minmax(58px,1fr)) 44px"><span></span>${TYPES.map(t=>`<span class="h" title="${t.n}"><i class="dot" style="background:var(${t.v});width:8px;height:8px"></i><br>${t.s}</span>`).join('')}<span class="h">Total</span>
-  ${INTERNAL.map(p=>{const P=L.filter(l=>l.by===p);return `<span class="rl">${av(p)}${p}</span>${TYPES.map(t=>{const E=P.filter(l=>l.type===t.n),v=sum(E);return `<span class="cl" style="background:${heatBg(v,mx)};color:${heatInk(v,mx)}" data-tip="${esc(p+' · '+t.n+'\n'+(E.length?E.length+' entr'+(E.length>1?'ies':'y')+', '+H(v):'none'))}">${v?H(v):''}</span>`}).join('')}<span class="tot">${H(sum(P))}</span>`}).join('')}</div><div class="ramp">less<i></i>more hours</div>`}
-function arrivalHeat(L){
-  const days=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],hrs=[...Array(24).keys()],AX={0:'00',6:'06',12:'12',18:'18',23:'23'};
-  const sd=s=>pd(s).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
-  const span=Math.round((pd(rTo)-pd(rFrom))/864e5)+1,byDate=span<=14;
-  let rows;
-  if(byDate){rows=[];const d=pd(rFrom),e=pd(rTo);while(d<=e){const s=ymd(d);rows.push({k:s,lab:d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric'}),full:fd(s),td:s===today()});d.setDate(d.getDate()+1)}}
-  else rows=days.map((d,i)=>({k:String(i),lab:d,full:'All '+d+'s'}));
-  const E=L.filter(l=>l.reqTime&&l.date);const g={};let mx=1,pk=null;
-  E.forEach(l=>{const rk=byDate?l.date:String((pd(l.date).getDay()+6)%7);const h=Math.min(23,Math.max(0,parseInt(String(l.reqTime).split(':')[0],10)||0));const k=rk+'|'+h;(g[k]=g[k]||[]).push(l);if(g[k].length>=mx){mx=g[k].length;pk=[rk,h]}});
+function peopleTable(L,wd){
+  const cap=wd*DAY,names=[...new Set([...INTERNAL,...L.map(l=>l.by).filter(Boolean)])];
+  const rows=names.map(p=>{const E=L.filter(l=>l.by===p);return{p,E,m:sum(E)}}).sort((a,b)=>b.m-a.m),max=Math.max(cap,rows[0].m)||1;
+  return `<table class="tb"><thead><tr><th style="width:30%">Person</th><th>Out of ${Math.round(cap/60)}h each</th><th class="n">Hours</th><th class="n">Of their time</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${r.E.length?`<button type="button" class="lk" data-dr="${dr('Handled by '+r.p,l=>l.by===r.p)}">${esc(r.p)}</button>`:esc(r.p)}</td><td data-tip="${esc(r.p+'\n'+(typeTip(r.E)||'Nothing logged'))}">${bars(r.E,max,true)}</td><td class="n">${H(r.m)}</td><td class="n sub">${pct(r.m,cap)}</td></tr>`).join('')}</tbody></table>`}
+const reqKey=l=>(l.reqBy||'').trim().toLowerCase();
+// the same job logged twice often differs only by a policy or ticket number
+const jobKey=l=>{const k=String(l.desc||'').toLowerCase().replace(/\S*\d\S*/g,' ').replace(/[^\p{L}]+/gu,' ').trim();return k.length>3?k:String(l.desc||'').toLowerCase().trim()};
+function groupBy(L,key){const g=new Map();L.forEach(l=>{const k=key(l);if(!g.has(k))g.set(k,{k,E:[]});g.get(k).E.push(l)});return[...g.values()].map(r=>({...r,m:sum(r.E)})).sort((a,b)=>b.m-a.m||b.E.length-a.E.length)}
+const commonest=a=>{const c={};a.forEach(x=>c[x]=(c[x]||0)+1);return Object.keys(c).sort((x,y)=>c[y]-c[x])[0]};
+function requesterTable(L){
+  const G=groupBy(L,reqKey).map(r=>({...r,n:r.k?commonest(r.E.map(l=>l.reqBy.trim())):'No name given'})),top=G.slice(0,8),rest=G.slice(8),max=G[0].m||1;
+  const tr=(name,E,m,d)=>`<tr><td><button type="button" class="lk" data-dr="${d}">${esc(name)}</button></td><td data-tip="${esc(name+'\n'+typeTip(E))}">${bars(E,max)}</td><td class="n">${H(m)}</td><td class="n sub">${E.length}</td></tr>`;
+  const ks=new Set(rest.map(r=>r.k)),RE=rest.flatMap(r=>r.E);
+  return `<table class="tb"><thead><tr><th style="width:30%">Requester</th><th style="width:42%"></th><th class="n">Hours</th><th class="n">Requests</th></tr></thead><tbody>${top.map(r=>tr(r.n,r.E,r.m,dr(r.k?'Requested by '+r.n:'No requester name',l=>reqKey(l)===r.k))).join('')}${rest.length?`<tr><td><button type="button" class="lk" data-dr="${dr(plural(rest.length,'other requester'),l=>ks.has(reqKey(l)))}">${plural(rest.length,'other')}</button></td><td></td><td class="n">${H(sum(RE))}</td><td class="n sub">${RE.length}</td></tr>`:''}</tbody></table>`}
+const FIXES=['Yes','Maybe','No'];
+const fixAnswer=E=>{const a=FIXES.find(a=>E.some(l=>l.appFix===a)),n=E.filter(l=>l.appFix===a).length;return a?n<E.length?`${a} (${n} of ${E.length})`:a:''};
+// a job whose only answers are No isn't a candidate
+const fixJobs=L=>groupBy(L,jobKey).filter(r=>(r.E.length>1||r.E[0].appFix==='Yes')&&!fixAnswer(r.E).startsWith('No')).slice(0,7).map(r=>({...r,n:r.E.length>1?commonest(r.E.map(l=>String(l.desc).replace(/\s*\S*\d\S*/g,' ').replace(/\s+/g,' ').trim()||l.desc)):r.E[0].desc,fix:fixAnswer(r.E)}));
+function fixTable(L){
+  const J=fixJobs(L),yes=L.filter(l=>l.appFix==='Yes'),none=L.filter(l=>!l.appFix);
+  return `<p class="lead">${yes.length?`<b>${H(sum(yes))}</b> is marked as work an app fix could remove.`:'No request is marked as work an app fix could remove.'}${none.length?` ${none.length} of ${plural(L.length,'request')} <button type="button" class="lk" data-dr="${dr('App fix not answered',l=>!l.appFix)}">have no answer yet</button>.`:''}</p>
+  ${J.length?`<table class="tb"><thead><tr><th>Job</th><th class="n">Times</th><th class="n">Hours</th><th class="n">App fix?</th></tr></thead><tbody>${J.map(r=>`<tr><td><button type="button" class="lk" data-dr="${dr(r.n,l=>jobKey(l)===r.k)}">${esc(r.n)}</button></td><td class="n sub">${r.E.length}</td><td class="n">${H(r.m)}</td><td class="n sub">${r.fix||'Not answered'}</td></tr>`).join('')}</tbody></table><p class="note unote">Jobs logged more than once, or marked Yes, by hours. Jobs marked No are left out. Numbers in the description are ignored when matching.</p>`:'<div class="nodata">No repeated job to fix in this period.</div>'}`}
+function arrivals(L){
+  const days=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],full=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+  const slot=l=>{const h=parseInt(l.reqTime,10);return h<8?0:h>17?11:h-7},dow=l=>(pd(l.date).getDay()+6)%7;
+  const E=L.filter(l=>l.reqTime&&l.date);
   if(!E.length)return '<div class="nodata">Add request times when logging to see this.</div>';
-  const zero='color-mix(in srgb,var(--line) 75%,transparent)';
-  const dates=rFrom===rTo?sd(rFrom):sd(rFrom)+' – '+sd(rTo);
-  const rl=rPreset==='custom'?dates:(PRESETS.find(p=>p[0]===rPreset)||[,''])[1]+' · '+dates;
-  const pkRow=pk&&rows.find(r=>r.k===pk[0]);
-  return `<div class="pz"><div class="pz-top"><span class="pz-live">Live</span><span class="mono" style="text-align:right">${esc(rl.toUpperCase())}</span></div>
-  <div class="pz-big"><b>${E.length.toLocaleString('en-US')}</b><span>request${E.length===1?'':'s'} logged</span></div>
-  <div class="pz-g" style="grid-template-columns:${byDate?'54px':'30px'} repeat(24,minmax(0,1fr))">${rows.map(r=>`<span class="pz-d"${r.td?' style="color:var(--ink);font-weight:600"':''}>${esc(r.lab)}</span>${hrs.map(h=>{const c=g[r.k+'|'+h]||[];return `<i style="background:${c.length?heatBg(c.length,mx):zero}" data-tip="${esc(r.full+' · '+pad(h)+':00–'+pad(h)+':59\n'+(c.length?c.length+' request'+(c.length>1?'s':'')+' · '+H(sum(c))+'\n'+c.slice(0,4).map(l=>'· '+String(l.desc||'').slice(0,40)).join('\n'):'No requests'))}"></i>`}).join('')}`).join('')}<span></span>${hrs.map(h=>`<span class="pz-a">${AX[h]??''}</span>`).join('')}</div>
-  <div class="pz-ft"><span class="mono">WIB</span><span class="pz-lg mono">Low <i style="background:${zero}"></i>${[1,2,3,4].map(i=>`<i style="background:var(--h${i})"></i>`).join('')} High</span></div>
-  ${byDate?'':`<p class="pz-pk" style="margin-top:8px">Ranges over 2 weeks add up each weekday across ${esc(dates)}.</p>`}</div>
-  ${pkRow?`<p class="pz-pk">Busiest hour: <b style="color:var(--ink);font-weight:600">${esc(byDate?pkRow.full:pkRow.lab)} ${pad(pk[1])}:00</b>, ${mx} request${mx>1?'s':''}.</p>`:''}`}
-function arrivalHeatOld(L){
-  const days=['Mon','Tue','Wed','Thu','Fri'],hrs=[...Array(11)].map((_,i)=>i+8);
-  const E=L.filter(l=>l.reqTime&&l.date);const g={};let mx=1;
-  E.forEach(l=>{const wd=(pd(l.date).getDay()+6)%7;if(wd>4)return;let h=+l.reqTime.split(':')[0];h=Math.min(18,Math.max(8,h));const k=wd+'-'+h;(g[k]=g[k]||[]).push(l);mx=Math.max(mx,g[k].length)});
-  if(!E.length)return '';
-  return `<div class="hm" style="grid-template-columns:40px repeat(${hrs.length},minmax(0,1fr))"><span></span>${hrs.map(h=>`<span class="h">${h===18?'18+':h}</span>`).join('')}
-  ${days.map((d,wi)=>`<span class="rl">${d}</span>${hrs.map(h=>{const c=g[wi+'-'+h]||[];return `<span class="cl" style="min-height:30px;background:${heatBg(c.length,mx)};color:${heatInk(c.length,mx)}" data-tip="${esc(d+' '+h+':00–'+h+':59\n'+(c.length?c.length+' request'+(c.length>1?'s':'')+' · '+H(sum(c))+'\n'+c.slice(0,4).map(l=>'· '+l.desc.slice(0,40)).join('\n'):'No requests'))}">${c.length||''}</span>`}).join('')}`).join('')}</div><div class="ramp">fewer<i></i>more requests</div>`}
-function stackedRank(rows,unit){const mx=Math.max(1,...rows.map(r=>r.tot));return `<div class="rk">${rows.map(r=>`<span class="nm" title="${esc(r.n)}">${esc(r.n)}</span><span class="tr" data-tip="${esc(r.n+'\n'+r.parts.filter(p=>p.m).map(p=>p.t.n+': '+H(p.m)).join('\n'))}">${r.parts.filter(p=>p.m).map(p=>`<i style="width:${p.m/mx*100}%;background:var(${p.t.v})"></i>`).join('')}</span><b>${H(r.tot)} <span class="muted" style="font-weight:400">${r.c}×</span></b>`).join('')}</div>`}
+  const slots=['Before 8',...Array.from({length:10},(_,i)=>pad(i+8)),'After 18'],long=s=>s===0?'before 08:00':s===11?'from 18:00':`${pad(s+7)}:00–${pad(s+7)}:59`;
+  const g={};let mx=4;E.forEach(l=>{const k=dow(l)+'|'+slot(l);(g[k]=g[k]||[]).push(l);mx=Math.max(mx,g[k].length)});
+  const byH=slots.map((_,s)=>E.filter(l=>slot(l)===s).length),work=byH.slice(1,11),pk=work.indexOf(Math.max(...work)),out=E.filter(l=>dow(l)>4||[0,11].includes(slot(l))).length;
+  const rows=days.map((_,i)=>i).filter(i=>i<5||E.some(l=>dow(l)===i));
+  return `<p class="lead">${work[pk]?`Most came between <b>${pad(pk+8)}:00 and ${pad(pk+9)}:00</b> (${work[pk]} of ${E.length}). `:''}${out||'None'} came outside working hours (08:00–18:00, Monday to Friday).${E.length<L.length?` ${L.length-E.length} had no time.`:''}</p>
+  <table class="ar"><thead><tr><th></th>${slots.map((s,i)=>`<th scope="col">${i===0?'&lt;8':i===11?'18+':s}</th>`).join('')}</tr></thead><tbody>${rows.map(d=>`<tr><th scope="row">${days[d]}</th>${slots.map((_,s)=>{const c=g[d+'|'+s];if(!c)return '<td class="z"></td>';const lv=Math.min(4,Math.max(1,Math.ceil(c.length/mx*4))),nm=full[d]+' '+long(s);return `<td><button type="button" style="background:var(--h${lv});color:var(${lv>2?'--bg':'--ink'})" data-dr="${dr(nm,l=>!!l.reqTime&&dow(l)===d&&slot(l)===s)}" aria-label="${nm}, ${plural(c.length,'request')}" data-tip="${esc(nm+'\n'+plural(c.length,'request')+', '+H(sum(c)))}">${c.length}</button></td>`}).join('')}</tr>`).join('')}</tbody></table>`}
+function delayedTable(L){
+  const G=groupBy(L.filter(l=>l.delayed),l=>l.delayed);
+  if(!G.length)return '<div class="nodata">No entry names a delayed ticket. Fill in “Sprint ticket it delayed” when logging.</div>';
+  return `<table class="tb"><thead><tr><th>Sprint ticket</th><th class="n">Interruptions</th><th class="n">Hours</th></tr></thead><tbody>${G.slice(0,8).map(r=>{const t=tickets.find(x=>x.no===r.k||x.id===r.k);return `<tr><td><button type="button" class="lk" data-dr="${dr('Delayed #'+r.k,l=>l.delayed===r.k)}">#${esc(r.k)}${t?' '+esc(t.title):''}</button>${t?`<div class="unote">${esc(slabel(t.status))}, ${esc(pname(t.pic))}</div>`:''}</td><td class="n sub">${r.E.length}</td><td class="n">${H(r.m)}</td></tr>`}).join('')}</tbody></table>${G.length>8?`<p class="unote">${G.length-8} more tickets, ${H(sum(G.slice(8).flatMap(r=>r.E)))}.</p>`:''}`}
+$('copySum').addEventListener('click',async()=>{
+  const f=periodFacts(),{L,min,cap}=f,ln=(t,a)=>a.length?['',t,...a.map(x=>'- '+x)]:[];
+  const txt=[`Unplanned work, ${dspan(rFrom,rTo)}`,`${H(min)} from ${plural(L.length,'request')}, ${cap?`${pct(min,cap)} of team time (${Math.round(cap/60)}h).`:'no working days in this period.'}`,compareText(f),
+    ...ln('By kind',typeParts(L).filter(p=>p.m).map(p=>`${p.t.n}: ${H(p.m)} (${pct(p.m,min)})`)),
+    ...ln('By person',groupBy(L,l=>l.by).map(r=>`${r.k}: ${H(r.m)}`)),
+    ...ln('Top requesters',groupBy(L,reqKey).slice(0,5).map(r=>`${r.k?commonest(r.E.map(l=>l.reqBy.trim())):'No name given'}: ${H(r.m)}, ${plural(r.E.length,'request')}`)),
+    ...ln('Fix first',fixJobs(L).slice(0,5).map(r=>`${r.n}: ${r.E.length}×, ${H(r.m)}, app fix: ${r.fix||'not answered'}`)),
+    ...(f.long.length?['',`Not counted: ${plural(f.long.length,'item')} over 8h (${H(sum(f.long))}).`]:[])].filter((x,i)=>x||i>2).join('\n');
+  try{await navigator.clipboard.writeText(txt);toast('Summary copied')}catch{toast('Copy was blocked by the browser')}});
 function dotMap(){
   const act=tickets.filter(t=>!isClosed(t));
   const ppl=PEOPLE.filter(p=>act.some(t=>t.pic===p.n));
@@ -867,24 +903,21 @@ function dotMap(){
   ${ppl.map(p=>`<span class="rl" style="display:flex;gap:6px;align-items:center">${av(p.n)}${esc(p.s||p.n)}</span>${STAGES.map(s=>{const ts=act.filter(t=>t.pic===p.n&&t.status===s.k);return `<span class="cell ${s.kind==='wait'?'wait':''}">${ts.map(t=>{const h=health(t);return `<button class="tk ${h}" style="background:${HEALTH[h].c}" data-id="${esc(t.id)}" aria-label="${esc('#'+t.no+' '+HEALTH[h].l)}" data-tip="${esc('#'+t.no+' '+t.title+'\n'+HEALTH[h].l+' · '+hText(t,h))}"></button>`}).join('')}</span>`}).join('')}`).join('')}</div>
   <div class="leg">${['fresh','due','wait','blocked'].map(k=>`<span><i class="dot ${k}" style="background:${HEALTH[k].c}"></i>${HEALTH[k].l}</span>`).join('')}<span class="muted">Hatched columns = waiting on someone else. Tap a dot to open the ticket.</span></div>`}
 function renderPulse(){
-  const from=rFrom;
-  const L=canLog?counted(inRange(rFrom,rTo)):[];
-  let P='';
-  if(canLog){
-    const weekly=(pd(rTo)-pd(rFrom))/864e5>35;
-    P+=`<div class="panel w8"><h2>Unplanned hours, ${weekly?'week':'day'} by ${weekly?'week':'day'}</h2><p class="lead">Each column is one ${weekly?'week':'day'}, split by kind of work. Above the dashed line means the whole internal team's ${weekly?'week':'day'} was eaten.</p>${L.length?colChart(L,rFrom,rTo,weekly):'<div class="nodata">Nothing logged in this range.</div>'}<div class="leg">${TYPES.map(t=>`<span><i class="dot" style="background:var(${t.v})"></i>${t.n}</span>`).join('')}</div></div>`;
-    const tops=INTERNAL.map(p=>({p,m:sum(L.filter(l=>l.by===p))})).sort((a,b)=>b.m-a.m);
-    P+=`<div class="panel w4"><h2>${tops[0]?.m?`${esc(tops[0].p)} carries the most`:'Who handles what'}</h2><p class="lead">Hours per person and kind of work. Stronger colour = more hours.</p>${L.length?personTypeHeat(L):'<div class="nodata">Nothing logged.</div>'}</div>`;
-    const rq={};L.forEach(l=>{const r=(l.reqBy||'Unknown').trim();rq[r]=rq[r]||{n:r,c:0,E:[]};rq[r].c++;rq[r].E.push(l)});
-    const rqs=Object.values(rq).map(r=>({...r,tot:sum(r.E),parts:TYPES.map(t=>({t,m:sum(r.E.filter(l=>l.type===t.n))}))})).sort((a,b)=>b.tot-a.tot).slice(0,8);
-    P+=`<div class="panel"><h2>Who pulls the team off the sprint</h2><p class="lead">Requesters ranked by hours they generated, coloured by kind of request. The × count is how many requests.</p>${rqs.length?stackedRank(rqs):'<div class="nodata">Nothing logged.</div>'}</div>`;
-    P+=`<div class="panel"><h2>When requests arrive</h2><p class="lead">Each square is one hour of one weekday, by the time the request came in. Stronger squares are the interruption hot spots.</p>${arrivalHeat(L)}</div>`;
-    const dl={};L.filter(l=>l.delayed).forEach(l=>{dl[l.delayed]=dl[l.delayed]||{n:l.delayed,c:0,E:[]};dl[l.delayed].c++;dl[l.delayed].E.push(l)});
-    const dls=Object.values(dl).map(r=>{return{...r,n:'#'+r.n,tot:sum(r.E),parts:TYPES.map(ty=>({t:ty,m:sum(r.E.filter(l=>l.type===ty.n))}))}}).sort((a,b)=>b.tot-a.tot).slice(0,8);
-    P+=`<div class="panel w12"><h2>Sprint tickets that got pushed back</h2><p class="lead">Planned tickets delayed by unplanned work, by hours taken away from them.</p>${dls.length?stackedRank(dls):'<div class="nodata">Fill "Sprint ticket it delayed" when logging to see this.</div>'}</div>`;
-  }
-  $('pgrid').innerHTML=P;
+  if(!canLog){$('pgrid').innerHTML='';return}
+  const L=counted(inRange(rFrom,rTo));
+  if(!L.length){$('pgrid').innerHTML=logReady?'<div class="empty" style="grid-column:1/-1">Nothing counted in this period. Choose a longer one above.</div>':'';return}
+  const weekly=(pd(rTo)-pd(rFrom))/864e5>35,u=weekly?'week':'day',capM=weekly?TEAMDAY*5:TEAMDAY;
+  const bs=buckets(rFrom,rTo,weekly).map(b=>({...b,m:sum(L.filter(l=>l.date>=b.s&&l.date<=b.end))})),pk=bs.reduce((a,b)=>b.m>a.m?b:a);
+  const peak=`Busiest: <b>${weekly?'week of '+esc(pk.lab):esc(fd(pk.s))}</b>, ${H(pk.m)}, or ${pct(pk.m,capM)} of a full team ${u} (${capM/60}h).`;
+  $('pgrid').innerHTML=`<section class="panel w8"><h2>Hours by ${u}</h2><p class="lead">${peak} Select a column to see its entries.</p>${colChart(L,rFrom,rTo,weekly)}<div class="leg">${TYPES.map(t=>`<span><i class="dot" style="background:var(${t.v})"></i>${t.n}</span>`).join('')}</div></section>
+  <section class="panel w4"><h2>Who did the work</h2><p class="lead">How much of each person’s working time went to unplanned work.</p>${peopleTable(L,workdaysFrom(rFrom,rTo))}</section>
+  <section class="panel"><h2>Who asked for it</h2><p class="lead">Requesters by hours, coloured by kind of work.</p>${requesterTable(L)}</section>
+  <section class="panel"><h2>What to fix first</h2>${fixTable(L)}</section>
+  <section class="panel"><h2>When requests arrive</h2>${arrivals(L)}</section>
+  <section class="panel"><h2>Sprint tickets that were delayed</h2><p class="lead">Hours spent on the requests that interrupted them.</p>${delayedTable(L)}</section>`;
+  $('pgrid').querySelector('.cc .c:not(:disabled)')?.setAttribute('tabindex','0');
 }
+$('pgrid').addEventListener('keydown',e=>{if(!e.target.matches('.cc .c')||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;const c=[...document.querySelectorAll('.cc .c:not(:disabled)')],i=c.indexOf(e.target),n=c[e.key==='Home'?0:e.key==='End'?c.length-1:Math.max(0,Math.min(c.length-1,i+(e.key==='ArrowLeft'?-1:1)))];e.preventDefault();e.target.tabIndex=-1;n.tabIndex=0;n.focus()});
 $('pgrid').addEventListener('click',e=>{const d=e.target.closest('.tk');if(d)openT(d.dataset.id)});
 
 /* data */
@@ -914,8 +947,8 @@ function teardownSubs(){
   unsubs=[];
   $('tdlg').close();$('tform').reset();editT=null;dragId=null;
   resetComposer();
-  for(const id of ['board','picBar','closedList','closedSum','logList','weekChart','weekLead','reqList','pgrid'])$(id).replaceChildren();
-  tip.hidden=true;
+  for(const id of ['board','picBar','closedList','closedSum','logList','logSum','drillBox','reqList','pgrid'])$(id).replaceChildren();
+  tip.hidden=true;drill=null;DR=[];
   tickets=[];logs=[];canBoard=null;canLog=null;boardReady=false;logReady=false;
 }
 

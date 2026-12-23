@@ -26,6 +26,18 @@ The implementation must preserve the existing visual system in `index.html`:
 - Place each new **Export Excel** button next to the existing **Copy for Sheets** button (`#copyLog` in `#v-unplanned .bar` and `#copyT` in `#picBar`) using the `.btn` class and the same CSS SVG mask pattern (`--i-dl`).
 - Do not add modals, sidebars, or extra navigation items for export.
 
+## Pulse and Unplanned work redesign (December 2026)
+
+This section replaces the preservation rules above for these two views. The Sprint board, header, fonts, data model and access rules stay as they were.
+
+- **One period control** sits above both views, because it scopes every number below it.
+- **Pulse is the report.** It compares each period with the same stretch one period earlier, and says so when the log is too short to compare. Every figure opens the entries behind it in the log.
+- **Unplanned work is the log.** It holds the form, search, filters and entry table. Charts live only in Pulse.
+- **Totals must agree.** Entries over 8 hours stay out of every total until someone confirms them, and long lists end with an "others" row.
+- **What to fix first** groups entries whose descriptions match once numbers are ignored. Jobs marked No for an app fix are left out.
+- **Export Excel** follows the filters on screen. **Copy all for Sheets** always copies the whole log.
+- Team time is working days × 3 people × 8 hours. Public holidays and leave are not taken out.
+
 ## Data model and state ownership
 
 Each piece of state has one owner:
