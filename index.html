@@ -9,9 +9,10 @@
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#121416);--panel:var(--bg);--sunk:light-dark(#eef6f5,#1a1e21);--ink:light-dark(#062A4A,#e7eeef);--mute:light-dark(#4b6475,#9aa4a9);--line:light-dark(#d6e5e6,#2a2f33);--acc:var(--ink);--on:light-dark(#fff,#121416);
 --head:light-dark(#062A4A,#0a2236);--head-ink:#D7F9EE;--head-acc:#36D9C6;
---t1:light-dark(#2861FF,#6a90ff);--t2:light-dark(#d95a2b,#e2774a);--t3:light-dark(#12907f,#22a894);--t4:light-dark(#8796a1,#6f8291);
+--t1:light-dark(#2861FF,#7196ff);--t2:light-dark(#E76A3C,#f08a63);--t3:light-dark(#b8862f,#e0b867);--t4:light-dark(#8796a1,#6f8291);
 --good:light-dark(#0D7F7B,#36D9C6);--warn:#D9A652;--warn-ink:light-dark(#80570a,#e0b867);--bad:light-dark(#c23b2a,#ff7b6b);--wait:light-dark(#9aa7b0,#55606a);
---h0:var(--sunk);--h1:color-mix(in srgb,var(--ink) 14%,var(--bg));--h2:color-mix(in srgb,var(--ink) 32%,var(--bg));--h3:color-mix(in srgb,var(--ink) 70%,var(--bg));--h4:var(--ink)}
+--h0:light-dark(#eef2f3,#1c2023);--h1:light-dark(#D7F9EE,#0b4651);--h2:light-dark(#36D9C6,#0D7F7B);--h3:light-dark(#0D7F7B,#36D9C6);--h4:light-dark(#062A4A,#D7F9EE);
+--hi1:light-dark(#062A4A,#D7F9EE);--hi2:light-dark(#062A4A,#ffffff);--hi3:light-dark(#ffffff,#062A4A);--hi4:light-dark(#ffffff,#062A4A)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -116,6 +117,7 @@ header .sp{flex:1}
 .rep .big-n{font-size:clamp(44px,6vw,68px);font-weight:600;line-height:1;letter-spacing:-.03em;display:block;margin-bottom:12px}
 .rep p{margin:0 0 8px;max-width:46ch}
 .rep .main{font-size:18px}
+.rnote{margin-top:18px}.rnote p{max-width:70ch}
 .rep .note,.unote{font-size:14px;color:var(--mute)}
 .lk{border:0;background:none;padding:0;color:inherit;font:inherit;text-align:left;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent);text-underline-offset:3px}
 .lk:hover{text-decoration-color:currentColor}
@@ -350,7 +352,28 @@ textarea.in{min-height:70px;resize:vertical}
 .ar tbody th{text-align:left;width:38px}.ar thead th:first-child{width:38px}
 .ar td{padding:0;height:34px}
 .ar td button{width:100%;height:100%;border:0;border-radius:3px;font-weight:600;padding:0}
-.ar td.z{background:var(--h0);border-radius:3px}
+.ar td.z,.hp td.z,.ramp .z{background:color-mix(in srgb,var(--line) 75%,transparent);border-radius:3px}
+.hp{width:100%;border-collapse:separate;border-spacing:4px;table-layout:fixed;font-size:14px;margin:0 -4px}
+.hp th{font-weight:400;color:var(--mute);font-size:12px;padding:0 0 4px;text-align:center;vertical-align:bottom;line-height:1.3}
+.hp th .dot{display:block;margin:0 auto 5px;width:8px;height:8px;border-radius:50%}
+.hp th:first-child{text-align:left;width:62px}.hp tbody th{font-size:14px;color:var(--ink);vertical-align:middle;padding:0}
+.hp td{height:50px;padding:0}.hp td.z{border-radius:10px}
+.hp td button{width:100%;height:100%;border:0;border-radius:10px;font-weight:600;padding:0}
+.hp .tot{width:58px;text-align:right}.hp td.tot{font-weight:600;line-height:1.25}.hp td.tot small{display:block;font-weight:400;color:var(--mute);font-size:12px}
+.ar td button:hover,.hp td button:hover{outline:2px solid var(--ink);outline-offset:1px}
+.ramp{display:flex;gap:5px;align-items:center;justify-content:flex-end;font-size:12px;color:var(--mute);margin-top:10px}
+.ramp i{width:14px;height:14px;border-radius:4px}
+.pace{margin:20px 0;max-width:520px}
+.pace h2{font-size:15px;margin-bottom:4px}
+.pace .st{font-size:18px;font-weight:600;margin:0}
+.pace .st.hi{color:var(--bad)}.pace .st.lo{color:var(--good)}
+.pbar{position:relative;height:16px;margin:14px 0 12px;background:var(--sunk);border-radius:0 4px 4px 0}
+.pbar i{position:absolute;left:0;top:0;bottom:0;border-radius:0 4px 4px 0}
+.pbar .so,.pk-so{background:var(--h3)}
+.pbar .ex,.pk-ex{background:repeating-linear-gradient(135deg,var(--h3) 0 2px,transparent 2px 6px)}
+.pbar .mk{width:2px;top:-5px;bottom:-5px;background:var(--ink);border-radius:0}
+.pace ul{list-style:none;margin:0 0 8px;padding:0;display:flex;gap:4px 18px;flex-wrap:wrap;font-size:14px}
+.pace li{display:flex;gap:7px;align-items:center}.pace li i{width:12px;height:12px;border-radius:2px;flex:none}.pace li .pk-mk{width:2px;height:16px;background:var(--ink)}
 /* dot map */
 .dm{display:grid;gap:4px;font-size:13px;overflow-x:auto}
 .dm .h{font-size:12px;color:var(--mute);text-align:center;align-self:end;line-height:1.2;padding-bottom:4px}
@@ -610,16 +633,42 @@ function compareText(f){
   if(!f.prev)return 'The log doesn’t go back far enough to compare with the period before.';
   const p=f.prev,d=diffText(f.min,p.min),w=p.wd-f.wd;
   return `${d==='same'?'The same as':d+' than'} ${p.span} (${H(p.min)}${w?`, with ${plural(Math.abs(w),(w>0?'more':'fewer')+' working day')}`:''}).`}
+/* Pace. This week and this month are unfinished, so they get a forecast: hours per working day so far, carried to the
+   end of the period, against the whole week or month before. Finished periods compare hours per working day. */
+function paceFacts(f){
+  if(!f.wd||!f.L.length)return null;
+  const rate=f.min/f.wd,first=logs.reduce((a,l)=>l.date&&l.date<a?l.date:a,'9999');
+  const judge=(a,b)=>{const r=a/b;return r>1.1?'hi':r<.9?'lo':'eq'};
+  if(rPreset==='week'||rPreset==='month'){
+    const d=pd(rFrom),wk=rPreset==='week',end=wk?shift(rFrom,6):ymd(new Date(d.getFullYear(),d.getMonth()+1,0));
+    const bf=wk?shift(rFrom,-7):ymd(new Date(d.getFullYear(),d.getMonth()-1,1)),bt=shift(rFrom,-1);
+    const last=wk&&rTo<=shift(rFrom,4)?shift(rFrom,4):end,exp=Math.max(f.min,rate*workdaysFrom(rFrom,end)),base=first<=bf?sum(counted(inRange(bf,bt))):0;
+    const name=wk?'last week':pd(bf).toLocaleDateString('en-GB',{month:'long'});
+    return{live:true,rate,now:f.min,exp,end:last,base,name,st:base?judge(exp,base):null,brate:base/Math.max(1,workdaysFrom(bf,bt)),wd:f.wd}}
+  const p=f.prev,base=p&&p.wd?p.min/p.wd:0;
+  return{live:false,rate,now:rate,exp:rate,base,name:p?p.span:'',st:base?judge(rate,base):null,wd:f.wd}}
+const rateText=m=>Math.round(m/6)/10+'h a working day';
+function paceText(p){
+  const cmp=p.st&&{hi:`${pct(Math.max(p.exp,p.now)-p.base,p.base)} higher than ${p.name}`,lo:`${pct(p.base-p.exp,p.base)} lower than ${p.name}`,eq:`about the same as ${p.name}`}[p.st];
+  return p.live?`On pace for ${H(p.exp)} by ${fd(p.end)}${cmp?', '+cmp:''}`:`${rateText(p.rate)}${cmp?', '+cmp:''}`}
+function paceBox(f){
+  const p=paceFacts(f);if(!p)return '';
+  const mx=Math.max(p.exp,p.base)*1.04,w=v=>Math.min(100,v/mx*100)+'%',unit=H;
+  return `<section class="pace" aria-label="Pace"><h2>Pace</h2><p class="st ${p.st||''}">${esc(paceText(p))}</p>
+  <div class="pbar" aria-hidden="true">${p.live?`<i class="ex" style="width:${w(p.exp)}"></i>`:''}<i class="so" style="width:${w(p.now)}"></i>${p.base?`<i class="mk" style="left:${w(p.base)}"></i>`:''}</div>
+  <ul><li><i class="pk-so"></i>${p.live?'Logged so far':'This period, per day'} ${unit(p.now)}</li>${p.live?`<li><i class="pk-ex"></i>Expected ${unit(p.exp)}</li>`:''}${p.base?`<li><i class="pk-mk"></i>${esc(p.name[0].toUpperCase()+p.name.slice(1))}${p.live?' total':', per day'} ${unit(p.base)}</li>`:''}</ul>
+  <p class="note">${p.live?`${rateText(p.rate)} so far, over ${plural(p.wd,'working day')} with today counted as a full day.${p.base?` ${esc(p.name[0].toUpperCase()+p.name.slice(1))} ran at ${rateText(p.brate)}.`:` The log doesn’t cover all of ${esc(p.name)}, so there is nothing to compare with yet.`}`:'Hours of unplanned work for each working day in the period.'}</p></section>`}
 function pulseBand(){
   const f=periodFacts(),{L,min,cap,prev,long,wd}=f,max=Math.max(min,cap)||1,cmp=compareText(f);
   return `<div class="rep"><div><b class="big-n">${H(min)}</b>
   <p class="main">of unplanned work from ${plural(L.length,'request')}, ${dspan(rFrom,rTo)}.${cap?` That is <b>${pct(min,cap)}</b> of the team’s time.`:''}</p>
-  ${cmp?`<p>${esc(cmp)}</p>`:''}
-  <p class="note">${cap?`Team time is ${Math.round(cap/60)}h: ${plural(wd,'working day')} × ${INTERNAL.length} people × 8h. Public holidays and leave are not taken out.`:'There are no working days in this period.'}</p>
-  ${long.length?`<p class="note"><button type="button" class="lk" data-dr="${dr('Not counted: over 8h',longQ)}">${long.length} ${long.length>1?'entries':'entry'} (${H(sum(long))})</button> left out for being over 8h.</p>`:''}</div>
+  ${paceBox(f)}</div>
   <div><div class="cap"><div class="sbar">${typeParts(L).filter(p=>p.m).map(p=>`<i style="flex:${p.m} 0 0;background:var(${p.t.v})"></i>`).join('')}${max>min?`<i style="flex:${max-min} 0 0"></i>`:''}</div>${min>cap?`<span class="mark" style="left:${cap/max*100}%"></span>`:''}</div>
   <div class="axis"><span style="left:0">0h</span>${min>cap?`<span class="r" style="left:${cap/max*100}%">team time ${Math.round(cap/60)}h</span>`:`<span class="r" style="left:100%">team time ${Math.round(cap/60)}h</span>`}</div>
-  <table class="tb"><thead><tr><th>Kind of work</th><th class="n">Requests</th><th class="n">Hours</th><th class="n">Share</th>${prev?`<th class="n">vs ${esc(prev.span)}</th>`:''}</tr></thead><tbody>${TYPES.map(t=>{const E=L.filter(l=>l.type===t.n),m=sum(E);return `<tr><td><span class="kind"><i class="dot" style="background:var(${t.v})"></i>${E.length?`<button type="button" class="lk" data-dr="${dr(t.n,l=>l.type===t.n)}">${t.n}</button>`:t.n}</span></td><td class="n sub">${E.length}</td><td class="n">${H(m)}</td><td class="n sub">${pct(m,min)}</td>${prev?`<td class="n sub">${diffText(m,sum(prev.L.filter(l=>l.type===t.n)))}</td>`:''}</tr>`}).join('')}</tbody></table></div></div>`}
+  <table class="tb"><thead><tr><th>Kind of work</th><th class="n">Requests</th><th class="n">Hours</th><th class="n">Share</th>${prev?`<th class="n">vs ${esc(prev.span)}</th>`:''}</tr></thead><tbody>${TYPES.map(t=>{const E=L.filter(l=>l.type===t.n),m=sum(E);return `<tr><td><span class="kind"><i class="dot" style="background:var(${t.v})"></i>${E.length?`<button type="button" class="lk" data-dr="${dr(t.n,l=>l.type===t.n)}">${t.n}</button>`:t.n}</span></td><td class="n sub">${E.length}</td><td class="n">${H(m)}</td><td class="n sub">${pct(m,min)}</td>${prev?`<td class="n sub">${diffText(m,sum(prev.L.filter(l=>l.type===t.n)))}</td>`:''}</tr>`}).join('')}</tbody></table>
+  <div class="rnote">${cmp?`<p>${esc(cmp)}</p>`:''}
+  <p class="note">${cap?`Team time is ${Math.round(cap/60)}h: ${plural(wd,'working day')} × ${INTERNAL.length} people × 8h. Public holidays and leave are not taken out.`:'There are no working days in this period.'}</p>
+  ${long.length?`<p class="note"><button type="button" class="lk" data-dr="${dr('Not counted: over 8h',longQ)}">${long.length} ${long.length>1?'entries':'entry'} (${H(sum(long))})</button> left out for being over 8h.</p>`:''}</div></div></div>`}
 function logBand(){
   const{L,min,long}=periodFacts();
   return `<div class="bhead" style="margin:0"><b>${H(min)}</b><span>from ${plural(L.length,'request')}, ${dspan(rFrom,rTo)}. <a href="#pulse" style="color:inherit">See the report in Pulse</a></span></div>
@@ -849,10 +898,15 @@ async function copyTickets(){const rows=tickets.map(t=>['#'+t.no,t.title,t.pic,t
   try{await navigator.clipboard.writeText([['Ticket #','Title','PIC','Team','Stage','Blocked?','Kendala','Latest Update','Last check-in','Health'].join('\t'),...rows].join('\n'));toast(`Copied ${rows.length} tickets`)}catch{toast('Copy was blocked by the browser')}}
 
 /* pulse */
-function peopleTable(L,wd){
+const heatLv=(v,mx)=>Math.min(4,Math.max(1,Math.ceil(v/mx*4)));
+const heat=lv=>`background:var(--h${lv});color:var(--hi${lv})`;
+const ramp=w=>`<div class="ramp">Fewer ${w} <i class="z"></i>${[1,2,3,4].map(i=>`<i style="background:var(--h${i})"></i>`).join('')} More</div>`;
+function peopleHeat(L,wd){
   const cap=wd*DAY,names=[...new Set([...INTERNAL,...L.map(l=>l.by).filter(Boolean)])];
-  const rows=names.map(p=>{const E=L.filter(l=>l.by===p);return{p,E,m:sum(E)}}).sort((a,b)=>b.m-a.m),max=Math.max(cap,rows[0].m)||1;
-  return `<table class="tb"><thead><tr><th style="width:30%">Person</th><th>Out of ${Math.round(cap/60)}h each</th><th class="n">Hours</th><th class="n">Of their time</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${r.E.length?`<button type="button" class="lk" data-dr="${dr('Handled by '+r.p,l=>l.by===r.p)}">${esc(r.p)}</button>`:esc(r.p)}</td><td data-tip="${esc(r.p+'\n'+(typeTip(r.E)||'Nothing logged'))}">${bars(r.E,max,true)}</td><td class="n">${H(r.m)}</td><td class="n sub">${pct(r.m,cap)}</td></tr>`).join('')}</tbody></table>`}
+  const rows=names.map(p=>{const E=L.filter(l=>l.by===p);return{p,E,m:sum(E),parts:typeParts(E)}}).sort((a,b)=>b.m-a.m),mx=Math.max(1,...rows.flatMap(r=>r.parts.map(x=>x.m))),tot=sum(L);
+  return `<p class="lead"><b>${esc(rows[0].p)}</b> handled the most: ${H(rows[0].m)}, or ${pct(rows[0].m,tot)} of the total.</p>
+  <table class="hp"><thead><tr><th></th>${TYPES.map(t=>`<th scope="col" title="${t.n}"><i class="dot" style="background:var(${t.v})"></i>${t.s}</th>`).join('')}<th class="tot">Total</th></tr></thead><tbody>${rows.map(r=>`<tr><th scope="row">${r.E.length?`<button type="button" class="lk" data-dr="${dr('Handled by '+r.p,l=>l.by===r.p)}">${esc(r.p)}</button>`:esc(r.p)}</th>${r.parts.map(({t,m})=>{const n=r.E.filter(l=>l.type===t.n).length,nm=r.p+', '+t.n.toLowerCase();return m?`<td><button type="button" style="${heat(heatLv(m,mx))}" data-dr="${dr(nm,l=>l.by===r.p&&l.type===t.n)}" aria-label="${esc(nm)}, ${H(m)}" data-tip="${esc(nm+'\n'+plural(n,'request')+', '+H(m))}">${H(m)}</button></td>`:'<td class="z"></td>'}).join('')}<td class="tot">${H(r.m)}${cap?`<small>${pct(r.m,cap)}</small>`:''}</td></tr>`).join('')}</tbody></table>${ramp('hours')}
+  ${cap?`<p class="unote">The % is how much of each person’s ${Math.round(cap/60)}h of working time it took.</p>`:''}`}
 const reqKey=l=>(l.reqBy||'').trim().toLowerCase();
 // the same job logged twice often differs only by a policy or ticket number
 const jobKey=l=>{const k=String(l.desc||'').toLowerCase().replace(/\S*\d\S*/g,' ').replace(/[^\p{L}]+/gu,' ').trim();return k.length>3?k:String(l.desc||'').toLowerCase().trim()};
@@ -869,7 +923,7 @@ const fixAnswer=E=>{const a=FIXES.find(a=>E.some(l=>l.appFix===a)),n=E.filter(l=
 const fixJobs=L=>groupBy(L,jobKey).filter(r=>(r.E.length>1||r.E[0].appFix==='Yes')&&!fixAnswer(r.E).startsWith('No')).slice(0,7).map(r=>({...r,n:r.E.length>1?commonest(r.E.map(l=>String(l.desc).replace(/\s*\S*\d\S*/g,' ').replace(/\s+/g,' ').trim()||l.desc)):r.E[0].desc,fix:fixAnswer(r.E)}));
 function fixTable(L){
   const J=fixJobs(L),yes=L.filter(l=>l.appFix==='Yes'),none=L.filter(l=>!l.appFix);
-  return `<p class="lead">${yes.length?`<b>${H(sum(yes))}</b> is marked as work an app fix could remove.`:'No request is marked as work an app fix could remove.'}${none.length?` ${none.length} of ${plural(L.length,'request')} <button type="button" class="lk" data-dr="${dr('App fix not answered',l=>!l.appFix)}">have no answer yet</button>.`:''}</p>
+  return `<p class="lead">${yes.length?`<b>${H(sum(yes))}</b> is marked as work an app fix could remove.`:'No request is marked as work an app fix could remove.'}${none.length?` ${none.length} of ${plural(L.length,'request')} <span style="white-space:nowrap"><button type="button" class="lk" data-dr="${dr('App fix not answered',l=>!l.appFix)}">have no answer yet</button>.</span>`:''}</p>
   ${J.length?`<table class="tb"><thead><tr><th>Job</th><th class="n">Times</th><th class="n">Hours</th><th class="n">App fix?</th></tr></thead><tbody>${J.map(r=>`<tr><td><button type="button" class="lk" data-dr="${dr(r.n,l=>jobKey(l)===r.k)}">${esc(r.n)}</button></td><td class="n sub">${r.E.length}</td><td class="n">${H(r.m)}</td><td class="n sub">${r.fix||'Not answered'}</td></tr>`).join('')}</tbody></table><p class="note unote">Jobs logged more than once, or marked Yes, by hours. Jobs marked No are left out. Numbers in the description are ignored when matching.</p>`:'<div class="nodata">No repeated job to fix in this period.</div>'}`}
 function arrivals(L){
   const days=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],full=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
@@ -877,23 +931,23 @@ function arrivals(L){
   const E=L.filter(l=>l.reqTime&&l.date);
   if(!E.length)return '<div class="nodata">Add request times when logging to see this.</div>';
   const slots=['Before 8',...Array.from({length:10},(_,i)=>pad(i+8)),'After 18'],long=s=>s===0?'before 08:00':s===11?'from 18:00':`${pad(s+7)}:00–${pad(s+7)}:59`;
-  const g={};let mx=4;E.forEach(l=>{const k=dow(l)+'|'+slot(l);(g[k]=g[k]||[]).push(l);mx=Math.max(mx,g[k].length)});
+  const g={};let mx=3;E.forEach(l=>{const k=dow(l)+'|'+slot(l);(g[k]=g[k]||[]).push(l);mx=Math.max(mx,g[k].length)});
   const byH=slots.map((_,s)=>E.filter(l=>slot(l)===s).length),work=byH.slice(1,11),pk=work.indexOf(Math.max(...work)),out=E.filter(l=>dow(l)>4||[0,11].includes(slot(l))).length;
   const rows=days.map((_,i)=>i).filter(i=>i<5||E.some(l=>dow(l)===i));
   return `<p class="lead">${work[pk]?`Most came between <b>${pad(pk+8)}:00 and ${pad(pk+9)}:00</b> (${work[pk]} of ${E.length}). `:''}${out||'None'} came outside working hours (08:00–18:00, Monday to Friday).${E.length<L.length?` ${L.length-E.length} had no time.`:''}</p>
-  <table class="ar"><thead><tr><th></th>${slots.map((s,i)=>`<th scope="col">${i===0?'&lt;8':i===11?'18+':s}</th>`).join('')}</tr></thead><tbody>${rows.map(d=>`<tr><th scope="row">${days[d]}</th>${slots.map((_,s)=>{const c=g[d+'|'+s];if(!c)return '<td class="z"></td>';const lv=Math.min(4,Math.max(1,Math.ceil(c.length/mx*4))),nm=full[d]+' '+long(s);return `<td><button type="button" style="background:var(--h${lv});color:var(${lv>2?'--bg':'--ink'})" data-dr="${dr(nm,l=>!!l.reqTime&&dow(l)===d&&slot(l)===s)}" aria-label="${nm}, ${plural(c.length,'request')}" data-tip="${esc(nm+'\n'+plural(c.length,'request')+', '+H(sum(c)))}">${c.length}</button></td>`}).join('')}</tr>`).join('')}</tbody></table>`}
+  <table class="ar"><thead><tr><th></th>${slots.map((s,i)=>`<th scope="col">${i===0?'&lt;8':i===11?'18+':s}</th>`).join('')}</tr></thead><tbody>${rows.map(d=>`<tr><th scope="row">${days[d]}</th>${slots.map((_,s)=>{const c=g[d+'|'+s];if(!c)return '<td class="z"></td>';const lv=heatLv(c.length,mx),nm=full[d]+' '+long(s);return `<td><button type="button" style="${heat(lv)}" data-dr="${dr(nm,l=>!!l.reqTime&&dow(l)===d&&slot(l)===s)}" aria-label="${nm}, ${plural(c.length,'request')}" data-tip="${esc(nm+'\n'+plural(c.length,'request')+', '+H(sum(c)))}">${c.length}</button></td>`}).join('')}</tr>`).join('')}</tbody></table>${ramp('requests')}`}
 function delayedTable(L){
   const G=groupBy(L.filter(l=>l.delayed),l=>l.delayed);
   if(!G.length)return '<div class="nodata">No entry names a delayed ticket. Fill in “Sprint ticket it delayed” when logging.</div>';
   return `<table class="tb"><thead><tr><th>Sprint ticket</th><th class="n">Interruptions</th><th class="n">Hours</th></tr></thead><tbody>${G.slice(0,8).map(r=>{const t=tickets.find(x=>x.no===r.k||x.id===r.k);return `<tr><td><button type="button" class="lk" data-dr="${dr('Delayed #'+r.k,l=>l.delayed===r.k)}">#${esc(r.k)}${t?' '+esc(t.title):''}</button>${t?`<div class="unote">${esc(slabel(t.status))}, ${esc(pname(t.pic))}</div>`:''}</td><td class="n sub">${r.E.length}</td><td class="n">${H(r.m)}</td></tr>`}).join('')}</tbody></table>${G.length>8?`<p class="unote">${G.length-8} more tickets, ${H(sum(G.slice(8).flatMap(r=>r.E)))}.</p>`:''}`}
 $('copySum').addEventListener('click',async()=>{
   const f=periodFacts(),{L,min,cap}=f,ln=(t,a)=>a.length?['',t,...a.map(x=>'- '+x)]:[];
-  const txt=[`Unplanned work, ${dspan(rFrom,rTo)}`,`${H(min)} from ${plural(L.length,'request')}, ${cap?`${pct(min,cap)} of team time (${Math.round(cap/60)}h).`:'no working days in this period.'}`,compareText(f),
+  const txt=[`Unplanned work, ${dspan(rFrom,rTo)}`,`${H(min)} from ${plural(L.length,'request')}, ${cap?`${pct(min,cap)} of team time (${Math.round(cap/60)}h).`:'no working days in this period.'}`,...(paceFacts(f)?['Pace: '+paceText(paceFacts(f))+'.']:[]),compareText(f),
     ...ln('By kind',typeParts(L).filter(p=>p.m).map(p=>`${p.t.n}: ${H(p.m)} (${pct(p.m,min)})`)),
     ...ln('By person',groupBy(L,l=>l.by).map(r=>`${r.k}: ${H(r.m)}`)),
     ...ln('Top requesters',groupBy(L,reqKey).slice(0,5).map(r=>`${r.k?commonest(r.E.map(l=>l.reqBy.trim())):'No name given'}: ${H(r.m)}, ${plural(r.E.length,'request')}`)),
     ...ln('Fix first',fixJobs(L).slice(0,5).map(r=>`${r.n}: ${r.E.length}×, ${H(r.m)}, app fix: ${r.fix||'not answered'}`)),
-    ...(f.long.length?['',`Not counted: ${plural(f.long.length,'item')} over 8h (${H(sum(f.long))}).`]:[])].filter((x,i)=>x||i>2).join('\n');
+    ...(f.long.length?['',`Not counted: ${plural(f.long.length,'item')} over 8h (${H(sum(f.long))}).`]:[])].filter((x,i)=>x||i>3).join('\n');
   try{await navigator.clipboard.writeText(txt);toast('Summary copied')}catch{toast('Copy was blocked by the browser')}});
 function dotMap(){
   const act=tickets.filter(t=>!isClosed(t));
@@ -910,7 +964,7 @@ function renderPulse(){
   const bs=buckets(rFrom,rTo,weekly).map(b=>({...b,m:sum(L.filter(l=>l.date>=b.s&&l.date<=b.end))})),pk=bs.reduce((a,b)=>b.m>a.m?b:a);
   const peak=`Busiest: <b>${weekly?'week of '+esc(pk.lab):esc(fd(pk.s))}</b>, ${H(pk.m)}, or ${pct(pk.m,capM)} of a full team ${u} (${capM/60}h).`;
   $('pgrid').innerHTML=`<section class="panel w8"><h2>Hours by ${u}</h2><p class="lead">${peak} Select a column to see its entries.</p>${colChart(L,rFrom,rTo,weekly)}<div class="leg">${TYPES.map(t=>`<span><i class="dot" style="background:var(${t.v})"></i>${t.n}</span>`).join('')}</div></section>
-  <section class="panel w4"><h2>Who did the work</h2><p class="lead">How much of each person’s working time went to unplanned work.</p>${peopleTable(L,workdaysFrom(rFrom,rTo))}</section>
+  <section class="panel w4"><h2>Who did the work</h2>${peopleHeat(L,workdaysFrom(rFrom,rTo))}</section>
   <section class="panel"><h2>Who asked for it</h2><p class="lead">Requesters by hours, coloured by kind of work.</p>${requesterTable(L)}</section>
   <section class="panel"><h2>What to fix first</h2>${fixTable(L)}</section>
   <section class="panel"><h2>When requests arrive</h2>${arrivals(L)}</section>

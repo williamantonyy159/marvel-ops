@@ -32,6 +32,8 @@ This section replaces the preservation rules above for these two views. The Spri
 
 - **One period control** sits above both views, because it scopes every number below it.
 - **Pulse is the report.** It compares each period with the same stretch one period earlier, and says so when the log is too short to compare. Every figure opens the entries behind it in the log.
+- **Pace** forecasts this week and this month from hours per working day so far, and compares the result with the whole week or month before. Within 10% counts as about the same.
+- **Colours** are the original theme. Both heatmaps use the mint-to-navy ramp.
 - **Unplanned work is the log.** It holds the form, search, filters and entry table. Charts live only in Pulse.
 - **Totals must agree.** Entries over 8 hours stay out of every total until someone confirms them, and long lists end with an "others" row.
 - **What to fix first** groups entries whose descriptions match once numbers are ignored. Jobs marked No for an app fix are left out.
