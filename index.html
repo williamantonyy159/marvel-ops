@@ -344,7 +344,7 @@ textarea.in{min-height:70px;resize:vertical}
 .leg .hsw{width:14px;height:14px;border:1px solid var(--line);border-radius:2px}
 .hbar{display:flex;gap:10px;align-items:flex-start;margin:0 0 20px;padding:10px 14px;background:var(--sunk);border-radius:6px;font-size:15px}
 .hbar::before{content:"";flex:none;width:18px;height:18px;margin-top:2px;background:var(--h3);-webkit-mask:var(--i-cal) center/contain no-repeat;mask:var(--i-cal) center/contain no-repeat}
-.hbar p{margin:0;max-width:none}.hbar p+p{margin-top:6px}.hbar .sub{color:var(--mute)}
+.hbar p{margin:0;max-width:none}.hbar .sub{color:var(--mute)}
 .cc .avgl{position:absolute;left:0;right:0;border-top:2px solid var(--h3);pointer-events:none}
 .leg .ln{width:20px;flex:none;border-top:2px solid var(--h3)}
 .cc .capl span{position:absolute;right:0;top:-20px;font-size:12px;background:var(--bg);padding:0 4px;color:var(--mute)}
@@ -597,7 +597,7 @@ function render(){
 /* ranges */
 const PRESETS=[['week','This week'],['lastweek','Last week'],['month','This month'],['30d','Last 30 days'],['all','All time']];
 /* Public holidays bar. Ahead: the next one with the days off joined to it, only for periods that include today.
-   Passed: the ones inside the chosen period that are over, with any hours still logged on them. */
+   Passed: only for a finished period, the ones inside it, with any hours still logged on them. */
 const holNames=h=>h.length<3?h.map(s=>`<b>${esc(fd(s))}</b>, ${esc(HOL[s])}`).join(' and '):`<b>${esc(dspan(h[0],h.at(-1)))}</b>, ${esc([...new Set(h.map(s=>HOL[s].replace(' (joint holiday)','')))].join(' and '))}`;
 // holidays with no working day between them belong together, such as the whole Idul Fitri break
 const holRun=s=>{let e=s;while(!isWork(shift(e,1)))e=shift(e,1);return{h:holidaysIn(s,e),e}};
@@ -609,14 +609,15 @@ function holidaysAhead(){
   const when=n===0?'Holiday today':n===1?'Holiday tomorrow':n<=14?`Holiday in ${n} days`:'Next holiday';
   return `${when}: ${holNames(r.h)}. Back to work ${esc(fd(shift(r.e,1)))}.${after?` <span class="sub">Then ${holNames(holRun(after).h).replace(/<\/?b>/g,'')}.</span>`:''}`}
 function holidaysPassed(){
-  const y=shift(today(),-1),end=rTo<y?rTo:y,h=end<rFrom?[]:holidaysIn(rFrom,end);if(!h.length)return '';
-  const g=[];for(let i=0;i<h.length;){const r=holRun(h[i]).h.filter(s=>s<=end);g.push(r);i+=r.length}
+  if(rTo>=today())return '';
+  const h=holidaysIn(rFrom,rTo);if(!h.length)return '';
+  const g=[];for(let i=0;i<h.length;){const r=holRun(h[i]).h.filter(s=>s<=rTo);g.push(r);i+=r.length}
   const E=counted(logs.filter(l=>h.includes(l.date))),one=h.length===1;
   const list=g.length<=3?g.map(holNames).join('; '):`<b>${h.length} public holidays</b>, the latest ${holNames(g.at(-1)).replace(/<\/?b>/g,'')}`;
   return `Already passed: ${list}. <span class="sub">Not counted as ${one?'a working day':'working days'}.${E.length?` ${plural(E.length,'request')} (${H(sum(E))}) ${E.length===1?'was':'were'} still logged on ${one?'it':'them'}.`:''}</span>`}
 function holidayBar(){
-  const r=[holidaysAhead(),holidaysPassed()].filter(Boolean);
-  return r.length?`<div class="hbar" role="note" aria-label="Public holidays"><div>${r.map(x=>`<p>${x}</p>`).join('')}</div></div>`:''}
+  const x=holidaysAhead()||holidaysPassed();
+  return x?`<div class="hbar" role="note" aria-label="Public holidays"><p>${x}</p></div>`:''}
 function presetRange(k){const t=pd(today()),d=new Date(t);const mon=x=>{x.setDate(x.getDate()-(x.getDay()+6)%7);return x};
   if(k==='week')return[ymd(mon(d)),today()];
   if(k==='lastweek'){mon(d);d.setDate(d.getDate()-7);const e=new Date(d);e.setDate(e.getDate()+6);return[ymd(d),ymd(e)]}
