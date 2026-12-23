@@ -428,6 +428,7 @@ dialog h2 a{font-size:14px;color:var(--acc);font-weight:500}
 <script src="config.js"></script>
 <script id="firebaseAdapter" src="firebaseDb.js?v=bdd75e521a4f"></script>
 <script src="exporter.js"></script>
+<script src="holidays.js"></script>
 <script>
 {
 const CFG=window.MARVEL_OPS_CONFIG||{};
@@ -593,7 +594,14 @@ function presetRange(k){const t=pd(today()),d=new Date(t);const mon=x=>{x.setDat
   if(k==='30d'){d.setDate(d.getDate()-29);return[ymd(d),today()]}
   return[logs.map(l=>l.date).filter(Boolean).sort()[0]||today(),today()]}
 function applyPreset(){if(rPreset!=='custom')[rFrom,rTo]=presetRange(rPreset);if(!rFrom||!rTo)[rFrom,rTo]=presetRange('week');if(rFrom>rTo)[rFrom,rTo]=[rTo,rFrom]}
-function workdaysFrom(from,to){let n=0;const d=pd(from),e=pd(to||today());while(d<=e){const w=d.getDay();if(w&&w<6)n++;d.setDate(d.getDate()+1)}return n}
+const HOL=window.HOLIDAYS||{},HOLY=window.HOLIDAY_YEARS||[];
+const isWork=s=>{const w=pd(s).getDay();return w>0&&w<6&&!HOL[s]};
+// Working days: Monday to Friday, without the public holidays in holidays.js
+function workdaysFrom(from,to){let n=0;for(let s=from,e=to||today();s<=e;s=shift(s,1))if(isWork(s))n++;return n}
+const holidaysIn=(from,to)=>Object.keys(HOL).filter(s=>s>=from&&s<=to).sort();
+function holidayNote(from,to){
+  const h=holidaysIn(from,to),miss=[];for(let y=+from.slice(0,4);y<=+to.slice(0,4);y++)if(!HOLY.includes(y))miss.push(y);
+  return (h.length?(h.length<4?`Public ${h.length>1?'holidays':'holiday'} taken out: ${h.map(s=>`${fd(s)}, ${HOL[s]}`).join('; ')}.`:`${h.length} public holidays taken out.`):'')+(miss.length?` Public holidays for ${miss.join(', ')} are not in the list yet.`:'')}
 const shift=(s,n)=>{const d=pd(s);d.setDate(d.getDate()+n);return ymd(d)};
 // "1–23 Dec", "28 Nov – 3 Dec"; the year only when it isn't this one
 function dspan(a,b){const f=(s,o)=>pd(s).toLocaleDateString('en-GB',o),y=b.slice(0,4)===today().slice(0,4)&&a.slice(0,4)===b.slice(0,4)?{}:{year:'numeric'},dm={day:'numeric',month:'short',...y};
@@ -644,22 +652,23 @@ function paceFacts(f){
   if(rPreset==='week'||rPreset==='month'){
     const d=pd(rFrom),wk=rPreset==='week',end=wk?shift(rFrom,6):ymd(new Date(d.getFullYear(),d.getMonth()+1,0));
     const bf=wk?shift(rFrom,-7):ymd(new Date(d.getFullYear(),d.getMonth()-1,1)),bt=shift(rFrom,-1);
-    const last=wk&&rTo<=shift(rFrom,4)?shift(rFrom,4):end,exp=Math.max(f.min,rate*workdaysFrom(rFrom,end)),base=first<=bf?sum(counted(inRange(bf,bt))):0;
-    const name=wk?'last week':pd(bf).toLocaleDateString('en-GB',{month:'long'});
-    return{live:true,rate,now:f.min,exp,end:last,base,name,st:base?judge(exp,base):null,brate:base/Math.max(1,workdaysFrom(bf,bt)),wd:f.wd}}
+    let last=end;while(last>=rFrom&&!isWork(last))last=shift(last,-1);
+    const tot=workdaysFrom(rFrom,end),bwd=workdaysFrom(bf,bt),exp=Math.max(f.min,rate*tot),base=first<=bf&&bwd?sum(counted(inRange(bf,bt))):0;
+    const name=wk?'last week':pd(bf).toLocaleDateString('en-GB',{month:'long'}),brate=bwd?base/bwd:0;
+    return{live:true,rate,now:f.min,exp,end:last,over:last<rTo,base,name,st:base?judge(rate,brate):null,brate,bwd,tot,wd:f.wd,hol:holidayNote(rFrom,end),unit:wk?'week':'month'}}
   const p=f.prev,base=p&&p.wd?p.min/p.wd:0;
-  return{live:false,rate,now:rate,exp:rate,base,name:p?p.span:'',st:base?judge(rate,base):null,wd:f.wd}}
+  return{live:false,rate,now:rate,exp:rate,base,brate:base,name:p?p.span:'',st:base?judge(rate,base):null,wd:f.wd}}
 const rateText=m=>Math.round(m/6)/10+'h a working day';
 function paceText(p){
-  const cmp=p.st&&{hi:`${pct(Math.max(p.exp,p.now)-p.base,p.base)} higher than ${p.name}`,lo:`${pct(p.base-p.exp,p.base)} lower than ${p.name}`,eq:`about the same as ${p.name}`}[p.st];
-  return p.live?`On pace for ${H(p.exp)} by ${fd(p.end)}${cmp?', '+cmp:''}`:`${rateText(p.rate)}${cmp?', '+cmp:''}`}
+  const cmp=p.st&&{hi:`${pct(p.rate-p.brate,p.brate)} higher a day than ${p.name}`,lo:`${pct(p.brate-p.rate,p.brate)} lower a day than ${p.name}`,eq:`about the same a day as ${p.name}`}[p.st];
+  return p.live?(p.over?`${H(p.now)} this ${p.unit}, no working days left`:`On pace for ${H(p.exp)} by ${fd(p.end)}`)+(cmp?', '+cmp:''):`${rateText(p.rate)}${cmp?', '+cmp.replace(' a day',''):''}`}
 function paceBox(f){
   const p=paceFacts(f);if(!p)return '';
   const mx=Math.max(p.exp,p.base)*1.04,w=v=>Math.min(100,v/mx*100)+'%',unit=H;
   return `<section class="pace" aria-label="Pace"><h2>Pace</h2><p class="st ${p.st||''}">${esc(paceText(p))}</p>
   <div class="pbar" aria-hidden="true">${p.live?`<i class="ex" style="width:${w(p.exp)}"></i>`:''}<i class="so" style="width:${w(p.now)}"></i>${p.base?`<i class="mk" style="left:${w(p.base)}"></i>`:''}</div>
   <ul><li><i class="pk-so"></i>${p.live?'Logged so far':'This period, per day'} ${unit(p.now)}</li>${p.live?`<li><i class="pk-ex"></i>Expected ${unit(p.exp)}</li>`:''}${p.base?`<li><i class="pk-mk"></i>${esc(p.name[0].toUpperCase()+p.name.slice(1))}${p.live?' total':', per day'} ${unit(p.base)}</li>`:''}</ul>
-  <p class="note">${p.live?`${rateText(p.rate)} so far, over ${plural(p.wd,'working day')} with today counted as a full day.${p.base?` ${esc(p.name[0].toUpperCase()+p.name.slice(1))} ran at ${rateText(p.brate)}.`:` The log doesn’t cover all of ${esc(p.name)}, so there is nothing to compare with yet.`}`:'Hours of unplanned work for each working day in the period.'}</p></section>`}
+  <p class="note">${p.live?`${rateText(p.rate)} so far, over ${plural(p.wd,'working day')}${isWork(rTo)?' with today counted as a full day':''}. This ${p.unit} has ${plural(p.tot,'working day')}.${p.hol?' '+esc(p.hol):''}${p.base?` ${esc(p.name[0].toUpperCase()+p.name.slice(1))} had ${p.bwd} and ran at ${rateText(p.brate)}.`:` There is nothing to compare with in ${esc(p.name)} yet.`}`:'Hours of unplanned work for each working day in the period.'}</p></section>`}
 function pulseBand(){
   const f=periodFacts(),{L,min,cap,prev,long,wd}=f,max=Math.max(min,cap)||1,cmp=compareText(f);
   return `<div class="rep"><div><b class="big-n">${H(min)}</b>
@@ -669,7 +678,7 @@ function pulseBand(){
   <div class="axis"><span style="left:0">0h</span>${min>cap?`<span class="r" style="left:${cap/max*100}%">team time ${Math.round(cap/60)}h</span>`:`<span class="r" style="left:100%">team time ${Math.round(cap/60)}h</span>`}</div>
   <table class="tb"><thead><tr><th>Kind of work</th><th class="n">Requests</th><th class="n">Hours</th><th class="n">Share</th>${prev?`<th class="n">vs ${esc(prev.span)}</th>`:''}</tr></thead><tbody>${TYPES.map(t=>{const E=L.filter(l=>l.type===t.n),m=sum(E);return `<tr><td><span class="kind"><i class="dot" style="background:var(${t.v})"></i>${E.length?`<button type="button" class="lk" data-dr="${dr(t.n,l=>l.type===t.n)}">${t.n}</button>`:t.n}</span></td><td class="n sub">${E.length}</td><td class="n">${H(m)}</td><td class="n sub">${pct(m,min)}</td>${prev?`<td class="n sub">${diffText(m,sum(prev.L.filter(l=>l.type===t.n)))}</td>`:''}</tr>`}).join('')}</tbody></table>
   <div class="rnote">${cmp?`<p>${esc(cmp)}</p>`:''}
-  <p class="note">${cap?`Team time is ${Math.round(cap/60)}h: ${plural(wd,'working day')} × ${INTERNAL.length} people × 8h. Public holidays and leave are not taken out.`:'There are no working days in this period.'}</p>
+  <p class="note">${cap?`Team time is ${Math.round(cap/60)}h: ${plural(wd,'working day')} × ${INTERNAL.length} people × 8h.${paceFacts(f)?.live?'':' '+esc(holidayNote(rFrom,rTo))} Leave is not taken out.`:'There are no working days in this period.'}</p>
   ${long.length?`<p class="note"><button type="button" class="lk" data-dr="${dr('Not counted: over 8h',longQ)}">${long.length} ${long.length>1?'entries':'entry'} (${H(sum(long))})</button> left out for being over 8h.</p>`:''}</div></div></div>`}
 function logBand(){
   const{L,min,long}=periodFacts();
@@ -795,7 +804,7 @@ function colChart(L,from,to,weekly){
   const grid=[];for(let v=0;v<=ymax/60+.001;v+=step)grid.push(v);
   const n=bs.length,every=Math.ceil(n/7);
   const lab=(b,i)=>n<=10?b.lab:weekly?(i%every?'':b.lab):pd(b.s).getDay()===1?pd(b.s).toLocaleDateString('en-GB',{day:'numeric',month:'short'}):'';
-  return `<div class="cc">${grid.map(v=>`<div class="gl" style="bottom:${v*60/ymax*100}%"><span>${v}h</span></div>`).join('')}${avg?`<div class="avgl" style="bottom:${avg/ymax*100}%"></div>`:''}<div class="cols">${bs.map(b=>{const name=weekly?'Week of '+b.lab:fd(b.s),t=name+'\n'+(b.E.length?plural(b.E.length,'request')+', '+H(b.tot)+' ('+pct(b.tot,capM)+' of a full team '+(weekly?'week':'day')+')\n'+typeTip(b.E):'Nothing logged');
+  return `<div class="cc">${grid.map(v=>`<div class="gl" style="bottom:${v*60/ymax*100}%"><span>${v}h</span></div>`).join('')}${avg?`<div class="avgl" style="bottom:${avg/ymax*100}%"></div>`:''}<div class="cols">${bs.map(b=>{const name=weekly?'Week of '+b.lab:fd(b.s),hs=holidaysIn(b.s,b.end),t=name+'\n'+(hs.length?(weekly?plural(hs.length,'public holiday'):'Public holiday: '+HOL[hs[0]])+'\n':'')+(b.E.length?plural(b.E.length,'request')+', '+H(b.tot)+' ('+pct(b.tot,capM)+' of a full team '+(weekly?'week':'day')+')\n'+typeTip(b.E):'Nothing logged');
     return `<button type="button" class="c" tabindex="-1" ${b.E.length?`data-dr="${dr(name,l=>l.date>=b.s&&l.date<=b.end)}"`:'disabled'} aria-label="${esc(t.replace(/\n/g,', '))}" data-tip="${esc(t)}">${typeParts(b.E).filter(p=>p.m).map(p=>`<i style="height:calc(${p.m/ymax*100}% - 2px);background:var(${p.t.v})"></i>`).join('')}${b.tot&&(n<=7||b.tot===top)?`<span class="v" style="bottom:${b.tot/ymax*100}%">${H(b.tot)}</span>`:''}</button>`}).join('')}</div><div class="capl" style="bottom:${capM/ymax*100}%"><span>full team ${weekly?'week':'day'} ${H(capM)} (${INTERNAL.length} people × ${weekly?40:8}h)</span></div></div>
   <div class="cx" aria-hidden="true">${bs.map((b,i)=>`<span class="${b.s<=today()&&today()<=b.end?'td':''}">${esc(lab(b,i))}</span>`).join('')}</div>`;
 }
