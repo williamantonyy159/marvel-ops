@@ -344,7 +344,7 @@ textarea.in{min-height:70px;resize:vertical}
 .leg .hsw{width:14px;height:14px;border:1px solid var(--line);border-radius:2px}
 .hbar{display:flex;gap:10px;align-items:flex-start;margin:0 0 20px;padding:10px 14px;background:var(--sunk);border-radius:6px;font-size:15px}
 .hbar::before{content:"";flex:none;width:18px;height:18px;margin-top:2px;background:var(--h3);-webkit-mask:var(--i-cal) center/contain no-repeat;mask:var(--i-cal) center/contain no-repeat}
-.hbar p{margin:0;max-width:none}.hbar .sub{color:var(--mute)}
+.hbar p{margin:0;max-width:none}.hbar p+p{margin-top:6px}.hbar .sub{color:var(--mute)}
 .cc .avgl{position:absolute;left:0;right:0;border-top:2px solid var(--h3);pointer-events:none}
 .leg .ln{width:20px;flex:none;border-top:2px solid var(--h3)}
 .cc .capl span{position:absolute;right:0;top:-20px;font-size:12px;background:var(--bg);padding:0 4px;color:var(--mute)}
@@ -596,15 +596,27 @@ function render(){
 
 /* ranges */
 const PRESETS=[['week','This week'],['lastweek','Last week'],['month','This month'],['30d','Last 30 days'],['all','All time']];
-/* The next public holiday, with the days off joined to it. Only for periods that include today: past periods don't need it. */
-function holidayAhead(){
+/* Public holidays bar. Ahead: the next one with the days off joined to it, only for periods that include today.
+   Passed: the ones inside the chosen period that are over, with any hours still logged on them. */
+const holNames=h=>h.length<3?h.map(s=>`<b>${esc(fd(s))}</b>, ${esc(HOL[s])}`).join(' and '):`<b>${esc(dspan(h[0],h.at(-1)))}</b>, ${esc([...new Set(h.map(s=>HOL[s].replace(' (joint holiday)','')))].join(' and '))}`;
+// holidays with no working day between them belong together, such as the whole Idul Fitri break
+const holRun=s=>{let e=s;while(!isWork(shift(e,1)))e=shift(e,1);return{h:holidaysIn(s,e),e}};
+function holidaysAhead(){
   const t=today();if(rTo<t)return '';
-  const all=Object.keys(HOL).sort(),nx=all.find(s=>s>=t),names=h=>h.length<3?h.map(s=>`<b>${esc(fd(s))}</b>, ${esc(HOL[s])}`).join(' and '):`<b>${esc(dspan(h[0],h.at(-1)))}</b>, ${esc([...new Set(h.map(s=>HOL[s].replace(' (joint holiday)','')))].join(' and '))}`;
-  const bar=x=>`<div class="hbar" role="note" aria-label="Holidays ahead"><p>${x}</p></div>`;
-  if(!nx)return bar('No more public holidays in the list. Add the next year’s dates to see what is ahead.');
-  const run=s=>{let e=s;while(!isWork(shift(e,1)))e=shift(e,1);return{h:holidaysIn(s,e),e}},r=run(nx),n=Math.round((pd(nx)-pd(t))/864e5),after=all.find(s=>s>r.e);
+  const all=Object.keys(HOL).sort(),nx=all.find(s=>s>=t);
+  if(!nx)return 'No more public holidays in the list. Add the next year’s dates to see what is ahead.';
+  const r=holRun(nx),n=Math.round((pd(nx)-pd(t))/864e5),after=all.find(s=>s>r.e);
   const when=n===0?'Holiday today':n===1?'Holiday tomorrow':n<=14?`Holiday in ${n} days`:'Next holiday';
-  return bar(`${when}: ${names(r.h)}. Back to work ${esc(fd(shift(r.e,1)))}.${after?` <span class="sub">Then ${names(run(after).h).replace(/<\/?b>/g,'')}.</span>`:''}`)}
+  return `${when}: ${holNames(r.h)}. Back to work ${esc(fd(shift(r.e,1)))}.${after?` <span class="sub">Then ${holNames(holRun(after).h).replace(/<\/?b>/g,'')}.</span>`:''}`}
+function holidaysPassed(){
+  const y=shift(today(),-1),end=rTo<y?rTo:y,h=end<rFrom?[]:holidaysIn(rFrom,end);if(!h.length)return '';
+  const g=[];for(let i=0;i<h.length;){const r=holRun(h[i]).h.filter(s=>s<=end);g.push(r);i+=r.length}
+  const E=counted(logs.filter(l=>h.includes(l.date))),one=h.length===1;
+  const list=g.length<=3?g.map(holNames).join('; '):`<b>${h.length} public holidays</b>, the latest ${holNames(g.at(-1)).replace(/<\/?b>/g,'')}`;
+  return `Already passed: ${list}. <span class="sub">Not counted as ${one?'a working day':'working days'}.${E.length?` ${plural(E.length,'request')} (${H(sum(E))}) ${E.length===1?'was':'were'} still logged on ${one?'it':'them'}.`:''}</span>`}
+function holidayBar(){
+  const r=[holidaysAhead(),holidaysPassed()].filter(Boolean);
+  return r.length?`<div class="hbar" role="note" aria-label="Public holidays"><div>${r.map(x=>`<p>${x}</p>`).join('')}</div></div>`:''}
 function presetRange(k){const t=pd(today()),d=new Date(t);const mon=x=>{x.setDate(x.getDate()-(x.getDay()+6)%7);return x};
   if(k==='week')return[ymd(mon(d)),today()];
   if(k==='lastweek'){mon(d);d.setDate(d.getDate()-7);const e=new Date(d);e.setDate(e.getDate()+6);return[ymd(d),ymd(e)]}
@@ -619,7 +631,7 @@ function workdaysFrom(from,to){let n=0;for(let s=from,e=to||today();s<=e;s=shift
 const holidaysIn=(from,to)=>Object.keys(HOL).filter(s=>s>=from&&s<=to).sort();
 function holidayNote(from,to){
   const h=holidaysIn(from,to),miss=[];for(let y=+from.slice(0,4);y<=+to.slice(0,4);y++)if(!HOLY.includes(y))miss.push(y);
-  return (h.length?(h.length<4?`Public ${h.length>1?'holidays':'holiday'} taken out: ${h.map(s=>`${fd(s)}, ${HOL[s]}`).join('; ')}.`:`${h.length} public holidays taken out.`):'')+(miss.length?` Public holidays for ${miss.join(', ')} are not in the list yet.`:'')}
+  return (h.length?`${plural(h.length,'public holiday')} taken out.`:'')+(miss.length?` Public holidays for ${miss.join(', ')} are not in the list yet.`:'')}
 const shift=(s,n)=>{const d=pd(s);d.setDate(d.getDate()+n);return ymd(d)};
 // "1–23 Dec", "28 Nov – 3 Dec"; the year only when it isn't this one
 function dspan(a,b){const f=(s,o)=>pd(s).toLocaleDateString('en-GB',o),y=b.slice(0,4)===today().slice(0,4)&&a.slice(0,4)===b.slice(0,4)?{}:{year:'numeric'},dm={day:'numeric',month:'short',...y};
@@ -689,7 +701,7 @@ function paceBox(f){
   <p class="note">${p.live?`${rateText(p.rate)} so far, over ${plural(p.wd,'working day')}${isWork(rTo)?' with today counted as a full day':''}. This ${p.unit} has ${plural(p.tot,'working day')}${p.hols?`, with ${plural(p.hols,'public holiday')} taken out`:''}.${p.base?` ${esc(p.name[0].toUpperCase()+p.name.slice(1))} had ${p.bwd} and ran at ${rateText(p.brate)}.`:` There is nothing to compare with in ${esc(p.name)} yet.`}`:'Hours of unplanned work for each working day in the period.'}</p></section>`}
 function pulseBand(){
   const f=periodFacts(),{L,min,cap,prev,long,wd}=f,max=Math.max(min,cap)||1,cmp=compareText(f);
-  return `${holidayAhead()}<div class="rep"><div><b class="big-n">${H(min)}</b>
+  return `${holidayBar()}<div class="rep"><div><b class="big-n">${H(min)}</b>
   <p class="main">of unplanned work from ${plural(L.length,'request')}, ${dspan(rFrom,rTo)}.${cap?` That is <b>${pct(min,cap)}</b> of the team’s time.`:''}</p>
   ${paceBox(f)}</div>
   <div><div class="cap"><div class="sbar">${typeParts(L).filter(p=>p.m).map(p=>`<i style="flex:${p.m} 0 0;background:var(${p.t.v})"></i>`).join('')}${max>min?`<i style="flex:${max-min} 0 0"></i>`:''}</div>${min>cap?`<span class="mark" style="left:${cap/max*100}%"></span>`:''}</div>
@@ -700,7 +712,7 @@ function pulseBand(){
   ${long.length?`<p class="note"><button type="button" class="lk" data-dr="${dr('Not counted: over 8h',longQ)}">${long.length} ${long.length>1?'entries':'entry'} (${H(sum(long))})</button> left out for being over 8h.</p>`:''}</div></div></div>`}
 function logBand(){
   const{L,min,long}=periodFacts();
-  return `${holidayAhead()}<div class="bhead" style="margin:0"><b>${H(min)}</b><span>from ${plural(L.length,'request')}, ${dspan(rFrom,rTo)}. <a href="#pulse" style="color:inherit">See the report in Pulse</a></span></div>
+  return `${holidayBar()}<div class="bhead" style="margin:0"><b>${H(min)}</b><span>from ${plural(L.length,'request')}, ${dspan(rFrom,rTo)}. <a href="#pulse" style="color:inherit">See the report in Pulse</a></span></div>
   ${long.length?`<details class="warnline"${warnOpen?' open':''}><summary><b>${long.length} ${long.length>1?'entries are':'entry is'} not counted (${H(sum(long))}).</b> Over 8h usually means elapsed time. Check the hours.</summary><div class="wls">${long.map(l=>`<div class="wrow"><span>${esc(l.desc)}, ${esc(fd(l.date))}, ${esc(l.by)}, <b>${H(+l.minutes)}</b></span><button type="button" class="wl" data-log="${esc(l.id)}">Fix hours</button><button type="button" class="ok" data-ok="${esc(l.id)}">Hours are right</button></div>`).join('')}</div></details>`:''}`}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-dr]');if(!b)return;drill=DR[+b.dataset.dr]||null;if(!drill)return;clearFilters();shown=25;location.hash='unplanned';setTimeout(()=>{$('logHead').focus({preventScroll:true});$('logHead').scrollIntoView({block:'start'})},60)});
 $('band').addEventListener('toggle',e=>{if(e.target.matches('.warnline'))warnOpen=e.target.open},true);
