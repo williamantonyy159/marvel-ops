@@ -28,7 +28,7 @@ The implementation must preserve the existing visual system in `index.html`:
 
 ## Pulse and Unplanned work redesign (December 2026)
 
-This section replaces the preservation rules above for these two views. The Sprint board, header, fonts, data model and access rules stay as they were.
+This section replaces the preservation rules above for these two views. The Sprint board's layout, header, fonts, data model and access rules stay as they were.
 
 - **One period control** sits above both views, because it scopes every number below it.
 - **Pulse is the report.** It compares each period with the same stretch one period earlier, and says so when the log is too short to compare. Every figure opens the entries behind it in the log.
@@ -36,12 +36,13 @@ This section replaces the preservation rules above for these two views. The Spri
 - **Hours by day or week** always shows the dashed full-team line (24h a day, 120h a week) and a solid line for the average pace per working day.
 - **Holidays ahead** shows the next public holiday, the date work resumes and the one after, in Pulse and Unplanned work. It is hidden for periods that ended before today. **Already passed** replaces it for finished periods such as last week: it names the holidays inside the period and any hours still logged on them. This week and this month are drawn to their last day with holidays shaded.
 - A holiday week has less team time, so its dashed line sits lower.
+- **Sprint board** check-ins count working days without public holidays, and the board names a holiday in the week before it.
 - **Colours** are the original theme. Both heatmaps use the mint-to-navy ramp.
 - **Unplanned work is the log.** It holds the form, search, filters and entry table. Charts live only in Pulse.
 - **Totals must agree.** Entries over 8 hours stay out of every total until someone confirms them, and long lists end with an "others" row.
 - **What to fix first** groups entries whose descriptions match once numbers are ignored. Jobs marked No for an app fix are left out.
 - **Export Excel** follows the filters on screen. **Copy all for Sheets** always copies the whole log.
-- Team time is working days × 3 people × 8 hours. Working days leave out the public and joint holidays in `holidays.js`, which needs the next year's dates added before each year starts. Personal leave is not taken out.
+- Team time is working days × 3 people × 8 hours. Working days leave out the public and joint holidays in `holidays.js`. A monthly scheduled task refreshes that file with `scripts/update_holidays.mjs`, which keeps past dates as they were and stops if the reading looks wrong. Personal leave is not taken out.
 
 ## Data model and state ownership
 

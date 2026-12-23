@@ -474,7 +474,7 @@ const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const today=()=>ymd(new Date());
 const pd=s=>{const[y,m,d]=String(s).split('-').map(Number);return new Date(y,(m||1)-1,d||1)};
 const since=s=>s?Math.round((pd(today())-pd(s))/864e5):null;
-const wdays=s=>{if(!s)return null;let n=0;const d=pd(s),e=pd(today());d.setDate(d.getDate()+1);while(d<=e){const w=d.getDay();if(w&&w<6)n++;d.setDate(d.getDate()+1)}return n};
+const wdays=s=>s?workdaysFrom(shift(s,1),today()):null; // working days since a date, without public holidays
 const ago=s=>{const n=since(s);return n===null?'never':n===0?'today':n===1?'yesterday':n+'d ago'};
 const fd=s=>pd(s).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
 const H=m=>{const h=m/60;return (Math.round(h*10)/10)+'h'};
@@ -601,9 +601,10 @@ const PRESETS=[['week','This week'],['lastweek','Last week'],['month','This mont
 const holNames=h=>h.length<3?h.map(s=>`<b>${esc(fd(s))}</b>, ${esc(HOL[s])}`).join(' and '):`<b>${esc(dspan(h[0],h.at(-1)))}</b>, ${esc([...new Set(h.map(s=>HOL[s].replace(' (joint holiday)','')))].join(' and '))}`;
 // holidays with no working day between them belong together, such as the whole Idul Fitri break
 const holRun=s=>{let e=s;while(!isWork(shift(e,1)))e=shift(e,1);return{h:holidaysIn(s,e),e}};
-function holidaysAhead(){
-  const t=today();if(rTo<t)return '';
+function holidaysAhead(within){
+  const t=today();if(!within&&rTo<t)return '';
   const all=Object.keys(HOL).sort(),nx=all.find(s=>s>=t);
+  if(within&&(!nx||nx>shift(t,within)))return '';
   if(!nx)return 'No more public holidays in the list. Add the next year’s dates to see what is ahead.';
   const r=holRun(nx),n=Math.round((pd(nx)-pd(t))/864e5),after=all.find(s=>s>r.e);
   const when=n===0?'Holiday today':n===1?'Holiday tomorrow':n<=14?`Holiday in ${n} days`:'Next holiday';
@@ -615,8 +616,9 @@ function holidaysPassed(){
   const E=counted(logs.filter(l=>h.includes(l.date))),one=h.length===1;
   const list=g.length<=3?g.map(holNames).join('; '):`<b>${h.length} public holidays</b>, the latest ${holNames(g.at(-1)).replace(/<\/?b>/g,'')}`;
   return `Already passed: ${list}. <span class="sub">Not counted as ${one?'a working day':'working days'}.${E.length?` ${plural(E.length,'request')} (${H(sum(E))}) ${E.length===1?'was':'were'} still logged on ${one?'it':'them'}.`:''}</span>`}
-function holidayBar(){
-  const x=holidaysAhead()||holidaysPassed();
+// the Sprint board only mentions a holiday in the week before it
+function holidayBar(board){
+  const x=board?holidaysAhead(7):holidaysAhead()||holidaysPassed();
   return x?`<div class="hbar" role="note" aria-label="Public holidays"><p>${x}</p></div>`:''}
 function presetRange(k){const t=pd(today()),d=new Date(t);const mon=x=>{x.setDate(x.getDate()-(x.getDay()+6)%7);return x};
   if(k==='week')return[ymd(mon(d)),today()];
@@ -753,8 +755,8 @@ function band(){
   if(!boardReady){b.innerHTML='<div class="bhead"><b>–</b><span>loading tickets…</span></div>';return}
   const c=boardHealth(tickets.filter(t=>!isClosed(t)));const act=c.fresh.length+c.due.length+c.blocked.length;
   const need=c.due.length+c.blocked.length;
-  b.innerHTML=`<div class="bhead"><b>${need?need:'All clear'}</b><span>${need?`of ${act} tickets in development need attention: ${c.due.length} check-in${c.due.length===1?'':'s'} due, ${c.blocked.length} blocked`:`${act} tickets in development, none overdue for a check-in`}</span></div>${healthBar(c)}
-  <p class="how"><b>How it's counted:</b> a <b>check-in</b> is any update note, stage move or blocked change saved here. Only tickets in <b>On Development</b> or <b>SIT</b> need one, at least every 2 working days, otherwise they turn <b>Check-in due</b>. Every other stage is waiting on someone else, so it isn't tracked (a blocked ticket is still counted wherever it sits). Review, Complete and Closed live in the archive below the board.</p>`;
+  b.innerHTML=`${holidayBar(true)}<div class="bhead"><b>${need?need:'All clear'}</b><span>${need?`of ${act} tickets in development need attention: ${c.due.length} check-in${c.due.length===1?'':'s'} due, ${c.blocked.length} blocked`:`${act} tickets in development, none overdue for a check-in`}</span></div>${healthBar(c)}
+  <p class="how"><b>How it's counted:</b> a <b>check-in</b> is any update note, stage move or blocked change saved here. Only tickets in <b>On Development</b> or <b>SIT</b> need one, at least every 2 working days (public holidays don't count), otherwise they turn <b>Check-in due</b>. Every other stage is waiting on someone else, so it isn't tracked (a blocked ticket is still counted wherever it sits). Review, Complete and Closed live in the archive below the board.</p>`;
 }
 
 /* board */
