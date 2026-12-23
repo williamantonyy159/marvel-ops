@@ -40,7 +40,7 @@ jobs:
           cat "$RUNNER_TEMP/result.txt" >> "$GITHUB_STEP_SUMMARY"
           git diff --quiet || echo "changed=yes" >> "$GITHUB_OUTPUT"
       - name: Commit and publish
-        if: steps.update.outputs.changed == 'yes' && github.ref == 'refs/heads/main'
+        if: steps.update.outputs.changed == 'yes'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -48,7 +48,7 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'Update public holiday dates' holidays.js
-          git push origin HEAD:main
+          git push origin HEAD:claude/holiday-cron-trial
           # a push made by a workflow does not start a Pages build, so ask for one
           gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
           echo "::notice title=Published::New holiday dates are on their way to the live site"

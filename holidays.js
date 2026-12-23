@@ -36,7 +36,6 @@ window.HOLIDAYS = {
   "2027-03-25": "Good Friday (joint holiday)",
   "2027-03-26": "Good Friday",
   "2027-05-06": "Ascension Day of Jesus Christ",
-  "2027-05-17": "Idul Adha", // tentative, check nearer the date
   "2027-05-18": "Idul Adha (joint holiday)",
   "2027-05-19": "Waisak Day (joint holiday)",
   "2027-05-20": "Waisak Day",
