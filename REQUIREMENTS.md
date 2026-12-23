@@ -34,6 +34,8 @@ This section replaces the preservation rules above for these two views. The Spri
 - **Pulse is the report.** It compares each period with the same stretch one period earlier, and says so when the log is too short to compare. Every figure opens the entries behind it in the log.
 - **Pace** forecasts this week and this month from hours per working day so far, and compares hours per working day with the whole week or month before, so a short holiday week is judged fairly. Within 10% counts as about the same.
 - **Hours by day or week** always shows the dashed full-team line (24h a day, 120h a week) and a solid line for the average pace per working day.
+- **Holidays ahead** shows the next public holiday, the date work resumes and the one after, in Pulse and Unplanned work. It is hidden for periods that ended before today. This week and this month are drawn to their last day with holidays shaded.
+- A holiday week has less team time, so its dashed line sits lower.
 - **Colours** are the original theme. Both heatmaps use the mint-to-navy ramp.
 - **Unplanned work is the log.** It holds the form, search, filters and entry table. Charts live only in Pulse.
 - **Totals must agree.** Entries over 8 hours stay out of every total until someone confirms them, and long lists end with an "others" row.
