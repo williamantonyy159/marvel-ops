@@ -42,7 +42,7 @@ This section replaces the preservation rules above for these two views. The Spri
 - **Totals must agree.** Entries over 8 hours stay out of every total until someone confirms them, and long lists end with an "others" row.
 - **What to fix first** groups entries whose descriptions match once numbers are ignored. Jobs marked No for an app fix are left out.
 - **Export Excel** follows the filters on screen. **Copy all for Sheets** always copies the whole log.
-- Team time is working days × 3 people × 8 hours. Working days leave out the public and joint holidays in `holidays.js`. A monthly scheduled task refreshes that file with `scripts/update_holidays.mjs`, which keeps past dates as they were and stops if the reading looks wrong. Personal leave is not taken out.
+- Team time is working days × 3 people × 8 hours. Working days leave out the public and joint holidays in `holidays.js`. A monthly GitHub Actions job (`.github/workflows/update-holidays.yml`) refreshes that file from Google's public calendar with `scripts/update_holidays.mjs`, which keeps past dates as they were and stops if the reading looks wrong. Personal leave is not taken out.
 
 ## Data model and state ownership
 

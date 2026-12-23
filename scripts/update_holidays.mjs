@@ -1,6 +1,7 @@
 // Refreshes holidays.js from Google's "Holidays in Indonesia" calendar.
-// Usage: node scripts/update_holidays.mjs events.txt [--today=YYYY-MM-DD]
-// events.txt has one calendar event per line: date|title|first line of the description
+// Run every month by .github/workflows/update-holidays.yml, no account or key needed.
+// Usage: node scripts/update_holidays.mjs calendar.ics [--today=YYYY-MM-DD]
+// It also reads a text file with one event per line: date|title|description
 // Exit 0: done, or nothing to change. Exit 2: the reading looks wrong, so holidays.js was not touched.
 import { readFileSync, writeFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -21,7 +22,15 @@ const clean = t => ((names.find(([r]) => r.test(t)) || [])[1] || t.replace(/\s*\
 
 const fresh = {}, tentative = new Set();
 let seen = 0;
-for (const line of readFileSync(input, 'utf8').split(/\r?\n/).filter(l => l.trim())) {
+// calendar file: unfold long lines, then turn each event into date|title|description
+const fromIcs = t => t.replace(/\r?\n[ \t]/g, '').split('BEGIN:VEVENT').slice(1).map(e => {
+  const get = k => ((e.match(new RegExp('^' + k + '(?:;[^:\\r\\n]*)?:(.*)$', 'm')) || [])[1] || '').trim().replace(/\\n/gi, ' ').replace(/\\([,;\\])/g, '$1').replace(/\|/g, '/');
+  return [get('DTSTART').slice(0, 8).replace(/^(\d{4})(\d\d)(\d\d)$/, '$1-$2-$3'), get('SUMMARY'), get('DESCRIPTION')].join('|');
+});
+const text = readFileSync(input, 'utf8');
+if (/^\s*</.test(text)) stop('got a web page instead of a calendar');
+if (text.includes('BEGIN:VCALENDAR') && !text.includes('END:VCALENDAR')) stop('the calendar download was cut off');
+for (const line of (text.includes('BEGIN:VCALENDAR') ? fromIcs(text) : text.split(/\r?\n/)).filter(l => l.trim())) {
   const [date, title, kind = ''] = line.split('|').map(x => x.trim()), d = new Date(date + 'T12:00:00Z');
   if (!/^\d{4}-\d\d-\d\d$/.test(date) || isNaN(d) || d.toISOString().slice(0, 10) !== date || !title) stop('cannot read this line: ' + line);
   if (/^public holiday/i.test(kind) && date >= today) seen++;

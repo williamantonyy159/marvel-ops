@@ -1,0 +1,54 @@
+# Keeps holidays.js up to date from Google's public "Holidays in Indonesia" calendar.
+# On main it commits new or moved dates and publishes the site. On any other branch it only checks.
+# GitHub pauses schedules in a public repository after 60 days without activity:
+# switch it back on under Actions > Update public holidays > Enable workflow.
+name: Update public holidays
+
+on:
+  schedule:
+    - cron: '32 6 2 * *' # the 2nd of each month, 13:32 in Jakarta
+  workflow_dispatch: # the "Run workflow" button
+  push:
+    paths:
+      - .github/workflows/update-holidays.yml
+      - scripts/update_holidays.mjs
+
+permissions:
+  contents: write # commit holidays.js
+  pages: write # ask GitHub Pages to publish it
+
+concurrency: update-holidays
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Download the calendar
+        run: >
+          curl -fsSL --retry 4 --retry-delay 10 --retry-all-errors --max-time 60 -o "$RUNNER_TEMP/calendar.ics"
+          'https://calendar.google.com/calendar/ical/en.indonesian%23holiday%40group.v.calendar.google.com/public/basic.ics'
+      - name: Update the list
+        id: update
+        run: |
+          set -o pipefail
+          node scripts/update_holidays.mjs "$RUNNER_TEMP/calendar.ics" 2>&1 | tee "$RUNNER_TEMP/result.txt" || {
+            echo "::error title=Holiday list not changed::$(head -c 600 "$RUNNER_TEMP/result.txt" | tr '\n' ' ')"; exit 1; }
+          node --check holidays.js
+          echo "::notice title=Holiday list::$(head -c 900 "$RUNNER_TEMP/result.txt" | tr '\n' ' ')"
+          cat "$RUNNER_TEMP/result.txt" >> "$GITHUB_STEP_SUMMARY"
+          git diff --quiet || echo "changed=yes" >> "$GITHUB_OUTPUT"
+      - name: Commit and publish
+        if: steps.update.outputs.changed == 'yes' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(git diff --name-only)" = holidays.js
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Update public holiday dates' holidays.js
+          git push origin HEAD:main
+          # a push made by a workflow does not start a Pages build, so ask for one
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
+          echo "::notice title=Published::New holiday dates are on their way to the live site"
