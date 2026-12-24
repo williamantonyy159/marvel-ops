@@ -23,48 +23,73 @@ service cloud.firestore {
         && reviewerAddress();
     }
 
-    function isInternal() {
-      return signedInEmail() in [
-        'team1@example.test',
-        'team2@example.test',
-        'team3@example.test'
-      ];
+    function validPermissions(p) {
+      return p.keys().hasOnly(['board', 'unplanned', 'pulse'])
+        && p.board in ['none', 'view', 'edit']
+        && p.unplanned in ['none', 'view', 'edit']
+        && p.pulse is bool && (!p.pulse || p.unplanned != 'none')
+        && (p.board != 'none' || p.unplanned != 'none');
     }
 
-    function isTeam() {
-      return isInternal() || signedInEmail() in [
-        'team4@example.test',
-        'team5@example.test'
-      ];
-    }
-
-    function hasRole(roles) {
+    function granted(tab, levels) {
       let path = /databases/$(database)/documents/accessRequests/$(request.auth.uid);
       return exists(path) && get(path).data.email == signedInEmail()
-        && get(path).data.status in roles;
+        && permitted(get(path).data, tab, levels);
+    }
+
+    function permitted(data, tab, levels) {
+      // Older approvals grant only sprint access until the reviewer edits them.
+      return (tab == 'board' && (data.status == 'editor'
+          || (data.status == 'viewer' && 'view' in levels)))
+        || (data.status == 'approved' && validPermissions(data.permissions)
+          && data.permissions[tab] in levels);
+    }
+
+    function teamPath() {
+      return /databases/$(database)/documents/teamAccess/$(signedInEmail());
+    }
+
+    function can(tab, levels) {
+      return verified() && (isReviewer() || (exists(teamPath())
+        ? permitted(get(teamPath()).data, tab, levels)
+        : granted(tab, levels)));
+    }
+
+    function validDecision() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'permissions', 'updatedAt'])
+        && (request.resource.data.status == 'denied'
+          || (request.resource.data.status == 'approved'
+            && validPermissions(request.resource.data.permissions)))
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    // Preassigned members may not have an Auth UID yet. Never fall back to
+    // an older approval after revocation. Only an administrator can seed rows.
+    match /teamAccess/{email} {
+      allow get: if (verified() && signedInEmail() == email) || isReviewer();
+      allow list: if isReviewer();
+      allow update: if isReviewer() && email != signedInEmail() && validDecision();
     }
 
     match /accessRequests/{uid} {
       allow get: if (verified() && request.auth.uid == uid) || isReviewer();
       allow list: if isReviewer();
-      allow create: if verified() && request.auth.uid == uid && !isTeam() && !reviewerAddress()
+      allow create: if verified() && request.auth.uid == uid && !reviewerAddress() && !exists(teamPath())
         && request.resource.data.keys().hasOnly(['email', 'status', 'updatedAt'])
         && request.resource.data.email == signedInEmail()
         && request.resource.data.status == 'pending'
         && request.resource.data.updatedAt == request.time;
-      allow update: if isReviewer() && request.auth.uid != uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
-        && request.resource.data.status in ['viewer', 'editor', 'denied']
-        && request.resource.data.updatedAt == request.time;
+      allow update: if isReviewer() && request.auth.uid != uid && validDecision();
     }
 
     match /tickets/{ticketId} {
-      allow read: if verified() && (isTeam() || hasRole(['viewer', 'editor']));
-      allow write: if verified() && (isTeam() || hasRole(['editor']));
+      allow read: if can('board', ['view', 'edit']);
+      allow write: if can('board', ['edit']);
     }
 
     match /unplanned/{entryId} {
-      allow read, write: if verified() && isInternal();
+      allow read: if can('unplanned', ['view', 'edit']);
+      allow write: if can('unplanned', ['edit']);
     }
   }
 }

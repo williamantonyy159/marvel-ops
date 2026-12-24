@@ -8,7 +8,7 @@ The team wants a zero-cost static web app hosted on GitHub Pages that tracks out
 
 The migration includes five deliverables:
 1. Replace `sheetsDb.js` with a Firebase Firestore and Firebase Authentication adapter in `firebaseDb.js`.
-2. Enforce role-based access in `firestore.rules` so internal members see all three tabs and outsourced developers see only **Sprint board**.
+2. Enforce role-based access in `firestore.rules` for each tab as described below.
 3. Add client-side Excel (`.xlsx`) export to both **Unplanned work** and **Sprint board**, keeping the existing **Copy for Sheets** buttons.
 4. Provide a one-time migration script to import `data/tickets.json` (32 documents) and `data/unplanned.json` (238 documents) into Firestore.
 5. Update `SETUP.md` and `config.example.js` for Firebase and GitHub Pages deployment.
@@ -16,7 +16,7 @@ The migration includes five deliverables:
 The following items are out of scope:
 - Visual redesign of `index.html`, new Pulse charts, or changes to ticket stages, health rules, story-point conversions, or `mops.*` localStorage keys.
 - Backend servers, Cloud Functions, or paid Firebase Blaze features.
-- Changing the original internal and outsourced team lists in the app. Those remain in `firestore.rules`.
+- Changing the list of names used to attribute work. Access grants are managed separately.
 
 ## UI preservation rules
 
@@ -47,8 +47,9 @@ This section replaces the preservation rules above for these two views. The Spri
 ## Data model and state ownership
 
 Each piece of state has one owner:
-- **Firestore `tickets` collection (`/tickets/{ticketId}`).** Owns sprint board tickets. All five authenticated team accounts can read and write this collection.
-- **Firestore `unplanned` collection (`/unplanned/{entryId}`).** Owns unplanned work entries. Only the three internal accounts can read and write this collection.
+- **Firestore `tickets` collection (`/tickets/{ticketId}`).** Owns sprint board tickets. Sprint board permissions govern reads and writes.
+- **Firestore `unplanned` collection (`/unplanned/{entryId}`).** Owns work entries. Unplanned work permissions govern reads and writes.
+- **Firestore access records.** Preassigned team members use `teamAccess/{lowercase-email}`. Others use `accessRequests/{uid}` with a matching verified email.
 - **Firebase Authentication (`browserLocalPersistence`).** Owns the signed-in user session across page reloads and browser restarts.
 - **Browser `localStorage` (`mops.*` keys via `LS`).** Owns personal UI preferences (`mops.by`, `mops.range`, `mops.devOnly`).
 
@@ -121,9 +122,9 @@ The migration deletes `sheetsDb.js` and `scripts/import_sheets.py` so only one d
 ## Authentication and access control
 
 1. **Sign-in.** Support Google and email/password. Password users can create an account, reset a password and verify email ownership before accessing Firestore.
-2. **Existing members.** Verified members keep their original ticket permissions. Only internal members can read and write unplanned entries or see Pulse.
-3. **Access requests.** A verified user outside the lists can create a single pending request for their own UID and email. The designated Google reviewer can list requests and change their status. Pending and denied requests grant no access.
-4. **Board roles.** Viewer allows reading, copying and exporting tickets. Editor also permits creating, modifying and deleting tickets. Neither role grants review or internal permissions. Reflect role changes and revocation while signed in.
+2. **Team defaults.** Internal members edit both collections. Outsourced developers edit sprint tickets and view unplanned entries. Both see Pulse. The designated verified Google reviewer can edit both collections and exclusively manages Access.
+3. **Access requests.** Other verified users may request access. Pending or denied grants permit no work data. Legacy viewer/editor approvals remain board-only. The reviewer can approve, change or revoke grants while users are signed in.
+4. **Per-tab access.** Sprint board and Unplanned work each allow None, View (including copy and export) or Edit (including delete). PM can view all tabs. Pulse is a report with no writes, requires log access and may be hidden independently. Its source data remains accessible to log readers.
 5. **Header status (`#conn`).** Display live counts (for example, `32 tickets, live` or `238 entries, live`) updated by Firestore `onSnapshot` listeners.
 
 ## Excel export requirements
@@ -175,7 +176,7 @@ The workbook contains two tabs:
    - Confirm every JavaScript file passes `node --check`.
 3. **Manual verification on `http://localhost:5173` against a Firebase project.**
    - Sign in as an internal user, verify all three tabs load, drag a ticket, edit an entry, and confirm live updates appear in a second browser window without refreshing.
-   - Sign in as an outsourced user, verify Firestore rejects `unplanned`, and confirm only **Sprint board** renders.
+   - Sign in as an outsourced user, verify Firestore accepts log reads but rejects writes, and confirm only sprint tickets are editable.
    - Click **Export Excel** on both **Unplanned work** and **Sprint board**, open both `.xlsx` files in Microsoft Excel and Google Sheets, and confirm columns, numbers, hyperlinks, and summary totals match the screen.
 
 ## Open decisions before implementation

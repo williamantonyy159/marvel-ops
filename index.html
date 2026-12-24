@@ -90,7 +90,10 @@ header .sp{flex:1}
 .authacts{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
 .access-row{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:16px 0;border-top:1px solid var(--line)}
 .access-row strong{flex:1 1 240px;overflow-wrap:anywhere}
-.access-row select.in{width:auto}
+.access-row select.in{width:auto;display:block;margin-top:4px}
+.access-row label{font-size:13px}
+.ugrid.readonly{grid-template-columns:minmax(0,1fr)}
+.readonly .log tr.e{cursor:default}
 .access-row small{display:block;color:var(--mute);font-weight:400}
 .authacts .btn:disabled,.access-row .btn:disabled{opacity:.6;cursor:wait}
 @media(max-width:700px){header .wrap{padding-block:4px}header .sp{display:none}}
@@ -101,6 +104,7 @@ header .sp{flex:1}
     <a href="#board" data-v="board" id="tabBoard" hidden>Sprint board</a>
     <a href="#unplanned" data-v="unplanned" id="tabUnpl" hidden>Unplanned work</a>
     <a href="#pulse" data-v="pulse" id="tabPulse" hidden>Pulse</a>
+    <a href="#access" data-v="access" id="tabAccess" hidden>Access</a>
   </nav>
   <span class="sp"></span>
   <a id="boardLink" href="#board" target="_blank" rel="noopener" hidden style="font-weight:500">Open sprint board</a>
@@ -265,7 +269,7 @@ textarea.in{min-height:70px;resize:vertical}
 .locked{border-top:1px solid var(--line);padding:24px 0;max-width:560px}
 </style>
 <section class="view" id="v-unplanned" hidden>
- <div id="unplLocked" class="locked" hidden><h2>This tab is for the internal team</h2><p class="muted">You don't have access to the unplanned work log. Ask William to share this page with you.</p></div>
+ <div id="unplLocked" class="locked" hidden><h2>Unplanned work access required</h2><p class="muted">You don't have access to the unplanned work log. Ask William to share this page with you.</p></div>
  <div class="ugrid" id="unplBody">
   <button class="btn pri big" type="button" id="openLog" aria-expanded="false" aria-controls="logf">Log a request</button>
   <form class="composer" id="logf" autocomplete="off" novalidate>
@@ -436,7 +440,7 @@ dialog h2 a{font-size:14px;color:var(--acc);font-weight:500}
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="vendor/xlsx.full.min.js"></script>
 <script src="config.js"></script>
-<script id="firebaseAdapter" src="firebaseDb.js?v=bdd75e521a4f"></script>
+<script id="firebaseAdapter" src="firebaseDb.js?v=permissions3"></script>
 <script src="exporter.js"></script>
 <script src="holidays.js"></script>
 <script>
@@ -490,7 +494,21 @@ function hText(t,h){if(h==='fresh')return `Fresh · ${ago(t.updatedOn)}`;if(h===
 let db=null,auth=null,tickets=[],logs=[],canBoard=null,canLog=null,boardReady=false,logReady=false;
 let authState='loading',authError='',authInfo='',authEmail='',unsubs=[];
 let accessStatus='',reviewQueue=null,stopAccess=null,stopQueue=null;
-const canEditBoard=()=>canBoard===true&&['legacy','editor'].includes(accessStatus);
+const presets={
+  'Board viewer':{board:'view',unplanned:'none',pulse:false},
+  'PM':{board:'view',unplanned:'view',pulse:true},
+  'Outsource':{board:'edit',unplanned:'view',pulse:true},
+  'Internal':{board:'edit',unplanned:'edit',pulse:true}
+};
+function accessFor(r){
+  if(r.status==='approved')return r.permissions;
+  if(r.status==='editor')return {...presets['Board viewer'],board:'edit'};
+  if(r.status==='viewer')return presets['Board viewer'];
+  return null;
+}
+let grants=null;
+const canEditBoard=()=>canBoard===true&&grants?.board==='edit';
+const canEditLog=()=>canLog===true&&grants?.unplanned==='edit';
 let drill=null,DR=[],warnOpen=false;
 let view='board',pic='',editLog=null,editT=null,devOnly=false,shown=25;
 let rPreset='week',rFrom='',rTo='';
@@ -528,7 +546,7 @@ function resetComposer(keepBy){
 function markEditing(){document.querySelectorAll('.log tr.e').forEach(r=>r.classList.toggle('now',r.dataset.id===editLog?.id))}
 function openForm(on){$('logf').classList.toggle('open',on);$('openLog').setAttribute('aria-expanded',on);$('openLog').hidden=on}
 function formErr(miss){for(const k of['desc','by','type','min'])$('e_'+k).hidden=!miss.includes(k);$('l_desc').setAttribute('aria-invalid',miss.includes('desc'));$('l_minc').setAttribute('aria-invalid',miss.includes('min'))}
-$('openLog').addEventListener('click',()=>{openForm(true);$('l_desc').focus()});
+$('openLog').addEventListener('click',()=>{if(!canEditLog())return;openForm(true);$('l_desc').focus()});
 function getMin(){const c=parseInt($('l_minc').value,10);if(c>0)return c;const r=document.querySelector('input[name=l_min]:checked');return r?+r.value:0}
 function minRead(){const m=getMin();$('minRead').textContent=m?`= ${H(m)}${m>DAY?' · more than one working day':''}`:''}
 $('l_minc').addEventListener('input',()=>{if($('l_minc').value)document.querySelectorAll('input[name=l_min]').forEach(r=>r.checked=false);minRead()});
@@ -536,11 +554,13 @@ $('minChips').addEventListener('change',()=>{$('l_minc').value='';minRead()});
 
 /* routing */
 function allowedViews(){
-  if(MODE==='board')return canBoard===true?['board']:[];
-  if(MODE==='internal')return canLog===true?['unplanned','pulse']:[];
   const ok=[];
-  if(canLog===true)ok.push('unplanned','pulse');
+  if(canLog===true){
+    ok.push('unplanned');
+    if(grants?.pulse)ok.push('pulse');
+  }
   if(canBoard===true)ok.push('board');
+  if(reviewQueue)ok.push('access');
   return ok;
 }
 function route(){
@@ -555,16 +575,17 @@ function updateConn(){
   if(authState==='unconfigured'){$('conn').textContent='Setup required';return}
   if(authState==='loading'){$('conn').textContent='Connecting…';return}
   if(authState==='signed_out'){$('conn').textContent='Signed out';return}
-  if(reviewQueue){$('conn').textContent='Access review';return}
+  if(reviewQueue&&view==='access'){$('conn').textContent='Access review';return}
   if(accessStatus==='verify'){$('conn').textContent='Verify email';return}
   if(accessStatus==='pending'){$('conn').textContent='Awaiting approval';return}
-  if(view==='board'&&canBoard===true){$('conn').textContent=`${tickets.length} tickets · live${accessStatus==='viewer'?' · View only':''}`;return}
-  if((view==='unplanned'||view==='pulse')&&canLog===true){$('conn').textContent=logReady?`${logs.length} entries · live`:'Loading entries…';return}
+  if(view==='board'&&canBoard===true){$('conn').textContent=`${tickets.length} tickets · live${!canEditBoard()?' · View only':''}`;return}
+  if((view==='unplanned'||view==='pulse')&&canLog===true){$('conn').textContent=logReady?`${logs.length} entries · live${!canEditLog()?" · View only":""}`:'Loading entries…';return}
   if((MODE==='board'&&boardReady)||(MODE==='internal'&&logReady)||(MODE==='auto'&&boardReady&&logReady)){$('conn').textContent='No access';return}
   $('conn').textContent='Checking access…';
 }
 function render(){
   applyPreset();syncRange();DR=[];$('rangeBar').hidden=true;
+  $('tabAccess').hidden=!reviewQueue;
   $('signOutBtn').hidden=authState!=='signed_in';
   if(authState!=='signed_in'){
     $('tabBoard').hidden=$('tabUnpl').hidden=$('tabPulse').hidden=$('boardLink').hidden=true;
@@ -579,7 +600,7 @@ function render(){
   if(!ok.length){
     for(const v of['board','unplanned','pulse'])$('v-'+v).hidden=true;
     const done=(MODE==='board'&&boardReady)||(MODE==='internal'&&logReady)||(MODE==='auto'&&boardReady&&logReady);
-    if(done&&MODE==='internal'&&canLog===false&&!reviewQueue&&['viewer','editor'].includes(accessStatus)){
+    if(done&&MODE==='internal'&&canLog===false&&!reviewQueue&&grants){
       $('v-unplanned').hidden=false;$('unplLocked').hidden=false;$('unplBody').hidden=true;
     }
     updateConn();band();return;
@@ -589,9 +610,13 @@ function render(){
   for(const v of['board','unplanned','pulse'])$('v-'+v).hidden=v!==view;
   document.body.dataset.view=view;
   if(view==='unplanned'){$('unplLocked').hidden=canLog!==false;$('unplBody').hidden=canLog===false}
-  $('rangeBar').hidden=view==='board'||!canLog;$('copySum').hidden=view!=='pulse';
+  $('logf').hidden=!canEditLog();
+  $('openLog').hidden=!canEditLog()||$('logf').classList.contains('open');
+  $('unplBody').classList.toggle('readonly',!canEditLog());
+  $('rangeBar').hidden=view==='board'||view==='access'||!canLog;$('copySum').hidden=view!=='pulse';
   updateConn();
   band();
+  if(view==='access')return;
   if(view==='board')renderBoard();else if(view==='unplanned')renderLog();else renderPulse();
 }
 
@@ -716,12 +741,13 @@ function pulseBand(){
   ${long.length?`<p class="note"><button type="button" class="lk" data-dr="${dr('Not counted: over 8h',longQ)}">${long.length} ${long.length>1?'entries':'entry'} (${H(sum(long))})</button> left out for being over 8h.</p>`:''}</div></div></div>`}
 function logBand(){
   const{L,min,long}=periodFacts();
-  return `${holidayBar()}<div class="bhead" style="margin:0"><b>${H(min)}</b><span>from ${plural(L.length,'request')}, ${dspan(rFrom,rTo)}. <a href="#pulse" style="color:inherit">See the report in Pulse</a></span></div>
-  ${long.length?`<details class="warnline"${warnOpen?' open':''}><summary><b>${long.length} ${long.length>1?'entries are':'entry is'} not counted (${H(sum(long))}).</b> Over 8h usually means elapsed time. Check the hours.</summary><div class="wls">${long.map(l=>`<div class="wrow"><span>${esc(l.desc)}, ${esc(fd(l.date))}, ${esc(l.by)}, <b>${H(+l.minutes)}</b></span><button type="button" class="wl" data-log="${esc(l.id)}">Fix hours</button><button type="button" class="ok" data-ok="${esc(l.id)}">Hours are right</button></div>`).join('')}</div></details>`:''}`}
+  return `${holidayBar()}<div class="bhead" style="margin:0"><b>${H(min)}</b><span>from ${plural(L.length,'request')}, ${dspan(rFrom,rTo)}. ${grants?.pulse?'<a href="#pulse" style="color:inherit">See the report in Pulse</a>':''}</span></div>
+  ${long.length?`<details class="warnline"${warnOpen?' open':''}><summary><b>${long.length} ${long.length>1?'entries are':'entry is'} not counted (${H(sum(long))}).</b> Over 8h usually means elapsed time. Check the hours.</summary><div class="wls">${long.map(l=>`<div class="wrow"><span>${esc(l.desc)}, ${esc(fd(l.date))}, ${esc(l.by)}, <b>${H(+l.minutes)}</b></span>${canEditLog()?`<button type="button" class="wl" data-log="${esc(l.id)}">Fix hours</button><button type="button" class="ok" data-ok="${esc(l.id)}">Hours are right</button>`:''}</div>`).join('')}</div></details>`:''}`}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-dr]');if(!b)return;drill=DR[+b.dataset.dr]||null;if(!drill)return;clearFilters();shown=25;location.hash='unplanned';setTimeout(()=>{$('logHead').focus({preventScroll:true});$('logHead').scrollIntoView({block:'start'})},60)});
 $('band').addEventListener('toggle',e=>{if(e.target.matches('.warnline'))warnOpen=e.target.open},true);
 function band(){
   const b=$('band');
+  if(reviewQueue&&view==='access'){renderAccess(b);return}
   if(authState==='adapter_error'){
     b.innerHTML='<div class="bhead" role="alert"><b>Could not load sign-in</b><span>Check your connection and try again.</span></div><button class="btn pri" id="retryLoad">Try again</button>';
     $('retryLoad').onclick=boot;
@@ -736,7 +762,7 @@ function band(){
     return;
   }
   if(authState==='signed_out'){
-    b.innerHTML=`<div class="bhead"><b>Sign in</b><span>Sign in to open Marvel ops or request sprint board access.</span></div>${authError?`<p class="bsub" style="color:var(--bad)">${esc(authError)}</p>`:''}${authInfo?`<p class="bsub" style="color:var(--good)">${esc(authInfo)}</p>`:''}<div class="authacts"><button type="button" class="btn pri" id="googleSignInBtn">Sign in with Google</button></div><details style="margin-top:14px"><summary class="muted" style="cursor:pointer;font-size:14px">Or sign in with email and password</summary><form id="authForm" class="authform"><div><label class="lab" for="auth_email">Email</label><input class="in" id="auth_email" type="email" autocomplete="email" required value="${esc(authEmail)}" placeholder="name@example.com"></div><div><label class="lab" for="auth_pass">Password</label><input class="in" id="auth_pass" type="password" autocomplete="current-password" required placeholder="Password"></div><div class="authacts" style="margin:0"><button type="submit" class="btn" id="authSubmitBtn">Sign in</button><button type="button" class="btn ghost" id="authResetBtn">Reset password</button><button type="submit" class="btn" id="authCreateBtn">Create account</button></div></form></details>`;
+    b.innerHTML=`<div class="bhead"><b>Sign in</b><span>Sign in to open Marvel ops or request access.</span></div>${authError?`<p class="bsub" style="color:var(--bad)">${esc(authError)}</p>`:''}${authInfo?`<p class="bsub" style="color:var(--good)">${esc(authInfo)}</p>`:''}<div class="authacts"><button type="button" class="btn pri" id="googleSignInBtn">Sign in with Google</button></div><details style="margin-top:14px"><summary class="muted" style="cursor:pointer;font-size:14px">Or sign in with email and password</summary><form id="authForm" class="authform"><div><label class="lab" for="auth_email">Email</label><input class="in" id="auth_email" type="email" autocomplete="email" required value="${esc(authEmail)}" placeholder="name@example.com"></div><div><label class="lab" for="auth_pass">Password</label><input class="in" id="auth_pass" type="password" autocomplete="current-password" required placeholder="Password"></div><div class="authacts" style="margin:0"><button type="submit" class="btn" id="authSubmitBtn">Sign in</button><button type="button" class="btn ghost" id="authResetBtn">Reset password</button><button type="submit" class="btn" id="authCreateBtn">Create account</button></div></form></details>`;
     return;
   }
   const ok=allowedViews();
@@ -865,7 +891,7 @@ function renderLog(){
   $('drillBox').innerHTML=drill?`<button type="button" class="drill" id="dropDrill" aria-label="Remove filter ${esc(drill.label)}" style="margin-bottom:10px"><span>From Pulse: ${esc(drill.label)}</span><b aria-hidden="true">×</b></button>`:'';
   $('logMore').innerHTML=L.length>shown?`<span>Showing ${shown} of ${L.length}</span><button class="btn" type="button" id="moreBtn">Show 25 more</button>`:(L.length>25?`<span>All ${L.length} entries shown</span><button class="btn ghost" type="button" id="lessBtn">Show fewer</button>`:'');
   const h2=m=>Math.round(m/60*100)/100+'h';
-  const row=l=>`<tr class="e${longQ(l)?' nc':''}" data-id="${esc(l.id)}"><td class="rq"><button type="button" class="d" aria-label="Edit ${esc(l.desc)}">${esc(l.desc)}</button><div class="m"><span><i class="dot" style="background:${tc(l.type)};margin-right:6px"></i>${esc(l.type)}</span>${l.ticket?`<a href="${RM}${encodeURIComponent(l.ticket)}" target="_blank" rel="noopener">#${esc(l.ticket)}</a>`:''}${l.urgent?'<span class="tag red">Urgent</span>':''}${l.status&&l.status!=='Done'?`<span class="tag or">${esc(l.status)}</span>`:''}${l.delayed?`<span>delayed #${esc(l.delayed)}</span>`:''}${longQ(l)?'<span class="tag or">Not counted: over 8h</span>':''}</div></td><td class="by">${esc(l.by)}</td><td class="fr">${esc(l.reqBy||'')}</td><td class="tm">${esc(l.reqTime||'')}</td><td class="h">${h2(+l.minutes||0)}</td></tr>`;
+  const row=l=>`<tr class="e${longQ(l)?' nc':''}" data-id="${esc(l.id)}"><td class="rq">${canEditLog()?`<button type="button" class="d" aria-label="Edit ${esc(l.desc)}">${esc(l.desc)}</button>`:`<strong>${esc(l.desc)}</strong>`}<div class="m"><span><i class="dot" style="background:${tc(l.type)};margin-right:6px"></i>${esc(l.type)}</span>${l.ticket?`<a href="${RM}${encodeURIComponent(l.ticket)}" target="_blank" rel="noopener">#${esc(l.ticket)}</a>`:''}${l.urgent?'<span class="tag red">Urgent</span>':''}${l.status&&l.status!=='Done'?`<span class="tag or">${esc(l.status)}</span>`:''}${l.delayed?`<span>delayed #${esc(l.delayed)}</span>`:''}${longQ(l)?'<span class="tag or">Not counted: over 8h</span>':''}</div></td><td class="by">${esc(l.by)}</td><td class="fr">${esc(l.reqBy||'')}</td><td class="tm">${esc(l.reqTime||'')}</td><td class="h">${h2(+l.minutes||0)}</td></tr>`;
   $('logList').innerHTML=L.length?`<table class="log"><thead><tr><th>Request</th><th class="by">Handled by</th><th class="fr">Requested by</th><th class="tm">Time</th><th class="h">Hours</th></tr></thead>${Object.keys(groups).map(d=>`<tbody><tr class="dayr"><th colspan="5" scope="rowgroup">${d===today()?'Today':esc(fd(d))}<span>${h2(dayTot[d])}</span></th></tr>${groups[d].map(row).join('')}</tbody>`).join('')}</table>`:`<div class="empty">${any?'No entries match these filters in this period.':'Nothing logged in this period.'}</div>`;
   markEditing();
 }
@@ -876,8 +902,9 @@ for(const i of['l_fty','l_fst'])$(i).addEventListener('change',()=>{shown=25;ren
 $('l_q').addEventListener('input',()=>{shown=25;renderLog()});$('l_fby').addEventListener('change',()=>{shown=25;renderLog()});
 $('logMore').addEventListener('click',e=>{if(e.target.id==='moreBtn'){shown+=25;renderLog()}if(e.target.id==='lessBtn'){shown=25;renderLog();$('logList').scrollIntoView({block:'start'})}});
 $('logList').addEventListener('click',e=>{if(e.target.closest('a'))return;const en=e.target.closest('.e');if(!en)return;const l=logs.find(x=>x.id===en.dataset.id);if(l)editEntry(l)});
-$('band').addEventListener('click',async e=>{const k=e.target.closest('[data-ok]');if(k){try{await db.doc('unplanned/'+k.dataset.ok).update({longOk:true});toast('Confirmed. It now counts in the totals')}catch{toast('Could not save. You may only have view access.')}return}const b=e.target.closest('.wl');if(!b)return;const l=logs.find(x=>x.id===b.dataset.log);if(!l)return;if(view!=='unplanned')location.hash='unplanned';setTimeout(()=>editEntry(l),60)});
+$('band').addEventListener('click',async e=>{if(!canEditLog())return;const k=e.target.closest('[data-ok]');if(k){try{await db.doc('unplanned/'+k.dataset.ok).update({longOk:true});toast('Confirmed. It now counts in the totals')}catch{toast('Could not save. You may only have view access.')}return}const b=e.target.closest('.wl');if(!b)return;const l=logs.find(x=>x.id===b.dataset.log);if(!l)return;if(view!=='unplanned')location.hash='unplanned';setTimeout(()=>editEntry(l),60)});
 function editEntry(l){
+  if(!canEditLog())return;
   resetComposer();editLog=l;
   if($('l_by_'+l.by))$('l_by_'+l.by).checked=true;
   const ti=TYPES.findIndex(t=>t.n===l.type);if(ti>=0)$('l_type_'+ti).checked=true;
@@ -893,10 +920,11 @@ function editEntry(l){
 // after an edit, go back to the row it started from
 function leaveEdit(id){resetComposer(true);openForm(false);setTimeout(()=>{const r=id&&document.querySelector(`.log tr[data-id="${CSS.escape(id)}"]`);if(r){r.scrollIntoView({block:'center'});r.querySelector('.d').focus({preventScroll:true})}},30)}
 $('cancelEdit').addEventListener('click',()=>leaveEdit(editLog?.id));
-$('delLog').addEventListener('click',async()=>{if(!editLog)return;const b=$('delLog');if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap again to delete';setTimeout(()=>{b.dataset.armed='';b.textContent='Delete'},3000);return}
+$('delLog').addEventListener('click',async()=>{if(!canEditLog()||!editLog)return;const b=$('delLog');if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap again to delete';setTimeout(()=>{b.dataset.armed='';b.textContent='Delete'},3000);return}
   try{await db.doc('unplanned/'+editLog.id).delete();toast('Entry deleted');leaveEdit()}catch{toast('Could not delete')}});
 $('logf').addEventListener('submit',async e=>{
   e.preventDefault();
+  if(!canEditLog())return;
   const by=document.querySelector('input[name=l_by]:checked')?.value,type=document.querySelector('input[name=l_type]:checked')?.value,desc=$('l_desc').value.trim(),minutes=getMin();
   const miss=[!desc&&'desc',!by&&'by',!type&&'type',!minutes&&'min'].filter(Boolean);
   formErr(miss);
@@ -908,7 +936,7 @@ $('logf').addEventListener('submit',async e=>{
   try{
     if(editLog){await db.doc('unplanned/'+editLog.id).update(d);const id=editLog.id;toast('Entry updated');leaveEdit(id)}
     else{const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);await db.doc('unplanned/'+id).set({...d,ts:Date.now()});toast(`<i>+${H(minutes)}</i> logged for ${esc(by)}`);leaveEdit()}
-  }catch(err){toast('Could not save. Only Editors can log unplanned work.')}finally{btn.disabled=false}
+  }catch(err){toast('Could not save. Check your connection and Unplanned work access.')}finally{btn.disabled=false}
 });
 const TSVH=['Date','Ticket no.','Ticket link','Type','Description','Handled by','Minutes spent','Hours spent','Story points','Urgent','Request time','Requested by','Status','Delayed ticket no.','Delayed ticket link','Root cause / notes','App fix could remove it?'];
 const cell=v=>String(v??'').replace(/[\t\r\n]+/g,' ');
@@ -1055,25 +1083,60 @@ function teardownSubs(){
   unsubs.forEach(u=>{try{u()}catch{}});
   unsubs=[];
   $('tdlg').close();$('tform').reset();editT=null;dragId=null;
-  resetComposer();
+  resetComposer();openForm(false);grants=null;
   for(const id of ['board','picBar','closedList','closedSum','logList','logSum','drillBox','reqList','pgrid'])$(id).replaceChildren();
   tip.hidden=true;drill=null;DR=[];
   tickets=[];logs=[];canBoard=null;canLog=null;boardReady=false;logReady=false;
 }
 
+function accessRow(r){
+  const current=accessFor(r),p=current||presets['Board viewer'];
+  const preset=Object.keys(presets).find(k=>Object.keys(p).every(t=>presets[k][t]===p[t]));
+  const select=(key,name,choices,value)=>`<label>${name}
+    <select class="in" name="${key}" aria-label="${name} for ${esc(r.email)}">
+      ${choices.map(([v,label])=>`<option value="${v}" ${v===value?'selected':''}>${label}</option>`).join('')}
+    </select></label>`;
+  const levels=[['none','None'],['view','View'],['edit','Edit']];
+  return `<div class="access-row" data-uid="${esc(r.uid)}" data-team="${r.team}">
+    <strong>${esc(r.email)}<small>${current?'Active':esc(r.status)}</small></strong>
+    ${select('preset','Preset',[['','Custom'],...Object.keys(presets).map(k=>[k,k])],preset||'')}
+    ${select('board','Sprint board',levels,p.board)}
+    ${select('unplanned','Unplanned work',levels,p.unplanned)}
+    ${select('pulse','Pulse',levels.slice(0,2),p.pulse?'view':'none')}
+    <button class="btn pri" data-action="approve">${current?'Save':'Approve'}</button>
+    ${r.status==='denied'?'':`<button class="btn danger" data-action="deny">${current?'Revoke':'Deny'}</button>`}
+  </div>`;
+}
+$('band').addEventListener('change',e=>{
+  const row=e.target.closest('.access-row');
+  if(!row)return;
+  const {preset,board,unplanned,pulse}=Object.fromEntries([...row.querySelectorAll('select')].map(s=>[s.name,s]));
+  if(e.target===preset){
+    const p=presets[preset.value];
+    if(p){board.value=p.board;unplanned.value=p.unplanned;pulse.value=p.pulse?'view':'none'}
+  }else{
+    preset.value='';
+    if(unplanned.value==='none')pulse.value='none';
+  }
+  pulse.disabled=unplanned.value==='none';
+});
 function renderAccess(b){
   if(reviewQueue){
     const pending=reviewQueue.filter(r=>r.status==='pending').length;
-    b.innerHTML=`<div class="bhead"><b>Access requests</b><span role="status">${pending} pending</span></div>
-      <p>Viewers can read the sprint board. Editors can also add, change and delete tickets. Neither role includes Unplanned work or Pulse.</p>
-      ${reviewQueue.map(r=>`<div class="access-row" data-uid="${esc(r.uid)}">
-        <strong>${esc(r.email)}<small>${esc(r.status)}</small></strong>
-        <select class="in" aria-label="Role for ${esc(r.email)}">
-          <option value="viewer">Viewer</option><option value="editor" ${r.status==='editor'?'selected':''}>Editor</option>
-        </select>
-        <button class="btn pri" data-action="approve">${['viewer','editor'].includes(r.status)?'Save role':'Approve'}</button>
-        ${r.status==='denied'?'':`<button class="btn danger" data-action="deny">${r.status==='pending'?'Deny':'Revoke'}</button>`}
-      </div>`).join('')||'<p class="muted">New requests will appear here.</p>'}`;
+    // Ticket and log snapshots must not reset the reviewer's unsaved selections.
+    const rows=new Map([...b.querySelectorAll('.access-row')].map(row=>[row.dataset.uid,row]));
+    b.innerHTML=`<div class="bhead"><b>Manage access</b><span role="status">${pending} pending</span></div>
+      <p>You manage access and can use all tabs. Presets only change the selections. Save each person separately.</p>
+      <p>View includes copying and exporting. Edit includes deleting. Pulse uses Unplanned work data and requires at least View there.</p>
+      ${reviewQueue.map(accessRow).join('')||'<p class="muted">New requests will appear here.</p>'}`;
+    b.querySelectorAll('.access-row').forEach((row,i)=>{
+      const previous=rows.get(row.dataset.uid);
+      if(previous?.record===reviewQueue[i])row.replaceWith(previous);
+      else{
+        row.record=reviewQueue[i];
+        row.querySelector('[name=pulse]').disabled=row.querySelector('[name=unplanned]').value==='none';
+      }
+    });
     return;
   }
   const states={
@@ -1081,9 +1144,10 @@ function renderAccess(b){
     pending:['Request pending','You’ll get access here as soon as your request is approved.'],
     denied:['Access denied','Contact the reviewer if you need this decision reconsidered.'],
     error:['Could not check access','Check your connection and try again.'],
+    approved:['No tabs available','Open the full app to use your approved tabs.'],
     viewer:['Board access only','Your role gives you access to the sprint board.'],
     editor:['Board access only','Your role gives you access to the sprint board.'],
-    new:['Request access','Ask for access to the sprint board. The reviewer will choose your role.']
+    new:['Request access','The reviewer will choose which tabs you can use.']
   };
   const [title,description]=states[accessStatus]||states.error;
   b.innerHTML=`<div class="bhead" role="status"><b>${title}</b><span>${description}</span></div>
@@ -1105,25 +1169,34 @@ function startSession(user){
   if(!user.emailVerified){accessStatus='verify';render();return}
   render();
   const fail=()=>{
-    teardownSubs();reviewQueue=null;accessStatus='error';render();
+    stopQueue?.();stopAccess?.();teardownSubs();reviewQueue=null;accessStatus='error';render();
   };
   stopAccess=db.watchAccess(user,request=>{
     stopQueue?.();teardownSubs();reviewQueue=null;
     if(request){
       accessStatus=request.email===authEmail.toLowerCase()?request.status:'denied';
-      if(accessStatus==='viewer'||accessStatus==='editor')subscribeCollections();
+      grants=accessStatus==='denied'?null:accessFor(request);
+      if(grants)subscribeCollections();
       else{boardReady=logReady=true;render()}
       return;
     }
-    // Only the verified reviewer may list requests. Other users retain the
-    // original collection-based checks for existing team membership.
+    // The reviewer has no request document. Only their Google login can list requests.
     accessStatus='new';
-    stopQueue=db.collection('accessRequests').onSnapshot(s=>{
-      reviewQueue=s.docs.map(d=>({uid:d.id,...d.data()}))
+    stopQueue=db.watchQueue(records=>{
+      const first=!reviewQueue;
+      const previous=new Map((reviewQueue||[]).map(r=>[r.uid,r]));
+      reviewQueue=records.map(r=>{
+        const old=previous.get(r.uid);
+        return old&&old.updatedAt?.isEqual?.(r.updatedAt)&&old.status===r.status?old:r;
+      })
         .sort((a,b)=>Number(b.status==='pending')-Number(a.status==='pending')||a.email.localeCompare(b.email));
-      render();
+      if(first){
+        grants=presets.Internal;accessStatus='approved';
+        subscribeCollections();
+      }
+      route();
     },err=>{
-      if(!reviewQueue&&window.FirebaseDb.isPermissionDenied(err))subscribeCollections();
+      if(!reviewQueue&&window.FirebaseDb.isPermissionDenied(err)){stopQueue?.();boardReady=logReady=true;render()}
       else fail();
     });
     render();
@@ -1152,8 +1225,12 @@ $('band').addEventListener('click',async e=>{
     }
     if(action==='request')await db.requestAccess();
     if(row){
-      const status=action==='deny'?'denied':row.querySelector('select').value;
-      await db.reviewAccess(row.dataset.uid,status);
+      const value=name=>row.querySelector(`[name=${name}]`).value;
+      const permissions={board:value('board'),unplanned:value('unplanned'),pulse:value('pulse')==='view'};
+      if(action==='approve'&&permissions.board==='none'&&permissions.unplanned==='none'){
+        toast('Choose at least one tab or revoke access.');return;
+      }
+      await db.reviewAccess(row.dataset.uid,action==='deny'?null:permissions,row.dataset.team==='true');
       toast('Access updated');
     }
   }catch{
@@ -1162,35 +1239,34 @@ $('band').addEventListener('click',async e=>{
 });
 
 function subscribeCollections(){
-  if(MODE!=='internal'){
+  if(MODE!=='internal'&&grants.board!=='none'){
     unsubs.push(db.collection('tickets').onSnapshot(s=>{
-      if(accessStatus==='new')accessStatus='legacy';
       canBoard=true;boardReady=true;
       tickets=s.docs.map(d=>{const x={id:d.id,...d.data()};x.status=norm(x.status);return x});
       route();
     },err=>{
       tickets=[];canBoard=false;boardReady=true;
-      if(accessStatus==='legacy'||!window.FirebaseDb.isPermissionDenied(err))accessStatus='error';
+      accessStatus='error';
       route();
     }));
   }else{
     canBoard=false;boardReady=true;
   }
 
-  if(MODE!=='board'&&accessStatus==='new'){
+  if(MODE!=='board'&&grants.unplanned!=='none'){
     unsubs.push(db.collection('unplanned').onSnapshot(s=>{
       canLog=true;logReady=true;
       logs=s.docs.map(d=>({id:d.id,...d.data()}));
       route();
     },err=>{
       logs=[];canLog=false;logReady=true;
-      if(!window.FirebaseDb.isPermissionDenied(err))accessStatus='error';
+      accessStatus='error';
       route();
     }));
   }else{
     canLog=false;logReady=true;
   }
-  render();
+  route();
 }
 
 $('band').addEventListener('submit',async e=>{
@@ -1251,11 +1327,11 @@ async function boot(){
   const create=()=>window.FirebaseDb?.createFirebaseAdapter?.(window.firebase,CFG.firebaseConfig);
   try{
     let adapter=create();
-    if(typeof adapter?.db?.watchAccess!=='function'){
+    if(adapter?.db?.accessVersion!==2){
       await loadFreshAdapter();
       adapter=create();
     }
-    if(typeof adapter?.db?.watchAccess!=='function')throw new Error('Incompatible Firebase adapter');
+    if(adapter?.db?.accessVersion!==2)throw new Error('Incompatible Firebase adapter');
     auth=adapter.auth;
     db=adapter.db;
   }catch{

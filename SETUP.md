@@ -16,15 +16,21 @@ Create the project under your personal Gmail account so Google Workspace policie
 2. Choose **Standard edition**, select the **asia-southeast1 (Singapore)** location, and click **Next**.
 3. Start in **production mode** and click **Create**.
 4. Open the **Rules** tab in Firestore Database.
-5. The public [firestore.rules](firestore.rules) template uses example addresses. Save the current production rules for rollback. In the Firebase console, preserve both deployed team lists when replacing the rest of the rules. Keep real addresses out of Git.
+5. For an existing project, save the deployed rules privately before replacing them. Keep real team addresses out of Git.
 
-### Rolling out access requests
+### Rolling out tab permissions
 
-- Enable Google and Email/Password sign-in and allow account creation under Authentication. Verify that the email verification template works for your domain. Existing password users must verify their address once if it is still unverified, including anyone running the importer.
-- Publish the new rules and the matching Pages files together during a coordinated release. The old page cannot send verification links. The new page needs the new rules to check access. Reload open tabs after rollout.
-- Sign in to **Marvel ops** with the designated Google account. Its lowercase address is matched by SHA-256 in `reviewerAddress()`. The digest avoids printing the address in the source and is not a secret. Firestore checks the verified email and Google provider. The reviewer only manages requests.
-- A verified user outside the existing team lists selects **Request access**. The reviewer sees the request in the app, selects **Viewer** (read and export) or **Editor** (also add, edit and delete tickets), and chooses **Approve** or **Deny**. Reopen the app to manage requests at any time. There are no notification emails for decisions.
-- **Save role** and **Revoke** apply to request-based access only. Denied requests stay available for reconsideration. Each `accessRequests/{uid}` document is bound to the verified email at submission. After a change of email on the same UID, an administrator must clear the old request before the new address can apply.
+1. Enable Google and Email/Password sign-in and email verification. Keep the designated Google reviewer digest in `reviewerAddress()`. This account has full application access and alone manages permissions. Do not add it to either access collection.
+2. **Before replacing the existing rules**, provision the five original addresses from the private rules in Firestore using administrator access. Create one `teamAccess/{lowercase-email}` per address, even if the person has not signed in. Do not overwrite existing decisions. Set `status` to `approved`, `updatedAt` to a timestamp and `permissions` to a map with these values.
+
+   | Original list | board | unplanned | pulse (boolean) |
+   |---|---|---|---|
+   | Three internal | edit | edit | true |
+   | Two outsourced | edit | view | true |
+
+3. Confirm counts and assignments, then publish the rules and matching Pages files together. Refresh open tabs. Verify the reviewer sees the five rows under **Access**. If verification fails, restore the saved rules and previous Pages revision together. Reconcile decisions made during the release before rollback because old rules ignore team overrides.
+4. Other verified users select **Request access**. Existing viewer/editor requests keep board-only access. Choose a preset or customize individual tabs, then **Approve** or **Save**. PM gives View on all tabs. Board viewer grants only sprint viewing. Only grant log access to users who can read and export the full log. Pulse is computed locally from that log. Hiding Pulse removes the report from navigation without restricting the underlying data.
+5. **Revoke** or **Deny** retains a record for reconsideration. A team assignment takes priority over any older request, including after revocation. Team permissions follow the verified email, so revoke them before an address is reassigned. Guest approvals bind both UID and verified email. After an email change, an administrator must clear the stale guest request before the user reapplies.
 
 ### Testing the rules locally
 
@@ -34,7 +40,7 @@ Use Java 25 (for Firestore emulator 1.23.0) and a disposable checkout with Node.
 
 1. Open **Build**, then **Authentication**, and click **Get started**.
 2. Enable **Email/Password** and **Google**.
-3. For new setups, use the **Users** tab to add original team members whose addresses match the private Firestore lists.
+3. For new setups, use the **Users** tab to add original team members or let them sign up using their preassigned addresses.
 4. Assign a temporary password for each account, or tell team members to click **Reset password** on the Marvel ops sign-in form to set their own password.
 5. Open **Settings**, then **Authorized domains**, and add `<your-github-username>.github.io` after you know your GitHub Pages domain. `localhost` is authorized by default.
 
@@ -71,7 +77,7 @@ Open `http://localhost:5173` and verify these checks:
 1. Sign in with an internal account (`team1@example.test`). Confirm **Sprint board**, **Unplanned work**, and **Pulse** all appear and show live counts in the header.
 2. Open a second browser tab at `http://localhost:5173`. Drag a ticket on tab 1 and confirm tab 2 updates immediately without refreshing.
 3. Click **Export Excel** on **Sprint board** and **Unplanned work**. Open both `.xlsx` files in Microsoft Excel or Google Sheets and check tabs, numbers, clickable Redmine links, and the `Summary` tab.
-4. Click **Sign out**, then sign in with an outsourced developer account. Confirm only **Sprint board** appears and **Unplanned work** and **Pulse** stay hidden.
+4. Click **Sign out**, then sign in with an outsourced developer account. Confirm all three tabs appear, sprint editing works and log creation, confirmation, editing and deletion are unavailable.
 
 ## 7. Deploy to GitHub Pages
 
@@ -88,4 +94,4 @@ Open `http://localhost:5173` and verify these checks:
    Leave `data/`, `sheets-import/`, and `legacy/` out of a public repository so exported operational snapshots are not publicly readable in git.
 3. In GitHub, open **Settings**, then **Pages**. Set **Source** to **Deploy from a branch**, pick `main` and `/ (root)`, and click **Save**.
 4. Confirm `<your-github-username>.github.io` is listed in Firebase Authentication under **Settings** and **Authorized domains**.
-5. Share the GitHub Pages URL with the team. Internal members see all three tabs, and outsourced developers see only **Sprint board**.
+5. Share the GitHub Pages URL with the team. Verify each account sees only its assigned tabs.

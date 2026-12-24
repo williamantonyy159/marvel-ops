@@ -129,8 +129,33 @@
 
     const requests = firestore.collection('accessRequests');
     const db = {
+      accessVersion: 2,
       watchAccess(user, next, error) {
-        return listen(requests.doc(user.uid), snap => next(snap.data() || null), error);
+        const email = user.email.toLowerCase();
+        let stopRequest;
+        const stopTeam = listen(firestore.collection('teamAccess').doc(email), snap => {
+          stopRequest?.();
+          if (snap.exists) next({ ...snap.data(), email });
+          else stopRequest = listen(requests.doc(user.uid), req => next(req.data() || null), error);
+        }, error);
+        return () => { stopTeam(); stopRequest?.(); };
+      },
+      watchQueue(next, error) {
+        let members, guests;
+        function publish() {
+          if (!members || !guests) return;
+          const assigned = new Set(members.map(r => r.email));
+          next([...members, ...guests.filter(r => !assigned.has(r.email))]);
+        }
+        const stopMembers = listen(firestore.collection('teamAccess'), snap => {
+          members = snap.docs.map(d => ({ ...d.data(), email: d.id, uid: d.id, team: true }));
+          publish();
+        }, error);
+        const stopGuests = listen(requests, snap => {
+          guests = snap.docs.map(d => ({ ...d.data(), uid: d.id, team: false }));
+          publish();
+        }, error);
+        return () => { stopMembers(); stopGuests(); };
       },
       requestAccess() {
         const user = fbAuth.currentUser;
@@ -139,9 +164,12 @@
           updatedAt: sdk.firestore.FieldValue.serverTimestamp()
         });
       },
-      reviewAccess(uid, status) {
-        return requests.doc(uid).update({
-          status, updatedAt: sdk.firestore.FieldValue.serverTimestamp()
+      reviewAccess(uid, permissions, team = false) {
+        const ref = team ? firestore.collection('teamAccess') : requests;
+        return ref.doc(uid).update({
+          status: permissions ? 'approved' : 'denied',
+          permissions: permissions || null,
+          updatedAt: sdk.firestore.FieldValue.serverTimestamp()
         });
       },
       collection(name) {
