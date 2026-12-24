@@ -97,7 +97,7 @@ header .sp{flex:1}
 .activity .field{display:grid;grid-template-columns:minmax(100px,1fr) 2fr 2fr;gap:12px;padding:10px 0;white-space:pre-wrap}
 .activity .field+.field{border-top:1px solid var(--line)}
 .activity .deleted{color:var(--bad)}
-.activity .added{color:var(--good)}
+.activity .added,.activity .restored{color:var(--good)}
 @media(max-width:600px){.activity .field{grid-template-columns:1fr 1fr}.activity .field>:first-child{grid-column:1/-1}}
 .access-row{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:16px 0;border-top:1px solid var(--line)}
 .access-row strong{flex:1 1 240px;overflow-wrap:anywhere}
@@ -421,7 +421,7 @@ textarea.in{min-height:70px;resize:vertical}
   <div class="bar">
     <input class="in" type="search" id="activityFind" placeholder="Search loaded activity by person, ticket or log" aria-label="Search loaded activity">
     <select class="in" id="activityKind" aria-label="Work type"><option value="">All work</option><option value="tickets">Sprint board</option><option value="unplanned">Unplanned work</option></select>
-    <select class="in" id="activityAction" aria-label="Action"><option value="">All actions</option><option>Added</option><option>Edited</option><option>Deleted</option></select>
+    <select class="in" id="activityAction" aria-label="Action"><option value="">All actions</option><option>Added</option><option>Edited</option><option>Deleted</option><option>Restored</option></select>
     <button class="btn" id="activityRefresh">Refresh</button>
   </div>
   <p class="muted" role="status" id="activityCount"></p>
@@ -463,7 +463,7 @@ dialog h2 a{font-size:14px;color:var(--acc);font-weight:500}
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="vendor/xlsx.full.min.js"></script>
 <script src="config.js"></script>
-<script id="firebaseAdapter" src="firebaseDb.js?v=activity1"></script>
+<script id="firebaseAdapter" src="firebaseDb.js?v=recovery1"></script>
 <script src="exporter.js"></script>
 <script src="holidays.js"></script>
 <script>
@@ -882,10 +882,13 @@ $('tSave').addEventListener('click',async()=>{
     if(editT){await db.doc('tickets/'+editT.id).update(d)}
     else{if(tickets.some(x=>x.id===no)){toast(`#${esc(no)} is already on the board`);return}await db.doc('tickets/'+no).set({...d,createdOn:today()})}
     $('tdlg').close();toast(`#${esc(no)} checked in · <i>fresh</i>`);
-  }catch(err){saveError(err)}finally{btn.disabled=false}
+  }catch(err){
+    if(!editT&&window.FirebaseDb.isPermissionDenied(err))toast('Check your access. For a deleted ticket number, ask the reviewer to restore it from Activity.');
+    else saveError(err);
+  }finally{btn.disabled=false}
 });
 $('tDel').addEventListener('click',async()=>{if(!canEditBoard()||!editT)return;const b=$('tDel');if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap again to delete';setTimeout(()=>{b.dataset.armed='';b.textContent='Delete'},3000);return}
-  try{await db.doc('tickets/'+editT.id).delete();$('tdlg').close();toast('Ticket removed')}catch(err){saveError(err)}});
+  try{await db.doc('tickets/'+editT.id).delete();$('tdlg').close();toast('Ticket deleted. The reviewer can restore it from Activity.')}catch(err){saveError(err)}});
 
 /* column chart (stacked by type) */
 function buckets(from,to,weekly){const out=[];const d=pd(from),e=pd(to);if(weekly)d.setDate(d.getDate()-(d.getDay()+6)%7);while(d<=e){const s=ymd(d);const n=new Date(d);n.setDate(n.getDate()+(weekly?7:1));const end=ymd(new Date(n-864e5));out.push({s,end,lab:weekly?pd(s).toLocaleDateString('en-GB',{day:'numeric',month:'short'}):pd(s).toLocaleDateString('en-GB',{weekday:'short',day:'numeric'}),wk:!weekly&&(d.getDay()===0||d.getDay()===6)});d.setTime(n)}return out}
@@ -956,7 +959,7 @@ function editEntry(l){
 function leaveEdit(id){resetComposer(true);openForm(false);setTimeout(()=>{const r=id&&document.querySelector(`.log tr[data-id="${CSS.escape(id)}"]`);if(r){r.scrollIntoView({block:'center'});r.querySelector('.d').focus({preventScroll:true})}},30)}
 $('cancelEdit').addEventListener('click',()=>leaveEdit(editLog?.id));
 $('delLog').addEventListener('click',async()=>{if(!canEditLog()||!editLog)return;const b=$('delLog');if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap again to delete';setTimeout(()=>{b.dataset.armed='';b.textContent='Delete'},3000);return}
-  try{await db.doc('unplanned/'+editLog.id).delete();toast('Entry deleted');leaveEdit()}catch(err){saveError(err)}});
+  try{await db.doc('unplanned/'+editLog.id).delete();toast('Entry deleted. The reviewer can restore it from Activity.');leaveEdit()}catch(err){saveError(err)}});
 $('logf').addEventListener('submit',async e=>{
   e.preventDefault();
   if(!canEditLog())return;
@@ -1104,18 +1107,21 @@ function activityValue(v){
   if(typeof v==='boolean')return v?'Yes':'No';
   return esc(typeof v==='object'?JSON.stringify(v):v);
 }
-function activityItem(e){
+function activityItem(e,latest){
   const before=e.before||{},after=e.after||{},item=e.after||e.before;
-  const action=!e.before?'Added':!e.after?'Deleted':'Edited';
+  const action=e.restoredFrom?'Restored':!e.before?'Added':!e.after?'Deleted':'Edited';
   const title=e.kind==='tickets'?`Ticket #${item.no||e.recordId} · ${item.title||''}`:`Unplanned work · ${item.date||''} · ${item.desc||e.recordId}`;
+  const recovery=action!=='Deleted'?'':latest?
+    `<button type="button" class="btn pri" data-restore="${esc(e.id)}">Restore ${e.kind==='tickets'?'ticket':'work log'}</button>`:
+    '<span class="muted">A newer version exists in Activity.</span>';
   const keys=[...new Set([...Object.keys(before),...Object.keys(after)])].filter(k=>
     k!=='updatedAt'&&k!=='ts'&&JSON.stringify(before[k])!==JSON.stringify(after[k]));
   const fields=keys.map(k=>`<div class="field"><b>${esc(Object.hasOwn(fieldNames,k)?fieldNames[k]:k)}</b><span>${activityValue(before[k])}</span><span>${activityValue(after[k])}</span></div>`).join('');
   const html=`<details><summary><strong class="${action.toLowerCase()}">${action}</strong> ${esc(title)}
     <span>${esc(e.email)} · ${activityTime.format(e.at.toDate())} WIB</span></summary>
     <div class="fields">${fields?`<div class="field muted"><b>Field</b><b>Before</b><b>After</b></div>${fields}`:'<p>Saved without changing any visible fields.</p>'}
-    <p class="muted">Record ID · ${esc(e.recordId)}</p></div></details>`;
-  return {html,action,kind:e.kind,search:[e.email,e.recordId,title,JSON.stringify(before),JSON.stringify(after)].join(' ').toLowerCase()};
+    <div class="bar"><span class="muted">Record ID · ${esc(e.recordId)}</span>${recovery}</div></div></details>`;
+  return {html,action,kind:e.kind,id:e.id,title,search:[e.email,e.recordId,title,JSON.stringify(before),JSON.stringify(after)].join(' ').toLowerCase()};
 }
 function showActivity(){
   if(!activity||!reviewQueue)return;
@@ -1125,20 +1131,49 @@ function showActivity(){
     activity.rows.length?`${rows.length} of ${activity.rows.length} loaded changes`:'No changes recorded yet.';
   $('activityRows').innerHTML=rows.map(r=>r.html).join('');
   $('activityMore').hidden=!activity.cursor;
-  $('activityMore').disabled=$('activityRefresh').disabled=activity.loading;
+  $('activityMore').disabled=$('activityRefresh').disabled=activity.loading||activity.restoring;
+  for(const button of $('activityRows').querySelectorAll('[data-restore]'))button.disabled=activity.loading||activity.restoring;
 }
 async function loadActivity(older=false){
-  if(!reviewQueue||activity?.loading)return;
-  const state=activity=older?activity:{rows:[],cursor:null};
+  if(!reviewQueue||activity?.loading||activity?.restoring)return;
+  const state=activity=older?activity:{rows:[],cursor:null,seen:new Set(),restoring:false};
   state.loading=true;state.error=false;showActivity();
   try{
     const page=await db.activityPage(state.cursor);
     if(activity!==state)return;
-    state.rows.push(...page.events.map(activityItem));
+    // Determine the newest event before applying filters, including across pages.
+    for(const event of page.events){
+      const key=event.kind+'/'+event.recordId;
+      state.rows.push(activityItem(event,!state.seen.has(key)));
+      state.seen.add(key);
+    }
     state.cursor=page.cursor;
   }catch{state.error=true}
   finally{state.loading=false;if(activity===state)showActivity()}
 }
+$('activityRows').addEventListener('click',async e=>{
+  const button=e.target.closest('[data-restore]'),state=activity;
+  if(!button||!reviewQueue||!state||state.loading||state.restoring)return;
+  const row=state.rows.find(r=>r.id===button.dataset.restore);
+  if(!row||!confirm(`Restore ${row.title}?\n\nThis brings back the original ID and all values shown here.`))return;
+  state.restoring=true;
+  button.disabled=$('activityRefresh').disabled=$('activityMore').disabled=true;
+  button.textContent='Restoring…';
+  try{
+    await db.restoreActivity(row.id);
+    if(activity!==state)return;
+    toast(row.kind==='tickets'?'Ticket restored':'Work log restored to its original date');
+  }catch(err){
+    if(activity!==state)return;
+    if(err?.code!=='restore-conflict'){
+      state.restoring=false;showActivity();
+      toast('Could not restore. Refresh Activity and try again.');return;
+    }
+    toast('This deletion is no longer current. Nothing was overwritten.');
+  }
+  state.restoring=false;
+  loadActivity();
+});
 $('activityMore').onclick=()=>loadActivity(true);
 $('activityRefresh').onclick=()=>loadActivity();
 for(const id of ['activityFind','activityKind','activityAction'])$(id).oninput=showActivity;
@@ -1417,11 +1452,11 @@ async function boot(){
   const create=()=>window.FirebaseDb?.createFirebaseAdapter?.(window.firebase,CFG.firebaseConfig);
   try{
     let adapter=create();
-    if(!adapter?.db?.activityPage){
+    if(!adapter?.db?.restoreActivity){
       await loadFreshAdapter();
       adapter=create();
     }
-    if(!adapter?.db?.activityPage)throw new Error('Incompatible Firebase adapter');
+    if(!adapter?.db?.restoreActivity)throw new Error('Incompatible Firebase adapter');
     auth=adapter.auth;
     db=adapter.db;
   }catch{

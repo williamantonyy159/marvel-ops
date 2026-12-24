@@ -38,6 +38,14 @@ Deploy the rules and matching page and adapter together, then reload existing se
 
 Each app mutation requires an online transaction, three document writes and reads for the transaction and permission checks. History retains previous values, deleted content and editor identifiers until removed administratively. Account for that retention when handling sensitive data. No automatic expiry is configured.
 
+### Restoring tickets and work logs
+
+Publish the recovery rules with the new page and Firebase adapter. No data migration is required. Earlier Activity deletions are eligible when the deletion is still the latest event for that ID. Records deleted before Activity was enabled have no snapshot to recover.
+
+Sign in as the Google reviewer, open **Activity**, choose **Deleted**, expand the entry and confirm **Restore ticket** or **Restore work log**. Use **Load older activity** if needed. The original status or work date determines where the record appears. For example, check the archive for a closed ticket or change the date range for an older log. Choose **Restored** to review recovery events.
+
+Deleted IDs are reserved. Restore the original ticket before editing it instead of creating a new ticket with its number. Retain both the Activity records and their audit pointers when administering the database.
+
 ### Testing the rules locally
 
 Use Java 25 (for Firestore emulator 1.23.0) and a disposable checkout with Node. Install test tools locally with `npm install --no-save --package-lock=false firebase@12 @firebase/rules-unit-testing@5 firebase-tools`. Run `npx firebase setup:emulators:firestore`, then launch the downloaded emulator JAR with `java -jar <path-to-jar> --host 127.0.0.1 --port 8181 --project_id demo-marvel-access`. In another terminal run `node scripts/test_access.mjs`. The suite substitutes synthetic identities and clears only the local demo database.

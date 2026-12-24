@@ -145,9 +145,10 @@ try {
       await (board==='edit'?assertSucceeds:assertFails)(guestApi.doc('tickets/test').update({title:'Changed'}));
       await (unplanned==='none'?assertFails:assertSucceeds)(getDocs(logs(applicant)));
       const write=unplanned==='edit'?assertSucceeds:assertFails;
-      await write(guestApi.doc('unplanned/new').set({minutes:10}));
+      const fresh='unplanned/new-'+board+'-'+unplanned;
+      await write(guestApi.doc(fresh).set({minutes:10}));
       await write(guestApi.doc('unplanned/test').update({longOk:true}));
-      await write(guestApi.doc(unplanned==='edit'?'unplanned/new':'unplanned/test').delete());
+      await write(guestApi.doc(unplanned==='edit'?fresh:'unplanned/test').delete());
       await assertFails(getDocs(queue(applicant)));
     }
   }
@@ -164,7 +165,52 @@ try {
   assert.equal(recent[1].uid,'applicant');
   assert.equal(recent[1].before.status,'New');
   assert.equal(recent[1].after.status,'SIT');
-  await ownerApi.doc('tickets/test').set({title:'Recreated'});
+  const deletion=recent[0];
+  assert.equal((await getDoc(ticket(owner))).exists(),false);
+  await assertFails(guestApi.restoreActivity(deletion.id));
+  await assertFails(guestApi.doc('tickets/test').set({title:'Reused'}));
+  await assert.rejects(ownerApi.restoreActivity(recent[1].id),{code:'restore-conflict'});
+
+  // Even a manually constructed transaction must honor the reviewer and original data.
+  async function invalidRestore(db,data,source){
+    const batch=writeBatch(db);
+    batch.set(ticket(db),data);
+    batch.set(doc(db,'tickets/test/audit/head'),{eventId:'invalid-restore'});
+    batch.set(doc(db,'activity/invalid-restore'),{
+      kind:'tickets',recordId:'test',before:null,after:data,restoredFrom:source,
+      at:serverTimestamp(),...identities.get(db)
+    });
+    await assertFails(batch.commit());
+  }
+  await invalidRestore(applicant,deletion.before,deletion.id);
+  await invalidRestore(owner,{...deletion.before,title:deletion.before.title+' altered'},deletion.id);
+  await invalidRestore(owner,deletion.before,recent[1].id);
+  assert.equal((await getDoc(ticket(owner))).exists(),false);
+
+  await ownerApi.restoreActivity(deletion.id);
+  assert.deepEqual((await getDoc(ticket(owner))).data(),deletion.before);
+  const restored=(await ownerApi.activityPage()).events[0];
+  assert.equal(restored.restoredFrom,deletion.id);
+  assert.equal(restored.email,reviewer);
+  assert.equal(restored.before,null);
+  assert.deepEqual(restored.after,deletion.before);
+  await guestApi.doc('tickets/test').update({title:'New version'});
+  await assert.rejects(ownerApi.restoreActivity(deletion.id),{code:'restore-conflict'});
+  assert.equal((await getDoc(ticket(owner))).data().title,'New version');
+  await guestApi.doc('tickets/test').delete();
+  const second=(await ownerApi.activityPage()).events[0];
+  await assert.rejects(ownerApi.restoreActivity(deletion.id),{code:'restore-conflict'});
+  await ownerApi.restoreActivity(second.id);
+  assert.equal((await getDoc(ticket(owner))).data().title,'New version');
+
+  const entry=ownerApi.doc('unplanned/recovery');
+  await entry.set({date:'2026-12-22',minutes:555,longOk:true,notes:'Original',ts:123456});
+  await entry.delete();
+  const removed=(await ownerApi.activityPage()).events[0];
+  const attempts=await Promise.allSettled([ownerApi.restoreActivity(removed.id),ownerApi.restoreActivity(removed.id)]);
+  assert.equal(attempts.filter(r=>r.status==='fulfilled').length,1);
+  assert.deepEqual((await getDoc(doc(owner,'unplanned/recovery'))).data(),removed.before);
+  assert.equal((await ownerApi.activityPage()).events.filter(e=>e.restoredFrom===removed.id).length,1);
   await assertFails(getDocs(tickets(account('applicant','changed@example.test'))));
   await assertFails(getDocs(tickets(account('new-uid','new@example.test'))));
   await assertSucceeds(updateDoc(request(owner),decision('denied')));
@@ -204,7 +250,7 @@ try {
   await assertFails(getDocs(logs(member)));
   await assertFails(getDocs(tickets(member)));
   await assertFails(deleteDoc(teamRef(owner)));
-  console.log('PASS: activity integrity, concurrent edits, access requests, reviewer, tab permissions, legacy roles and revocation');
+  console.log('PASS: reviewer recovery, activity integrity, concurrent edits, access requests, reviewer, tab permissions, legacy roles and revocation');
 } finally {
   await env.cleanup();
 }

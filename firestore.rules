@@ -87,7 +87,7 @@ service cloud.firestore {
         || (kind == 'unplanned' && can('unplanned', ['edit']));
     }
 
-    // The private pointer binds even a physical deletion to one new event.
+    // On deletion the private pointer survives and identifies the archived snapshot.
     function recorded(kind, id) {
       let head = getAfter(/databases/$(database)/documents/$(kind)/$(id)/audit/head).data;
       let event = /databases/$(database)/documents/activity/$(head.eventId);
@@ -103,17 +103,34 @@ service cloud.firestore {
         && (existsAfter(path) ? getAfter(path).data == e.after : e.after == null);
     }
 
+    function validOrigin(e) {
+      let head = /databases/$(database)/documents/$(e.kind)/$(e.recordId)/audit/head;
+      // A deleted ID remains reserved. Only the latest deletion can be restored.
+      return 'restoredFrom' in e
+        ? (isReviewer() && e.before == null && e.after != null
+          && get(head).data.eventId == e.restoredFrom
+          && exactSnapshot(e, get(/databases/$(database)/documents/activity/$(e.restoredFrom)).data))
+        : (e.before != null || !exists(head));
+    }
+
+    function exactSnapshot(e, source) {
+      return source.kind == e.kind && source.recordId == e.recordId
+        && source.after == null && source.before == e.after;
+    }
+
     match /activity/{eventId} {
       allow read: if isReviewer();
       allow create: if workEditor(request.resource.data.kind)
-        && request.resource.data.keys().hasOnly(['kind','recordId','uid','email','at','before','after'])
+        && request.resource.data.keys().hasOnly(['kind','recordId','uid','email','at','before','after','restoredFrom'])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.email == signedInEmail()
         && request.resource.data.at == request.time
-        && matchesChange(eventId, request.resource.data);
+        && matchesChange(eventId, request.resource.data)
+        && validOrigin(request.resource.data);
     }
 
     match /{kind}/{id}/audit/head {
+      allow get: if kind in ['tickets', 'unplanned'] && isReviewer();
       allow create, update: if workEditor(kind)
         && request.resource.data.keys().hasOnly(['eventId'])
         && recorded(kind, id);

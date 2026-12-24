@@ -207,6 +207,31 @@
         };
       },
 
+      async restoreActivity(eventId) {
+        const user = fbAuth.currentUser;
+        const history = firestore.collection('activity');
+        const event = history.doc();
+        const unavailable = () => Object.assign(new Error('Deletion no longer current'), { code: 'restore-conflict' });
+        await firestore.runTransaction(async tx => {
+          const source = (await tx.get(history.doc(eventId))).data();
+          if (!source?.before || source.after !== null) throw unavailable();
+          const { kind, recordId, before } = source;
+          const ref = firestore.collection(kind).doc(recordId);
+          const head = ref.collection('audit').doc('head');
+          const pointer = await tx.get(head);
+          if (pointer.data()?.eventId !== eventId || (await tx.get(ref)).exists) throw unavailable();
+
+          // Keep the original work dates. The new event owns the recovery time.
+          tx.set(ref, before);
+          tx.set(head, { eventId: event.id });
+          tx.set(event, {
+            kind, recordId, before: null, after: before, restoredFrom: eventId,
+            uid: user.uid, email: user.email.toLowerCase(),
+            at: sdk.firestore.FieldValue.serverTimestamp()
+          });
+        });
+      },
+
       doc(path) {
         const { collectionName: kind, docId: recordId } = parseDocPath(path);
         const ref = firestore.collection(kind).doc(recordId);

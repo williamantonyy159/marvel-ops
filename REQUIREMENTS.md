@@ -130,9 +130,15 @@ The migration deletes `sheetsDb.js` and `scripts/import_sheets.py` so only one d
 ## Activity history
 
 - The designated Google reviewer alone can read Activity. The feed shows the verified editor email and server time in Jakarta, regardless of assignee or who handled the work.
-- For each ticket or log change, save the work record, its private `audit/head` pointer and a new `activity/{eventId}` in one atomic commit. The event stores the collection, record ID, UID, email, time and both snapshots. Null before means added and null after means deleted.
+- For each ticket or log change, save the work record, its private `audit/head` pointer and a new `activity/{eventId}` in one atomic commit. The event stores the collection, record ID, UID, email, time and both snapshots. Null before means added or restored and null after means deleted. A restoration records the source deletion ID in `restoredFrom`.
 - Rules compare snapshots with the database before and after the commit and forbid client changes to existing events. This includes drag-and-drop stage changes and log hour confirmations. Console and Admin SDK writes bypass client rules.
 - Show changed fields only, excluding internal timestamps. Load 30 events at a time, newest first. Search and filters apply to loaded events. Refresh or reopen the tab for new changes.
+
+## Soft deletion and recovery
+
+- Deletion removes a ticket or log from active views, exports and calculations. The immutable Activity snapshot retains the work data. The surviving `audit/head` points to that deletion and reserves the original ID.
+- The reviewer can expand the latest deletion in Activity, review the fields and confirm restoration. The database must reject stale, altered or duplicate restores and reuse of a reserved ID.
+- Restore writes the exact original document, advances its history pointer and adds a Restored event in one transaction. Preserve the original work dates, including timestamps. Use the new event for the reviewer identity and recovery time.
 
 ## Excel export requirements
 
