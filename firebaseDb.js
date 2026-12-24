@@ -196,27 +196,65 @@
         };
       },
 
-      doc(path) {
-        const { collectionName, docId } = parseDocPath(path);
-        const ref = firestore.collection(collectionName).doc(docId);
+      async activityPage(cursor = null, size = 30) {
+        let query = firestore.collection('activity').orderBy('at', 'desc');
+        if (cursor) query = query.startAfter(cursor);
+        const snap = await query.limit(size + 1).get({ source: 'server' });
+        const rows = snap.docs.slice(0, size);
         return {
-          set(obj) {
-            const payload = Object.assign({}, obj, {
-              updatedAt: new Date().toISOString()
+          events: rows.map(d => ({ ...d.data(), id: d.id })),
+          cursor: snap.size > size ? rows[rows.length - 1] : null
+        };
+      },
+
+      doc(path) {
+        const { collectionName: kind, docId: recordId } = parseDocPath(path);
+        const ref = firestore.collection(kind).doc(recordId);
+        function save(operation, fields) {
+          const user = fbAuth.currentUser;
+          const event = firestore.collection('activity').doc();
+          const head = ref.collection('audit').doc('head');
+          let initial;
+          const conflict = () => Object.assign(new Error('Record changed'), { code: 'edit-conflict' });
+          const commit = () => firestore.runTransaction(async tx => {
+            const current = await tx.get(ref);
+            if (current.exists === (operation === 'create')) throw conflict();
+            if (initial && !initial.isEqual(current)) {
+              const overlaps = operation !== 'update' || Object.keys(fields).some(key =>
+                JSON.stringify(initial.data()[key]) !== JSON.stringify(current.data()[key]));
+              if (overlaps) throw conflict();
+            }
+            initial = current;
+            const before = current.exists ? current.data() : null;
+            let after = null;
+            if (operation === 'delete') {
+              tx.delete(ref);
+            } else {
+              const patch = { ...fields, updatedAt: sdk.firestore.FieldValue.serverTimestamp() };
+              delete patch.id;
+              after = { ...before, ...patch };
+              tx.set(ref, after);
+            }
+            tx.set(head, { eventId: event.id });
+            tx.set(event, {
+              kind, recordId, before, after, uid: user.uid, email: user.email.toLowerCase(),
+              at: sdk.firestore.FieldValue.serverTimestamp()
             });
-            delete payload.id;
-            return ref.set(payload);
-          },
-          update(partial) {
-            const patch = Object.assign({}, partial, {
-              updatedAt: new Date().toISOString()
-            });
-            delete patch.id;
-            return ref.update(patch);
-          },
-          delete() {
-            return ref.delete();
-          }
+          });
+          // Rules may reject a stale before-image before the SDK retries the transaction.
+          return commit().catch(async err => {
+            if (!isPermissionDenied(err) || !initial || operation === 'create' ||
+                fbAuth.currentUser?.uid !== user.uid) throw err;
+            const latest = await ref.get({ source: 'server' });
+            if (initial.isEqual(latest)) throw err;
+            if (operation === 'delete') throw conflict();
+            return commit();
+          });
+        }
+        return {
+          set: fields => save('create', fields),
+          update: fields => save('update', fields),
+          delete: () => save('delete')
         };
       }
     };

@@ -82,14 +82,51 @@ service cloud.firestore {
       allow update: if isReviewer() && request.auth.uid != uid && validDecision();
     }
 
+    function workEditor(kind) {
+      return (kind == 'tickets' && can('board', ['edit']))
+        || (kind == 'unplanned' && can('unplanned', ['edit']));
+    }
+
+    // The private pointer binds even a physical deletion to one new event.
+    function recorded(kind, id) {
+      let head = getAfter(/databases/$(database)/documents/$(kind)/$(id)/audit/head).data;
+      let event = /databases/$(database)/documents/activity/$(head.eventId);
+      return !exists(event) && getAfter(event).data.kind == kind
+        && getAfter(event).data.recordId == id;
+    }
+
+    function matchesChange(eventId, e) {
+      let path = /databases/$(database)/documents/$(e.kind)/$(e.recordId);
+      return getAfter(/databases/$(database)/documents/$(e.kind)/$(e.recordId)/audit/head).data.eventId == eventId
+        && e.before != e.after
+        && (exists(path) ? get(path).data == e.before : e.before == null)
+        && (existsAfter(path) ? getAfter(path).data == e.after : e.after == null);
+    }
+
+    match /activity/{eventId} {
+      allow read: if isReviewer();
+      allow create: if workEditor(request.resource.data.kind)
+        && request.resource.data.keys().hasOnly(['kind','recordId','uid','email','at','before','after'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == signedInEmail()
+        && request.resource.data.at == request.time
+        && matchesChange(eventId, request.resource.data);
+    }
+
+    match /{kind}/{id}/audit/head {
+      allow create, update: if workEditor(kind)
+        && request.resource.data.keys().hasOnly(['eventId'])
+        && recorded(kind, id);
+    }
+
     match /tickets/{ticketId} {
       allow read: if can('board', ['view', 'edit']);
-      allow write: if can('board', ['edit']);
+      allow write: if can('board', ['edit']) && recorded('tickets', ticketId);
     }
 
     match /unplanned/{entryId} {
       allow read: if can('unplanned', ['view', 'edit']);
-      allow write: if can('unplanned', ['edit']);
+      allow write: if can('unplanned', ['edit']) && recorded('unplanned', entryId);
     }
   }
 }

@@ -32,6 +32,12 @@ Create the project under your personal Gmail account so Google Workspace policie
 4. Other verified users select **Request access**. Existing viewer/editor requests keep board-only access. Choose a preset or customize individual tabs, then **Approve** or **Save**. PM gives View on all tabs. Board viewer grants only sprint viewing. Only grant log access to users who can read and export the full log. Pulse is computed locally from that log. Hiding Pulse removes the report from navigation without restricting the underlying data.
 5. **Revoke** or **Deny** retains a record for reconsideration. A team assignment takes priority over any older request, including after revocation. Team permissions follow the verified email, so revoke them before an address is reassigned. Guest approvals bind both UID and verified email. After an email change, an administrator must clear the stale guest request before the user reapplies.
 
+### Rolling out Activity
+
+Deploy the rules and matching page and adapter together, then reload existing sessions. Old clients cannot save under the new rules. Existing records need no migration. Past actions cannot be attributed retrospectively. Check the reviewer’s **Activity** tab with a test record and confirm other accounts cannot open it.
+
+Each app mutation requires an online transaction, three document writes and reads for the transaction and permission checks. History retains previous values, deleted content and editor identifiers until removed administratively. Account for that retention when handling sensitive data. No automatic expiry is configured.
+
 ### Testing the rules locally
 
 Use Java 25 (for Firestore emulator 1.23.0) and a disposable checkout with Node. Install test tools locally with `npm install --no-save --package-lock=false firebase@12 @firebase/rules-unit-testing@5 firebase-tools`. Run `npx firebase setup:emulators:firestore`, then launch the downloaded emulator JAR with `java -jar <path-to-jar> --host 127.0.0.1 --port 8181 --project_id demo-marvel-access`. In another terminal run `node scripts/test_access.mjs`. The suite substitutes synthetic identities and clears only the local demo database.
@@ -52,6 +58,8 @@ Use Java 25 (for Firestore emulator 1.23.0) and a disposable checkout with Node.
 4. Open `config.js` (or copy `config.example.js` to `config.js`) and paste the `firebaseConfig` values.
 
 ## 5. Import the existing data into Firestore
+
+Use only for an initial import. It records each addition under the importing account and rejects duplicate IDs. On partial failure, exclude already imported records before retrying.
 
 Run the built-in Node importer with your internal Firebase account (`team1@example.test`). No `npm install` is required.
 

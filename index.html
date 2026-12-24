@@ -88,6 +88,17 @@ header .sp{flex:1}
 .hbtn:hover{border-color:var(--head-ink);background:color-mix(in srgb,var(--head-ink) 10%,transparent)}
 .authform{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,260px));gap:10px;align-items:end;margin-top:12px}
 .authacts{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+.activity .bar .in{width:auto;max-width:100%}
+.activity .bar input.in{flex:1 1 240px}
+.activity details{border-top:1px solid var(--line);overflow-wrap:anywhere}
+.activity summary{cursor:pointer;padding:16px 0}
+.activity summary span{display:block;margin-top:5px;color:var(--mute);font-size:14px}
+.activity .fields{margin-bottom:20px;background:var(--sunk);padding:4px 16px}
+.activity .field{display:grid;grid-template-columns:minmax(100px,1fr) 2fr 2fr;gap:12px;padding:10px 0;white-space:pre-wrap}
+.activity .field+.field{border-top:1px solid var(--line)}
+.activity .deleted{color:var(--bad)}
+.activity .added{color:var(--good)}
+@media(max-width:600px){.activity .field{grid-template-columns:1fr 1fr}.activity .field>:first-child{grid-column:1/-1}}
 .access-row{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:16px 0;border-top:1px solid var(--line)}
 .access-row strong{flex:1 1 240px;overflow-wrap:anywhere}
 .access-row select.in{width:auto;display:block;margin-top:4px}
@@ -104,6 +115,7 @@ header .sp{flex:1}
     <a href="#board" data-v="board" id="tabBoard" hidden>Sprint board</a>
     <a href="#unplanned" data-v="unplanned" id="tabUnpl" hidden>Unplanned work</a>
     <a href="#pulse" data-v="pulse" id="tabPulse" hidden>Pulse</a>
+    <a href="#activity" data-v="activity" id="tabActivity" hidden>Activity</a>
     <a href="#access" data-v="access" id="tabAccess" hidden>Access</a>
   </nav>
   <span class="sp"></span>
@@ -405,6 +417,17 @@ textarea.in{min-height:70px;resize:vertical}
   <div class="pg" id="pgrid"></div>
 </section>
 
+<section class="view activity" id="v-activity" hidden>
+  <div class="bar">
+    <input class="in" type="search" id="activityFind" placeholder="Search loaded activity by person, ticket or log" aria-label="Search loaded activity">
+    <select class="in" id="activityKind" aria-label="Work type"><option value="">All work</option><option value="tickets">Sprint board</option><option value="unplanned">Unplanned work</option></select>
+    <select class="in" id="activityAction" aria-label="Action"><option value="">All actions</option><option>Added</option><option>Edited</option><option>Deleted</option></select>
+    <button class="btn" id="activityRefresh">Refresh</button>
+  </div>
+  <p class="muted" role="status" id="activityCount"></p>
+  <div id="activityRows"></div>
+  <button class="btn" id="activityMore" hidden>Load older activity</button>
+</section>
 </div></main>
 
 <style>
@@ -440,7 +463,7 @@ dialog h2 a{font-size:14px;color:var(--acc);font-weight:500}
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="vendor/xlsx.full.min.js"></script>
 <script src="config.js"></script>
-<script id="firebaseAdapter" src="firebaseDb.js?v=permissions3"></script>
+<script id="firebaseAdapter" src="firebaseDb.js?v=activity1"></script>
 <script src="exporter.js"></script>
 <script src="holidays.js"></script>
 <script>
@@ -552,6 +575,10 @@ function minRead(){const m=getMin();$('minRead').textContent=m?`= ${H(m)}${m>DAY
 $('l_minc').addEventListener('input',()=>{if($('l_minc').value)document.querySelectorAll('input[name=l_min]').forEach(r=>r.checked=false);minRead()});
 $('minChips').addEventListener('change',()=>{$('l_minc').value='';minRead()});
 
+function saveError(err){
+  toast(err?.code==='edit-conflict'?'This record changed. Reopen it and review the latest values.':'Could not save. Check your connection and edit access.');
+}
+
 /* routing */
 function allowedViews(){
   const ok=[];
@@ -560,7 +587,7 @@ function allowedViews(){
     if(grants?.pulse)ok.push('pulse');
   }
   if(canBoard===true)ok.push('board');
-  if(reviewQueue)ok.push('access');
+  if(reviewQueue)ok.push('access','activity');
   return ok;
 }
 function route(){
@@ -575,6 +602,7 @@ function updateConn(){
   if(authState==='unconfigured'){$('conn').textContent='Setup required';return}
   if(authState==='loading'){$('conn').textContent='Connecting…';return}
   if(authState==='signed_out'){$('conn').textContent='Signed out';return}
+  if(reviewQueue&&view==='activity'){$('conn').textContent='Reviewer only';return}
   if(reviewQueue&&view==='access'){$('conn').textContent='Access review';return}
   if(accessStatus==='verify'){$('conn').textContent='Verify email';return}
   if(accessStatus==='pending'){$('conn').textContent='Awaiting approval';return}
@@ -585,7 +613,9 @@ function updateConn(){
 }
 function render(){
   applyPreset();syncRange();DR=[];$('rangeBar').hidden=true;
-  $('tabAccess').hidden=!reviewQueue;
+  $('tabActivity').hidden=$('tabAccess').hidden=!reviewQueue;
+  $('v-activity').hidden=!reviewQueue||view!=='activity';
+  if($('v-activity').hidden&&activity){activity=null;$('activityRows').replaceChildren()}
   $('signOutBtn').hidden=authState!=='signed_in';
   if(authState!=='signed_in'){
     $('tabBoard').hidden=$('tabUnpl').hidden=$('tabPulse').hidden=$('boardLink').hidden=true;
@@ -613,9 +643,10 @@ function render(){
   $('logf').hidden=!canEditLog();
   $('openLog').hidden=!canEditLog()||$('logf').classList.contains('open');
   $('unplBody').classList.toggle('readonly',!canEditLog());
-  $('rangeBar').hidden=view==='board'||view==='access'||!canLog;$('copySum').hidden=view!=='pulse';
+  $('rangeBar').hidden=view==='board'||view==='access'||view==='activity'||!canLog;$('copySum').hidden=view!=='pulse';
   updateConn();
   band();
+  if(view==='activity'){if(!activity)loadActivity();return}
   if(view==='access')return;
   if(view==='board')renderBoard();else if(view==='unplanned')renderLog();else renderPulse();
 }
@@ -748,6 +779,10 @@ $('band').addEventListener('toggle',e=>{if(e.target.matches('.warnline'))warnOpe
 function band(){
   const b=$('band');
   if(reviewQueue&&view==='access'){renderAccess(b);return}
+  if(reviewQueue&&view==='activity'){
+    b.innerHTML='<div class="bhead"><b>Activity history</b><span>Newest first · Jakarta time (WIB)</span></div><p class="muted">Open a change to compare values. History begins when tracking was enabled.</p>';
+    return;
+  }
   if(authState==='adapter_error'){
     b.innerHTML='<div class="bhead" role="alert"><b>Could not load sign-in</b><span>Check your connection and try again.</span></div><button class="btn pri" id="retryLoad">Try again</button>';
     $('retryLoad').onclick=boot;
@@ -811,7 +846,7 @@ $('board').addEventListener('dragover',e=>{const c=e.target.closest('.col');if(!
 $('board').addEventListener('drop',async e=>{if(!canEditBoard())return;const c=e.target.closest('.col');if(!c||!dragId)return;e.preventDefault();c.classList.remove('over');const t=tickets.find(x=>x.id===dragId);const s=c.dataset.s;dragId=null;if(!t||t.status===s)return;
   const prev={status:t.status,updatedOn:t.updatedOn,statusSince:t.statusSince};
   Object.assign(t,{status:s,updatedOn:today(),statusSince:today()});renderBoard();band();
-  try{await db.doc('tickets/'+t.id).update({status:s,updatedOn:today(),statusSince:today()});toast(`#${esc(t.no)} moved to <i>${esc(slabel(s))}</i>`)}catch(err){Object.assign(t,prev);renderBoard();band();toast('Could not save. You may only have view access.')}});
+  try{await db.doc('tickets/'+t.id).update({status:s,updatedOn:today(),statusSince:today()});toast(`#${esc(t.no)} moved to <i>${esc(slabel(s))}</i>`)}catch(err){Object.assign(t,prev);renderBoard();band();saveError(err)}});
 
 function openT(id){
   tip.hidden=true;
@@ -847,10 +882,10 @@ $('tSave').addEventListener('click',async()=>{
     if(editT){await db.doc('tickets/'+editT.id).update(d)}
     else{if(tickets.some(x=>x.id===no)){toast(`#${esc(no)} is already on the board`);return}await db.doc('tickets/'+no).set({...d,createdOn:today()})}
     $('tdlg').close();toast(`#${esc(no)} checked in · <i>fresh</i>`);
-  }catch(err){toast('Could not save. You may only have view access.')}finally{btn.disabled=false}
+  }catch(err){saveError(err)}finally{btn.disabled=false}
 });
 $('tDel').addEventListener('click',async()=>{if(!canEditBoard()||!editT)return;const b=$('tDel');if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap again to delete';setTimeout(()=>{b.dataset.armed='';b.textContent='Delete'},3000);return}
-  try{await db.doc('tickets/'+editT.id).delete();$('tdlg').close();toast('Ticket removed')}catch{toast('Could not delete')}});
+  try{await db.doc('tickets/'+editT.id).delete();$('tdlg').close();toast('Ticket removed')}catch(err){saveError(err)}});
 
 /* column chart (stacked by type) */
 function buckets(from,to,weekly){const out=[];const d=pd(from),e=pd(to);if(weekly)d.setDate(d.getDate()-(d.getDay()+6)%7);while(d<=e){const s=ymd(d);const n=new Date(d);n.setDate(n.getDate()+(weekly?7:1));const end=ymd(new Date(n-864e5));out.push({s,end,lab:weekly?pd(s).toLocaleDateString('en-GB',{day:'numeric',month:'short'}):pd(s).toLocaleDateString('en-GB',{weekday:'short',day:'numeric'}),wk:!weekly&&(d.getDay()===0||d.getDay()===6)});d.setTime(n)}return out}
@@ -902,7 +937,7 @@ for(const i of['l_fty','l_fst'])$(i).addEventListener('change',()=>{shown=25;ren
 $('l_q').addEventListener('input',()=>{shown=25;renderLog()});$('l_fby').addEventListener('change',()=>{shown=25;renderLog()});
 $('logMore').addEventListener('click',e=>{if(e.target.id==='moreBtn'){shown+=25;renderLog()}if(e.target.id==='lessBtn'){shown=25;renderLog();$('logList').scrollIntoView({block:'start'})}});
 $('logList').addEventListener('click',e=>{if(e.target.closest('a'))return;const en=e.target.closest('.e');if(!en)return;const l=logs.find(x=>x.id===en.dataset.id);if(l)editEntry(l)});
-$('band').addEventListener('click',async e=>{if(!canEditLog())return;const k=e.target.closest('[data-ok]');if(k){try{await db.doc('unplanned/'+k.dataset.ok).update({longOk:true});toast('Confirmed. It now counts in the totals')}catch{toast('Could not save. You may only have view access.')}return}const b=e.target.closest('.wl');if(!b)return;const l=logs.find(x=>x.id===b.dataset.log);if(!l)return;if(view!=='unplanned')location.hash='unplanned';setTimeout(()=>editEntry(l),60)});
+$('band').addEventListener('click',async e=>{if(!canEditLog())return;const k=e.target.closest('[data-ok]');if(k){try{await db.doc('unplanned/'+k.dataset.ok).update({longOk:true});toast('Confirmed. It now counts in the totals')}catch(err){saveError(err)}return}const b=e.target.closest('.wl');if(!b)return;const l=logs.find(x=>x.id===b.dataset.log);if(!l)return;if(view!=='unplanned')location.hash='unplanned';setTimeout(()=>editEntry(l),60)});
 function editEntry(l){
   if(!canEditLog())return;
   resetComposer();editLog=l;
@@ -921,7 +956,7 @@ function editEntry(l){
 function leaveEdit(id){resetComposer(true);openForm(false);setTimeout(()=>{const r=id&&document.querySelector(`.log tr[data-id="${CSS.escape(id)}"]`);if(r){r.scrollIntoView({block:'center'});r.querySelector('.d').focus({preventScroll:true})}},30)}
 $('cancelEdit').addEventListener('click',()=>leaveEdit(editLog?.id));
 $('delLog').addEventListener('click',async()=>{if(!canEditLog()||!editLog)return;const b=$('delLog');if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap again to delete';setTimeout(()=>{b.dataset.armed='';b.textContent='Delete'},3000);return}
-  try{await db.doc('unplanned/'+editLog.id).delete();toast('Entry deleted');leaveEdit()}catch{toast('Could not delete')}});
+  try{await db.doc('unplanned/'+editLog.id).delete();toast('Entry deleted');leaveEdit()}catch(err){saveError(err)}});
 $('logf').addEventListener('submit',async e=>{
   e.preventDefault();
   if(!canEditLog())return;
@@ -936,7 +971,7 @@ $('logf').addEventListener('submit',async e=>{
   try{
     if(editLog){await db.doc('unplanned/'+editLog.id).update(d);const id=editLog.id;toast('Entry updated');leaveEdit(id)}
     else{const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);await db.doc('unplanned/'+id).set({...d,ts:Date.now()});toast(`<i>+${H(minutes)}</i> logged for ${esc(by)}`);leaveEdit()}
-  }catch(err){toast('Could not save. Check your connection and Unplanned work access.')}finally{btn.disabled=false}
+  }catch(err){saveError(err)}finally{btn.disabled=false}
 });
 const TSVH=['Date','Ticket no.','Ticket link','Type','Description','Handled by','Minutes spent','Hours spent','Story points','Urgent','Request time','Requested by','Status','Delayed ticket no.','Delayed ticket link','Root cause / notes','App fix could remove it?'];
 const cell=v=>String(v??'').replace(/[\t\r\n]+/g,' ');
@@ -1057,6 +1092,57 @@ function renderPulse(){
 $('pgrid').addEventListener('keydown',e=>{if(!e.target.matches('.cc button.c')||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;const c=[...document.querySelectorAll('.cc button.c:not(:disabled)')],i=c.indexOf(e.target),n=c[e.key==='Home'?0:e.key==='End'?c.length-1:Math.max(0,Math.min(c.length-1,i+(e.key==='ArrowLeft'?-1:1)))];e.preventDefault();e.target.tabIndex=-1;n.tabIndex=0;n.focus()});
 $('pgrid').addEventListener('click',e=>{const d=e.target.closest('.tk');if(d)openT(d.dataset.id)});
 
+/* Reviewer history. Keep the cursor and results scoped to this sign-in. */
+let activity=null;
+const activityTime=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jakarta',dateStyle:'medium',timeStyle:'medium'});
+const fieldNames={no:'Ticket number',pic:'Assigned to',by:'Handled by',desc:'Description',reqBy:'Requested by',
+  reqTime:'Request time',longOk:'Hours confirmed',appFix:'App fix',sp:'Story points',kendala:'Blocker',
+  update:'Update note',statusSince:'Stage since',updatedOn:'Last check-in',createdOn:'Created on'};
+function activityValue(v){
+  if(v===undefined)return '<i class="muted">Absent</i>';
+  if(v===null||v==='')return '<i class="muted">Empty</i>';
+  if(typeof v==='boolean')return v?'Yes':'No';
+  return esc(typeof v==='object'?JSON.stringify(v):v);
+}
+function activityItem(e){
+  const before=e.before||{},after=e.after||{},item=e.after||e.before;
+  const action=!e.before?'Added':!e.after?'Deleted':'Edited';
+  const title=e.kind==='tickets'?`Ticket #${item.no||e.recordId} · ${item.title||''}`:`Unplanned work · ${item.date||''} · ${item.desc||e.recordId}`;
+  const keys=[...new Set([...Object.keys(before),...Object.keys(after)])].filter(k=>
+    k!=='updatedAt'&&k!=='ts'&&JSON.stringify(before[k])!==JSON.stringify(after[k]));
+  const fields=keys.map(k=>`<div class="field"><b>${esc(Object.hasOwn(fieldNames,k)?fieldNames[k]:k)}</b><span>${activityValue(before[k])}</span><span>${activityValue(after[k])}</span></div>`).join('');
+  const html=`<details><summary><strong class="${action.toLowerCase()}">${action}</strong> ${esc(title)}
+    <span>${esc(e.email)} · ${activityTime.format(e.at.toDate())} WIB</span></summary>
+    <div class="fields">${fields?`<div class="field muted"><b>Field</b><b>Before</b><b>After</b></div>${fields}`:'<p>Saved without changing any visible fields.</p>'}
+    <p class="muted">Record ID · ${esc(e.recordId)}</p></div></details>`;
+  return {html,action,kind:e.kind,search:[e.email,e.recordId,title,JSON.stringify(before),JSON.stringify(after)].join(' ').toLowerCase()};
+}
+function showActivity(){
+  if(!activity||!reviewQueue)return;
+  const query=$('activityFind').value.trim().toLowerCase(),kind=$('activityKind').value,action=$('activityAction').value;
+  const rows=activity.rows.filter(r=>(!kind||kind===r.kind)&&(!action||action===r.action)&&r.search.includes(query));
+  $('activityCount').textContent=activity.error?'Could not load activity. Try again.':activity.loading?'Loading activity…':
+    activity.rows.length?`${rows.length} of ${activity.rows.length} loaded changes`:'No changes recorded yet.';
+  $('activityRows').innerHTML=rows.map(r=>r.html).join('');
+  $('activityMore').hidden=!activity.cursor;
+  $('activityMore').disabled=$('activityRefresh').disabled=activity.loading;
+}
+async function loadActivity(older=false){
+  if(!reviewQueue||activity?.loading)return;
+  const state=activity=older?activity:{rows:[],cursor:null};
+  state.loading=true;state.error=false;showActivity();
+  try{
+    const page=await db.activityPage(state.cursor);
+    if(activity!==state)return;
+    state.rows.push(...page.events.map(activityItem));
+    state.cursor=page.cursor;
+  }catch{state.error=true}
+  finally{state.loading=false;if(activity===state)showActivity()}
+}
+$('activityMore').onclick=()=>loadActivity(true);
+$('activityRefresh').onclick=()=>loadActivity();
+for(const id of ['activityFind','activityKind','activityAction'])$(id).oninput=showActivity;
+
 /* data */
 function isConfigured(){
   const fc=CFG.firebaseConfig||{};
@@ -1080,6 +1166,10 @@ function loadFreshAdapter(){
 }
 
 function teardownSubs(){
+  activity=null;
+  $('activityRows').replaceChildren();
+  $('activityCount').textContent='';
+  $('activityFind').value=$('activityKind').value=$('activityAction').value='';
   unsubs.forEach(u=>{try{u()}catch{}});
   unsubs=[];
   $('tdlg').close();$('tform').reset();editT=null;dragId=null;
@@ -1327,11 +1417,11 @@ async function boot(){
   const create=()=>window.FirebaseDb?.createFirebaseAdapter?.(window.firebase,CFG.firebaseConfig);
   try{
     let adapter=create();
-    if(adapter?.db?.accessVersion!==2){
+    if(!adapter?.db?.activityPage){
       await loadFreshAdapter();
       adapter=create();
     }
-    if(adapter?.db?.accessVersion!==2)throw new Error('Incompatible Firebase adapter');
+    if(!adapter?.db?.activityPage)throw new Error('Incompatible Firebase adapter');
     auth=adapter.auth;
     db=adapter.db;
   }catch{

@@ -4,7 +4,7 @@ import FirebaseDb from '../firebaseDb.js';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, updateDoc, setLogLevel } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, updateDoc, setLogLevel, writeBatch } from 'firebase/firestore';
 
 const reviewer='reviewer@example.test';
 const digest=createHash('sha256').update(reviewer).digest('hex').toUpperCase();
@@ -14,9 +14,14 @@ setLogLevel('silent');
 const env=await initializeTestEnvironment({
   projectId:'demo-marvel-access',firestore:{host:'127.0.0.1',port:8181,rules}
 });
-const account=(uid,email,verified=true,provider='google.com')=>env.authenticatedContext(uid,{
-  email,email_verified:verified,firebase:{sign_in_provider:provider}
-}).firestore();
+const identities=new WeakMap();
+function account(uid,email,verified=true,provider='google.com'){
+  const db=env.authenticatedContext(uid,{
+    email,email_verified:verified,firebase:{sign_in_provider:provider}
+  }).firestore();
+  identities.set(db,{uid,email});
+  return db;
+}
 const applicant=account('applicant','new@example.test');
 const owner=account('owner',reviewer);
 const other=account('other','other@example.test');
@@ -34,7 +39,7 @@ const pending={email:'new@example.test',...decision('pending')};
 // Use the app adapter against the emulator's compat Firestore instance.
 function adapter(db){
   const firestore=Object.assign(()=>db,{FieldValue:{serverTimestamp}});
-  return FirebaseDb.createFirebaseAdapter({apps:[],initializeApp:()=>({}),auth:()=>({}),firestore},{}).db;
+  return FirebaseDb.createFirebaseAdapter({apps:[],initializeApp:()=>({}),auth:()=>({currentUser:identities.get(db)}),firestore},{}).db;
 }
 function firstSnapshot(subscribe){
   return new Promise((resolve,reject)=>{
@@ -50,8 +55,58 @@ try {
     {...pending,email:reviewer}));
   await assertFails(getDocs(queue(account('unverified',reviewer,false))));
   await assertSucceeds(getDocs(tickets(owner)));
-  await assertSucceeds(setDoc(log(owner),{minutes:35}));
-  await assertSucceeds(setDoc(ticket(owner),{title:'Test'}));
+  const ownerApi=adapter(owner),guestApi=adapter(applicant);
+  await assertFails(setDoc(log(owner),{minutes:35}));
+  await assertFails(setDoc(ticket(owner),{title:'Test'}));
+  await ownerApi.doc('unplanned/test').set({minutes:35});
+  await ownerApi.doc('tickets/test').set({title:'Test'});
+  await assertFails(deleteDoc(ticket(owner)));
+  await assertFails(updateDoc(log(owner),{minutes:36}));
+  await assert.rejects(ownerApi.doc('tickets/test').set({title:'Duplicate'}));
+  const first=await ownerApi.activityPage(null,1);
+  assert.equal(first.events.length,1);
+  assert.equal(first.events[0].before,null);
+  assert.equal(first.events[0].after.title,'Test');
+  assert.equal(first.events[0].at.toMillis(),first.events[0].after.updatedAt.toMillis());
+  const older=await ownerApi.activityPage(first.cursor);
+  assert.equal(older.events.length,1);
+  assert.equal(older.events[0].after.minutes,35);
+  const event=doc(owner,'activity/'+first.events[0].id);
+  await assertFails(updateDoc(event,{uid:'someone'}));
+  await assertFails(deleteDoc(event));
+  // A forged event must reject the entire batch, including the ticket change.
+  async function forged(overrides){
+    const batch=writeBatch(owner);
+    batch.set(ticket(owner),{title:'Attempt'});
+    batch.set(doc(owner,'tickets/test/audit/head'),{eventId:'fake'});
+    batch.set(doc(owner,'activity/fake'),{
+      kind:'tickets',recordId:'test',before:first.events[0].after,after:{title:'Attempt'},
+      at:serverTimestamp(),uid:'owner',email:reviewer,...overrides
+    });
+    await assertFails(batch.commit());
+  }
+  await forged({uid:'other'});
+  await forged({email:'someone@example.test'});
+  await forged({before:null});
+  await forged({after:{title:'Different'}});
+  await forged({at:new Date(0)});
+  assert.equal((await getDoc(ticket(owner))).data().title,'Test');
+  assert.equal((await ownerApi.activityPage()).events.length,2);
+  await Promise.all([
+    ownerApi.doc('tickets/test').update({status:'New'}),
+    ownerApi.doc('tickets/test').update({blocked:true})
+  ]);
+  const concurrent=(await ownerApi.activityPage()).events;
+  assert.deepEqual(concurrent[0].before,concurrent[1].after);
+  assert.equal(concurrent[0].after.blocked,true);
+  assert.equal(concurrent[0].after.status,'New');
+  const overlap=await Promise.allSettled(['Review','Closed'].map(status=>ownerApi.doc('tickets/test').update({status})));
+  assert.ok(overlap.some(r=>r.status==='fulfilled'));
+  for(const result of overlap)if(result.status==='rejected')assert.equal(result.reason.code,'edit-conflict');
+  const afterRace=(await ownerApi.activityPage()).events;
+  assert.equal(afterRace.length,concurrent.length+overlap.filter(r=>r.status==='fulfilled').length);
+  assert.deepEqual(afterRace[0].after,(await getDoc(ticket(owner))).data());
+  await ownerApi.doc('tickets/test').update({status:'New'});
   await assertFails(getDocs(tickets(account('fake','team1@example.test',false))));
   await assertFails(setDoc(request(other),pending));
   await assertFails(setDoc(request(account('applicant',pending.email,false)),pending));
@@ -80,25 +135,36 @@ try {
     await env.withSecurityRulesDisabled(ctx=>updateDoc(request(ctx.firestore()),decision(status)));
     await assertSucceeds(getDocs(tickets(applicant)));
     await assertFails(getDocs(logs(applicant)));
-    await (status==='editor'?assertSucceeds:assertFails)(updateDoc(ticket(applicant),{title:'Edited'}));
+    await (status==='editor'?assertSucceeds:assertFails)(guestApi.doc('tickets/test').update({title:'Edited'}));
   }
   for(const board of ['none','view','edit']){
     for(const unplanned of ['none','view','edit']){
       if(board==='none'&&unplanned==='none')continue;
       await assertSucceeds(approve(permissions(board,unplanned,unplanned!=='none')));
       await (board==='none'?assertFails:assertSucceeds)(getDocs(tickets(applicant)));
-      await (board==='edit'?assertSucceeds:assertFails)(updateDoc(ticket(applicant),{title:'Changed'}));
+      await (board==='edit'?assertSucceeds:assertFails)(guestApi.doc('tickets/test').update({title:'Changed'}));
       await (unplanned==='none'?assertFails:assertSucceeds)(getDocs(logs(applicant)));
       const write=unplanned==='edit'?assertSucceeds:assertFails;
-      await write(setDoc(doc(applicant,'unplanned/new'),{minutes:10}));
-      await write(updateDoc(log(applicant),{longOk:true}));
-      await write(deleteDoc(doc(applicant,'unplanned/new')));
+      await write(guestApi.doc('unplanned/new').set({minutes:10}));
+      await write(guestApi.doc('unplanned/test').update({longOk:true}));
+      await write(guestApi.doc(unplanned==='edit'?'unplanned/new':'unplanned/test').delete());
       await assertFails(getDocs(queue(applicant)));
     }
   }
   await assertSucceeds(approve(permissions('view','view')));
   await assertFails(deleteDoc(ticket(applicant)));
   await assertSucceeds(approve(permissions('edit','edit',true)));
+  await assertFails(guestApi.activityPage());
+  await guestApi.doc('tickets/test').update({status:'SIT'});
+  await guestApi.doc('tickets/test').delete();
+  const recent=(await ownerApi.activityPage()).events;
+  assert.equal(recent[0].after,null);
+  assert.equal(recent[0].before.status,'SIT');
+  assert.equal(recent[0].email,pending.email);
+  assert.equal(recent[1].uid,'applicant');
+  assert.equal(recent[1].before.status,'New');
+  assert.equal(recent[1].after.status,'SIT');
+  await ownerApi.doc('tickets/test').set({title:'Recreated'});
   await assertFails(getDocs(tickets(account('applicant','changed@example.test'))));
   await assertFails(getDocs(tickets(account('new-uid','new@example.test'))));
   await assertSucceeds(updateDoc(request(owner),decision('denied')));
@@ -120,7 +186,7 @@ try {
   await assertFails(getDoc(teamRef(other)));
   await assertFails(getDoc(teamRef(account('unverified',email,false))));
   await assertFails(setDoc(doc(member,'accessRequests/first-login'),{...pending,email}));
-  await assertSucceeds(updateDoc(ticket(member),{title:'Outsource'}));
+  await assertSucceeds(adapter(member).doc('tickets/test').update({title:'Outsource'}));
   await assertSucceeds(getDocs(logs(member)));
   await assertFails(updateDoc(log(member),{minutes:33}));
   const promote={...decision('approved'),permissions:permissions('edit','edit',true)};
@@ -132,13 +198,13 @@ try {
   await reviewerDb.reviewAccess(email,promote.permissions,true);
   const profile=await firstSnapshot((ok,fail)=>adapter(member).watchAccess({uid:'first-login',email},ok,fail));
   assert.deepEqual(profile.permissions,promote.permissions);
-  await assertSucceeds(updateDoc(log(member),{minutes:33}));
+  await assertSucceeds(adapter(member).doc('unplanned/test').update({minutes:33}));
   await env.withSecurityRulesDisabled(ctx=>setDoc(doc(ctx.firestore(),'accessRequests/first-login'),{email,...promote}));
   await reviewerDb.reviewAccess(email,null,true);
   await assertFails(getDocs(logs(member)));
   await assertFails(getDocs(tickets(member)));
   await assertFails(deleteDoc(teamRef(owner)));
-  console.log('PASS: access requests, reviewer, tab permissions, legacy roles and revocation');
+  console.log('PASS: activity integrity, concurrent edits, access requests, reviewer, tab permissions, legacy roles and revocation');
 } finally {
   await env.cleanup();
 }

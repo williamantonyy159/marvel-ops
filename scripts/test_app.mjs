@@ -67,12 +67,12 @@ function createMockFirebaseSdk(initialCollections, deniedCollections = new Set()
         err.code = 'auth/invalid-credential';
         throw err;
       }
-      authUser = { email };
+      authUser = { email, uid:'mock-user' };
       for (const cb of authListeners) cb(authUser);
       return { user: authUser };
     },
     async signInWithPopup() {
-      authUser = { email: 'team1@example.test' };
+      authUser = { email: 'team1@example.test', uid:'mock-user' };
       for (const cb of authListeners) cb(authUser);
       return { user: authUser };
     },
@@ -85,7 +85,17 @@ function createMockFirebaseSdk(initialCollections, deniedCollections = new Set()
     }
   };
 
+  let sequence=0;
   const firestore = {
+    async runTransaction(fn) {
+      const writes=[];
+      await fn({
+        get: ref=>ref.get(),
+        set: (ref,data)=>writes.push(()=>ref.set(data)),
+        delete: ref=>writes.push(()=>ref.delete())
+      });
+      for(const write of writes)await write();
+    },
     collection(name) {
       if (!store.has(name)) {
         store.set(name, new Map());
@@ -103,8 +113,11 @@ function createMockFirebaseSdk(initialCollections, deniedCollections = new Set()
           emitCollection(name);
           return () => listeners.get(name).delete(cb);
         },
-        doc(id) {
+        doc(id=String(++sequence)) {
           return {
+            id,
+            collection: sub=>firestore.collection(`${name}/${id}/${sub}`),
+            get: ()=>({exists:store.get(name).has(id),data:()=>store.get(name).get(id)}),
             async set(obj) {
               store.get(name).set(String(id), { ...obj });
               emitCollection(name);
@@ -141,7 +154,7 @@ function createMockFirebaseSdk(initialCollections, deniedCollections = new Set()
       Auth: { Persistence: { LOCAL: 'local' } },
       GoogleAuthProvider: class { setCustomParameters() {} }
     }),
-    firestore: () => firestore
+    firestore: Object.assign(() => firestore,{FieldValue:{serverTimestamp:()=>new Date().toISOString()}})
   };
 
   return { sdk, store, resetEmailsSent, listeners };
@@ -201,6 +214,7 @@ async function testFirebaseAdapter() {
 
   await db.doc('tickets/99901').delete();
   assert.equal(snapTickets.length, 32);
+  assert.equal(mock.store.get('activity').size,3);
   unsub();
   deliver({ docs: [], metadata: { fromCache: false, hasPendingWrites: false } });
   assert.equal(snapTickets.length, 32, 'Ignore a queued snapshot after access ends');

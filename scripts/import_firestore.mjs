@@ -11,6 +11,7 @@
  *   node scripts/import_firestore.mjs --email team1@example.test --password YOUR_PASS
  *   node scripts/import_firestore.mjs --email team1@example.test --password YOUR_PASS --verify
  */
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -75,7 +76,7 @@ async function signIn(apiKey, email, password) {
   if (!resp.ok) {
     throw new Error(`Firebase Auth failed: ${data?.error?.message || resp.status}`);
   }
-  return data.idToken;
+  return {idToken:data.idToken,uid:data.localId,email:data.email.toLowerCase()};
 }
 
 async function commitBatch(projectId, idToken, writes) {
@@ -94,17 +95,28 @@ async function commitBatch(projectId, idToken, writes) {
   }
 }
 
-async function importCollection(projectId, idToken, collectionName, records) {
-  const batchSize = 100;
+async function importCollection(projectId, user, collectionName, records) {
+  const root = `projects/${projectId}/databases/(default)/documents`;
+  // Import only new records. Keep each group under the rules' access-call limit.
+  const batchSize = 2;
   for (let i = 0; i < records.length; i += batchSize) {
     const chunk = records.slice(i, i + batchSize);
-    const writes = chunk.map((rec) => ({
-      update: {
-        name: `projects/${projectId}/databases/(default)/documents/${collectionName}/${rec.id}`,
-        fields: toFirestoreFields(rec)
-      }
-    }));
-    await commitBatch(projectId, idToken, writes);
+    const writes = chunk.flatMap(rec => {
+      const eventId = randomUUID();
+      const name = `${root}/${collectionName}/${rec.id}`;
+      const fields = toFirestoreFields(rec);
+      const event = toFirestoreFields({
+        kind: collectionName, recordId: String(rec.id), uid: user.uid, email: user.email, before: null
+      });
+      event.after = { mapValue: { fields } };
+      return [
+        { update: { name, fields }, currentDocument: { exists: false } },
+        { update: { name: name + '/audit/head', fields: toFirestoreFields({ eventId }) } },
+        { update: { name: root + '/activity/' + eventId, fields: event },
+          updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }] }
+      ];
+    });
+    await commitBatch(projectId, user.idToken, writes);
     console.log(`  ${collectionName}: committed ${Math.min(i + batchSize, records.length)}/${records.length}`);
   }
 }
@@ -144,13 +156,14 @@ async function main() {
   }
 
   console.log(`Signing in as ${args.email} on project ${fc.projectId}...`);
-  const idToken = await signIn(fc.apiKey, args.email, args.password);
+  const user = await signIn(fc.apiKey, args.email, args.password);
 
+  const { idToken } = user;
   console.log('Importing tickets...');
-  await importCollection(fc.projectId, idToken, 'tickets', tickets);
+  await importCollection(fc.projectId, user, 'tickets', tickets);
 
   console.log('Importing unplanned...');
-  await importCollection(fc.projectId, idToken, 'unplanned', unplanned);
+  await importCollection(fc.projectId, user, 'unplanned', unplanned);
 
   if (args.verify) {
     const tCount = await countCollection(fc.projectId, idToken, 'tickets');

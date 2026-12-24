@@ -71,7 +71,7 @@ The document ID equals `no` (for example, `32445`).
 | `createdOn` | string | `YYYY-MM-DD` |
 | `updatedOn` | string | `YYYY-MM-DD` |
 | `statusSince` | string | `YYYY-MM-DD`, updated on create and stage move |
-| `updatedAt` | string | ISO 8601 UTC timestamp set on every write |
+| `updatedAt` | timestamp or legacy string | Server timestamp on app saves, normalized to ISO 8601 for display |
 
 ### Unplanned work document fields (`/unplanned/{entryId}`)
 
@@ -95,7 +95,7 @@ The document ID uses the existing import ID (`rb44566`) or a generated base-36 I
 | `notes` | string | Root cause or notes |
 | `longOk` | boolean | `true` once a duration over 480 minutes is confirmed |
 | `ts` | number | Creation epoch time in milliseconds |
-| `updatedAt` | string | ISO 8601 UTC timestamp set on every write |
+| `updatedAt` | timestamp or legacy string | Server timestamp on app saves, normalized to ISO 8601 for display |
 
 ## Architecture and module boundaries
 
@@ -126,6 +126,13 @@ The migration deletes `sheetsDb.js` and `scripts/import_sheets.py` so only one d
 3. **Access requests.** Other verified users may request access. Pending or denied grants permit no work data. Legacy viewer/editor approvals remain board-only. The reviewer can approve, change or revoke grants while users are signed in.
 4. **Per-tab access.** Sprint board and Unplanned work each allow None, View (including copy and export) or Edit (including delete). PM can view all tabs. Pulse is a report with no writes, requires log access and may be hidden independently. Its source data remains accessible to log readers.
 5. **Header status (`#conn`).** Display live counts (for example, `32 tickets, live` or `238 entries, live`) updated by Firestore `onSnapshot` listeners.
+
+## Activity history
+
+- The designated Google reviewer alone can read Activity. The feed shows the verified editor email and server time in Jakarta, regardless of assignee or who handled the work.
+- For each ticket or log change, save the work record, its private `audit/head` pointer and a new `activity/{eventId}` in one atomic commit. The event stores the collection, record ID, UID, email, time and both snapshots. Null before means added and null after means deleted.
+- Rules compare snapshots with the database before and after the commit and forbid client changes to existing events. This includes drag-and-drop stage changes and log hour confirmations. Console and Admin SDK writes bypass client rules.
+- Show changed fields only, excluding internal timestamps. Load 30 events at a time, newest first. Search and filters apply to loaded events. Refresh or reopen the tab for new changes.
 
 ## Excel export requirements
 
