@@ -248,6 +248,7 @@ details.closed summary{min-height:40px;display:flex;align-items:center;cursor:po
     <button class="btn pri" id="saveLeave">Apply</button>
   </form>
   <p class="unote" id="leaveHint" aria-live="polite"></p>
+  <div role="status"><span id="leaveResult"></span> <button type="button" class="lk" id="showLeaveDates" hidden>Show these dates</button></div>
   <div id="leaveList"></div>
 </details>
 
@@ -829,32 +830,76 @@ function renderCapacity(){
     return `<tr><td>${esc(p.name)}</td><td class="n">${ready?H(p.leave):'–'}</td><td class="n">${H(p.available)}</td><td class="n">${H(m)}${p.available?' · '+pct(m,p.available):''}</td></tr>`;
   }).join('');
   $('leaveForm').hidden=!editable;
+  showLeaveResult();
   if(!$('leaveFrom').value)$('leaveFrom').value=$('leaveTo').value=today();
   $('leaveHint').textContent=editable?'Apply replaces leave on each working day in the range. Choose Clear leave to remove it.':'';
   const rows=leave.filter(l=>l.date>=rFrom&&l.date<=rTo&&isWork(l.date));
   $('leaveList').textContent=rows.length?rows.map(l=>l.date+' · '+l.person+' · '+H(l.minutes)).join('\n'):'';
   $('leaveList').style.whiteSpace='pre-line';
 }
+let leaveRequest=null,leaveResult=null;
+function showLeaveResult(){
+  const result=leaveResult;
+  const outside=result?.dates?.some(date=>date<rFrom||date>rTo);
+  $('leaveResult').textContent=(result?.text||'')+(outside?' Some dates are outside the report range.':'');
+  $('leaveResult').style.color=result?.error?'var(--bad)':'var(--ink)';
+  $('showLeaveDates').hidden=!outside;
+}
+function leaveMessage(text,error=false,dates=null){
+  leaveResult={text,error,dates};
+  showLeaveResult();
+}
+$('showLeaveDates').onclick=()=>{
+  if(!leaveResult?.dates)return;
+  rPreset='custom';rFrom=leaveResult.dates[0];rTo=leaveResult.dates.at(-1);
+  saveRange();
+};
+$('leaveForm').addEventListener('input',()=>{
+  if(!leaveRequest)leaveMessage('');
+});
 $('leaveFrom').addEventListener('change',()=>{$('leaveTo').value=$('leaveFrom').value});
 $('leaveForm').addEventListener('submit',async e=>{
   e.preventDefault();
-  if(!canEditLog()||leaveState!=='ready'||$('saveLeave').disabled)return;
+  if(!canEditLog()||leaveState!=='ready'||leaveRequest)return;
   const from=$('leaveFrom').value,to=$('leaveTo').value,person=$('leavePerson').value,minutes=+$('leaveMinutes').value;
   if(!from||!to||from.length!==10||to.length!==10||from>to||pd(to)-pd(from)>365*864e5){
-    toast('Choose a valid range of up to one year');return;
+    leaveMessage('Choose a valid range of up to one year.',true);return;
   }
   const dates=[];
   for(let s=from;;s=shift(s,1)){
     if(isWork(s))dates.push(s);
     if(s===to)break;
   }
-  if(!dates.length){toast('No working days in this range');return}
-  if(!confirm(`${minutes?'Set '+H(minutes)+' leave per working day':'Clear leave'} for ${person} from ${from} through ${to} (${plural(dates.length,'working day')})?`))return;
-  $('saveLeave').disabled=true;
+  if(!dates.length){
+    const reason=from===to&&HOL[from]?HOL[from]+' is a holiday.':'This range contains only weekends or holidays.';
+    leaveMessage(reason+' Choose a working day. No changes made.',true);return;
+  }
+  const saved=new Map(leave.filter(l=>l.person===person).map(l=>[l.date,l.minutes]));
+  const changed=dates.filter(date=>(saved.get(date)||0)!==minutes);
+  const label=person+' · '+dspan(from,to);
+  if(!changed.length){
+    leaveMessage(label+(minutes?' already has '+H(minutes)+' leave per working day.':' has no leave to clear.'),false,dates);return;
+  }
+  const action=minutes?'Set '+H(minutes)+' leave per working day':'Clear leave';
+  if(!confirm(`${action} for ${person} from ${from} through ${to}? ${plural(changed.length,'working day')} will change.`))return;
+  const request=leaveRequest={};
+  const button=$('saveLeave');
+  button.disabled=true;button.textContent='Saving…';
+  leaveMessage('Waiting for Firestore to confirm changes for '+label+'…');
   try{
-    await db.setLeave(person,dates,minutes);
-    toast('Leave updated'+(from<rFrom||to>rTo?' · Adjust the report dates to see the full range':''));
-  }catch(err){saveError(err)}finally{$('saveLeave').disabled=false}
+    await db.setLeave(person,changed,minutes);
+    if(request!==leaveRequest)return;
+    leaveMessage(label+' · '+(minutes?H(minutes)+' leave per working day saved.':'Leave cleared.')+' '+plural(changed.length,'working day')+' updated.',false,dates);
+  }catch(err){
+    if(request!==leaveRequest)return;
+    const denied=String(err?.code||'').endsWith('permission-denied');
+    leaveMessage(denied?'Firestore denied this change. Check Unplanned work edit access and the published leave rules.':
+      'Could not save leave ('+(err?.code||'connection error')+'). Check your connection and retry.',true);
+  }finally{
+    if(request===leaveRequest){
+      leaveRequest=null;button.disabled=false;button.textContent='Apply';
+    }
+  }
 });
 
 function periodFacts(){
@@ -1595,6 +1640,8 @@ function teardownSubs(){
   clearReminders();
   resetSprint();
   leave=[];leaveState='loading';
+  leaveRequest=leaveResult=null;showLeaveResult();
+  $('saveLeave').disabled=false;$('saveLeave').textContent='Apply';
   $('leaveForm').reset();$('capacityPlan').open=false;
   $('capacityRows').replaceChildren();$('leaveList').replaceChildren();
   $('capacityTitle').textContent=$('capacityNote').textContent='';

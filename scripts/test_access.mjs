@@ -159,6 +159,33 @@ try {
   await assertSucceeds(approve(permissions('view','view')));
   await assertFails(deleteDoc(ticket(applicant)));
   await assertSucceeds(approve(permissions('edit','edit',true)));
+  // Confirm that the server-only subscription used by Team capacity sees every commit.
+  const observed=[];
+  let resolveLeave;
+  const stopLeave=guestApi.collection('leave').onSnapshot(snapshot=>{
+    const value=snapshot.docs.find(d=>d.id==='Pengky_2026-12-23')?.data().minutes||0;
+    if(observed.at(-1)!==value){observed.push(value);resolveLeave?.(value)}
+  },err=>resolveLeave?.(err));
+  async function expectLeave(value){
+    if(observed.at(-1)===value)return;
+    let timer;
+    try{
+      const result=await new Promise(resolve=>{
+        resolveLeave=resolve;
+        timer=setTimeout(()=>resolve('No confirmed snapshot'),10000);
+      });
+      assert.equal(result,value);
+    }finally{clearTimeout(timer);resolveLeave=null}
+  }
+  try{
+    await expectLeave(0);
+    for(const minutes of [480,240,0]){
+      await guestApi.setLeave('Pengky',['2026-12-23'],minutes);
+      await expectLeave(minutes);
+    }
+    assert.deepEqual(observed,[0,480,240,0]);
+    console.log('PASS: leave listener confirmed full day, half day and clear');
+  }finally{stopLeave()}
   await assertFails(guestApi.setLeave('Unknown',['2027-01-04'],480));
   await assertFails(guestApi.setLeave('William',['2027-01-04'],481));
   await assertFails(guestApi.setLeave('William',['bad-date'],240));

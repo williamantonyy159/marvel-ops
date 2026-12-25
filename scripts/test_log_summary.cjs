@@ -110,15 +110,38 @@ async function run(){
   }
   range('.rfrom',from);range('.rto',to);range('.rfrom',from);
   const available=hours=>assert.ok(el('capacityTitle').textContent.includes('· '+hours+'h available'),el('capacityTitle').textContent);
-  async function apply(person,minutes,end=to){
+  async function apply(person,minutes,end=to,start=from){
     el('leavePerson').value=person;
-    el('leaveFrom').value=from;
+    el('leaveFrom').value=start;
     el('leaveTo').value=end;
     el('leaveMinutes').value=String(minutes);
     el('leaveForm').requestSubmit();
     await new Promise(resolve=>setImmediate(resolve));
   }
   available(96);
+  await apply('Pengky',480,'2027-01-06','2027-01-06');
+  assert.match(el('leaveResult').textContent,/Test holiday/);
+  const write=db.setLeave;
+  db.setLeave=async()=>{throw Object.assign(new Error(),{code:'permission-denied'})};
+  await apply('Pengky',480);
+  assert.match(el('leaveResult').textContent,/Firestore denied/);
+  assert.ok(!el('saveLeave').disabled);
+  available(96);
+  db.setLeave=write;
+  await apply('Pengky',480,'2027-01-11','2027-01-11');
+  assert.match(el('leaveResult').textContent,/outside/);
+  assert.ok(!el('showLeaveDates').hidden);
+  available(96);
+  el('showLeaveDates').click();
+  available(16);
+  assert.ok(el('showLeaveDates').hidden);
+  await apply('Pengky',480,'2027-01-11','2027-01-11');
+  assert.match(el('leaveResult').textContent,/already/);
+  await apply('Pengky',0,'2027-01-11','2027-01-11');
+  assert.match(el('leaveResult').textContent,/cleared/);
+  available(24);
+  range('.rfrom',from);range('.rto',to);
+  console.log('PASS: holiday, denial, outside range, show saved dates, duplicate and clear');
   await apply('Rani',480);
   assert.deepEqual([...days.values()].map(l=>l.date),[from,'2027-01-05','2027-01-07','2027-01-08']);
   available(64);

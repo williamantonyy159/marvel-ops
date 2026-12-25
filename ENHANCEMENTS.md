@@ -21,6 +21,8 @@ Open **Team capacity** in Unplanned work or Pulse. The report dates control the 
 
 Unplanned work editors can set 8h or 4h of leave per working day for any internal teammate. Select the person and inclusive dates, then choose **Apply**. Reapplying replaces the amount on matching days. Choose **Clear leave** to undo it. All users with Unplanned work access can see dates and hours. Leave reasons are never requested.
 
+After **Apply**, check the message below the form for confirmation, skipped dates or a Firestore error. If the leave dates fall outside the report, select **Show these dates** to switch the report to the affected period. Confirming the browser prompt starts a save. Only the Firestore acknowledgement confirms it.
+
 Each internal teammate starts with 8h per weekday excluding Indonesian public holidays. Personal leave reduces available hours without changing logged effort, check-in deadlines or the average effort per working day. When no hours are available, utilization is left blank. Excel's Summary tab compares filtered effort with available hours for the selected dates.
 
 ## Sprint performance
