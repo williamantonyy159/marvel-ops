@@ -356,6 +356,18 @@ textarea.in{min-height:70px;resize:vertical}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--bg)}
 .seg button{border:0;background:none;min-height:40px;padding:0 14px;font-weight:500;color:var(--mute)}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#sprintReport{margin:8px 0 32px;padding:18px;border:1px solid var(--line);border-radius:10px}
+#sprintReport .pg{margin:24px 0;row-gap:24px}
+#sprintReport h3{font-size:17px}
+#sprintReport summary{cursor:pointer}
+.sprintMetrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.sprintMetrics>div{background:var(--sunk);border-radius:8px;padding:14px;font-size:14px}
+.sprintMetrics strong{display:block;font-size:28px;letter-spacing:-.03em}
+.sprintMetrics small{font-size:13px;color:var(--mute)}
+.trendRows{max-height:225px;overflow:auto;padding-right:6px}
+.trendRows>div{display:grid;grid-template-columns:90px 1fr 35px;align-items:center;gap:12px;min-height:32px;font-size:14px}
+.trendRows b{text-align:right}
+@media(max-width:750px){.sprintMetrics{grid-template-columns:repeat(2,1fr)}#sprintReport{padding:10px}#sprintReport .tb{font-size:13px}}
 .pg{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:52px 56px}
 .pg>*{grid-column:span 6}
 .pg>.w8{grid-column:span 8}.pg>.w4{grid-column:span 4}
@@ -431,6 +443,19 @@ textarea.in{min-height:70px;resize:vertical}
 .nodata{color:var(--mute);font-size:14px;padding:24px 0;text-align:center}
 </style>
 <section class="view" id="v-pulse" hidden>
+  <section id="sprintReport" class="panel" hidden>
+    <div class="bar">
+      <h2>Sprint performance</h2>
+      <span class="sp"></span>
+      <div class="seg" id="trendPeriod" hidden>
+        <button type="button" id="trendWeek" aria-pressed="true">Weekly</button>
+        <button type="button" id="trendMonth" aria-pressed="false">Monthly</button>
+      </div>
+      <button class="btn" id="loadSprint" type="button">Load report</button>
+    </div>
+    <p class="lead" id="sprintStatus" role="status"></p>
+    <div id="sprintData"></div>
+  </section>
   <div class="pg" id="pgrid"></div>
 </section>
 
@@ -483,6 +508,7 @@ dialog h2 a{font-size:14px;color:var(--acc);font-weight:500}
 <script id="firebaseAdapter" src="firebaseDb.js?v=capacity1"></script>
 <script src="exporter.js?v=capacity1"></script>
 <script src="holidays.js"></script>
+<script src="sprint.js"></script>
 <script>
 {
 const CFG=window.MARVEL_OPS_CONFIG||{};
@@ -712,7 +738,9 @@ function presetRange(k){const t=pd(today()),d=new Date(t);const mon=x=>{x.setDat
   if(k==='lastweek'){mon(d);d.setDate(d.getDate()-7);const e=new Date(d);e.setDate(e.getDate()+6);return[ymd(d),ymd(e)]}
   if(k==='month')return[ymd(new Date(t.getFullYear(),t.getMonth(),1)),today()];
   if(k==='30d'){d.setDate(d.getDate()-29);return[ymd(d),today()]}
-  return[logs.map(l=>l.date).filter(Boolean).sort()[0]||today(),today()]}
+  const first=logs.map(l=>l.date).filter(Boolean).sort()[0]||today();
+  const start=k==='all'&&view==='pulse'&&sprint?.time?sprint.changes.reduce((s,c)=>c.date<s?c.date:s,first):first;
+  return[start,today()]}
 function applyPreset(){if(rPreset!=='custom')[rFrom,rTo]=presetRange(rPreset);if(!rFrom||!rTo)[rFrom,rTo]=presetRange('week');if(rFrom>rTo)[rFrom,rTo]=[rTo,rFrom]}
 const HOL=window.HOLIDAYS||{},HOLY=window.HOLIDAY_YEARS||[];
 const isWork=s=>{const w=pd(s).getDay();return w>0&&w<6&&!HOL[s]};
@@ -1184,7 +1212,116 @@ function dotMap(){
   return `<div class="dm" style="grid-template-columns:minmax(90px,130px) repeat(${STAGES.length},minmax(64px,1fr))"><span></span>${STAGES.map(s=>`<span class="h ${s.kind==='wait'?'wait':''}">${esc(s.l||s.k)}</span>`).join('')}
   ${ppl.map(p=>`<span class="rl" style="display:flex;gap:6px;align-items:center">${av(p.n)}${esc(p.s||p.n)}</span>${STAGES.map(s=>{const ts=act.filter(t=>t.pic===p.n&&t.status===s.k);return `<span class="cell ${s.kind==='wait'?'wait':''}">${ts.map(t=>{const h=health(t);return `<button class="tk ${h}" style="background:${HEALTH[h].c}" data-id="${esc(t.id)}" aria-label="${esc('#'+t.no+' '+HEALTH[h].l)}" data-tip="${esc('#'+t.no+' '+t.title+'\n'+HEALTH[h].l+' · '+hText(t,h))}"></button>`}).join('')}</span>`}).join('')}`).join('')}</div>
   <div class="leg">${['fresh','due','wait','blocked'].map(k=>`<span><i class="dot ${k}" style="background:${HEALTH[k].c}"></i>${HEALTH[k].l}</span>`).join('')}<span class="muted">Hatched columns = waiting on someone else. Tap a dot to open the ticket.</span></div>`}
+// Reviewers load a snapshot on demand. A session change invalidates pending pages.
+let sprint=null,monthly=false;
+function resetSprint(){
+  sprint=null;
+  $('sprintReport').hidden=true;
+  monthly=false;
+  $('sprintData').replaceChildren();
+  $('sprintStatus').textContent='';
+}
+function canReport(){return reviewQueue!==null&&canBoard&&canLog&&grants?.pulse}
+$('loadSprint').addEventListener('click',async()=>{
+  if(!canReport()||sprint?.loading)return;
+  const state=sprint={loading:true,changes:[]};
+  renderSprint();
+  try{
+    let cursor=null;
+    do{
+      const page=await db.activityPage(cursor,200);
+      if(state!==sprint||!canReport())return;
+      for(const event of page.events){
+        const move=SprintReport.transition(event,norm);
+        if(move)state.changes.push(move);
+      }
+      cursor=page.cursor;
+    }while(cursor);
+    state.changes.reverse();
+    state.time=new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+  }catch{
+    if(state!==sprint)return;
+    state.error=true;state.changes=[];
+  }
+  state.loading=false;
+  if(view==='pulse')render();
+});
+$('trendWeek').onclick=()=>{monthly=false;renderSprint()};
+$('trendMonth').onclick=()=>{monthly=true;renderSprint()};
+
+function renderSprint(){
+  if(!canReport()){resetSprint();return}
+  $('sprintReport').hidden=false;
+  const ready=sprint?.time;
+  $('loadSprint').disabled=!!sprint?.loading;
+  $('loadSprint').textContent=ready?'Refresh history':sprint?.error?'Retry':'Load report';
+  $('trendPeriod').hidden=!ready;
+  $('trendWeek').setAttribute('aria-pressed',!monthly);
+  $('trendMonth').setAttribute('aria-pressed',monthly);
+  const output=$('sprintData'),status=$('sprintStatus');
+  output.replaceChildren();
+  if(!ready){
+    status.textContent=sprint?.error?'Could not load ticket history. Try again.':sprint?.loading?'Reading activity history…':
+      'Reviewer only · Load recorded stage changes to see deliveries, cycle time and recurring delays.';
+    return;
+  }
+  const elapsed=(start,end)=>workdaysFrom(start,shift(end,-1));
+  const byId=new Map(tickets.map(t=>[t.id,t]));
+  const {deliveries,stages}=SprintReport.analyze(sprint.changes,byId,rFrom,rTo,elapsed);
+  const series=SprintReport.series(deliveries,rFrom,rTo,monthly);
+  const peak=series.reduce((n,b)=>Math.max(n,b.count),1);
+  const people=new Map();
+  for(const row of deliveries){
+    if(!people.has(row.person))people.set(row.person,[]);
+    people.get(row.person).push(row);
+  }
+  function average(rows){
+    const measured=rows.filter(r=>r.cycle!==null);
+    return measured.length?(measured.reduce((n,r)=>n+r.cycle,0)/measured.length).toFixed(1)+'d':'—';
+  }
+  const measured=deliveries.filter(d=>d.cycle!==null).length;
+  const {cap,min}=periodFacts(),remaining=cap-min;
+  const metric=(label,value,detail)=>`<div><span class="muted">${label}</span><strong>${value}</strong><small>${detail}</small></div>`;
+  const slow=stages.filter(s=>s.slow.size>=2);
+  status.textContent=`${rFrom} – ${rTo} · History loaded at ${sprint.time}. Refresh after ticket changes.`;
+  output.innerHTML=`<div class="sprintMetrics">
+    ${metric('Delivered',deliveries.length,'First recorded completion')}
+    ${metric('Average cycle',average(deliveries),measured+' of '+deliveries.length+' measured')}
+    ${metric('Recurring delays',slow.length,'Stages with 2+ slow tickets')}
+    ${metric(remaining<0?'Over capacity':'Left for sprint',leaveState==='ready'?H(Math.abs(remaining)):'—',H(min)+' unplanned') }
+    </div>
+    <div class="pg">
+      <section><h3>Delivery trend</h3><p class="unote">${monthly?'Calendar month':'Week starting Monday'} · Selected dates only</p>
+        <div class="trendRows">${series.slice().reverse().map(b=>`<div><span>${b.key}</span><span class="bars trk"><i style="width:${100*b.count/peak}%;background:var(--good)"></i></span><b>${b.count}</b></div>`).join('')}</div>
+      </section>
+      <section><h3>By developer</h3><p class="unote">Assigned at completion</p>
+        ${people.size?`<table class="tb"><thead><tr><th>Developer</th><th class="n">Delivered</th><th class="n">Avg cycle</th></tr></thead><tbody>
+        ${[...people].sort((a,b)=>b[1].length-a[1].length).map(([name,rows])=>`<tr><td>${esc(name)}</td><td class="n">${rows.length}</td><td class="n">${average(rows)}</td></tr>`).join('')}</tbody></table>`:'No recorded completions in this period.'}
+      </section>
+    </div>
+    ${deliveries.length?`<details class="unote" style="margin-bottom:24px">
+      <summary>View ${plural(deliveries.length,'delivered ticket')}</summary>
+      <div style="overflow:auto"><table class="tb"><thead><tr><th>Ticket</th><th>Developer</th><th>Delivered</th><th class="n">Cycle</th></tr></thead><tbody>
+      ${deliveries.slice().reverse().map(d=>{
+        const t=byId.get(d.id);
+        return `<tr><td><a href="${RM+encodeURIComponent(t.no||d.id)}" target="_blank" rel="noopener noreferrer">#${esc(t.no||d.id)}</a> ${esc(t.title)}</td>
+          <td>${esc(d.person)}</td><td>${esc(d.date)}</td><td class="n">${d.cycle===null?'Unknown start':d.cycle+'d'}</td></tr>`;
+      }).join('')}</tbody></table></div>
+    </details>`:''}
+    <h3>Time in stage</h3>
+    <p class="unote">Visits ending in this period. A slow ticket spent at least 3 working days in one visit.</p>
+    ${stages.length?`<table class="tb"><thead><tr><th>Stage</th><th class="n">Visits</th><th class="n">Average</th><th class="n">Slow tickets</th></tr></thead><tbody>
+    ${stages.map(s=>`<tr><td>${esc(s.name)}</td><td class="n">${s.count}</td><td class="n">${(s.total/s.count).toFixed(1)}d</td><td class="n" style="${s.slow.size>=2?'color:var(--warn-ink);font-weight:600':''}">${s.slow.size}</td></tr>`).join('')}</tbody></table>`:'No recorded stage exits with known start dates.'}
+    <details class="unote"><summary>How these figures are calculated</summary>
+      Each ticket counts once when it first moves to Complete or Closed. Deleted tickets and tickets created already complete are excluded.
+      Cycle time starts at the first known On Development entry. Missing starts are excluded from averages.
+      Durations count weekdays before the exit date, excluding public holidays. Same-day changes take zero days.
+      History before Activity was enabled may be missing. Remaining sprint capacity is available team time minus counted unplanned hours. Actual sprint effort is not logged.
+    </details>`;
+}
+
 function renderPulse(){
+  renderSprint();
   if(!canLog){$('pgrid').innerHTML='';return}
   const L=counted(inRange(rFrom,rTo));
   if(!L.length){$('pgrid').innerHTML=logReady?'<div class="empty" style="grid-column:1/-1">Nothing counted in this period. Choose a longer one above.</div>':'';return}
@@ -1308,6 +1445,7 @@ function loadFreshAdapter(){
 }
 
 function teardownSubs(){
+  resetSprint();
   leave=[];leaveState='loading';
   $('leaveForm').reset();$('capacityPlan').open=false;
   $('capacityRows').replaceChildren();$('leaveList').replaceChildren();

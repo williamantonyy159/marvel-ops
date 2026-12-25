@@ -7,7 +7,7 @@
 | High | Soft deletion and recovery | Implemented. The reviewer can restore the latest deletion from Activity. |
 | Medium | Automatic log attribution | Implemented for verified users with a matching name or a saved preference. |
 | Medium | Individual capacity planning | Implemented. Shared full-day and half-day leave adjusts individual and team hours. |
-| Medium | Sprint performance analytics | Open. Track delivery trends, cycle time and recurring bottlenecks from stage transitions. Current stages alone cannot reconstruct historical transitions. |
+| Medium | Sprint performance analytics | Implemented in Pulse for the reviewer. Load the report to see delivery trends, cycle time, stage delays and developer totals. |
 | Later | Automated reminders | Open. The board flags overdue check-ins. Developers do not receive automatic notifications. |
 | Later | Weekly management summary | Implemented on demand. In Pulse choose This week or Last week and select Copy management summary. |
 
@@ -23,10 +23,21 @@ Unplanned work editors can set 8h or 4h of leave per working day for any interna
 
 Each internal teammate starts with 8h per weekday excluding Indonesian public holidays. Personal leave reduces available hours without changing logged effort, check-in deadlines or the average effort per working day. When no hours are available, utilization is left blank. Excel's Summary tab compares filtered effort with available hours for the selected dates.
 
+## Sprint performance
+
+In **Pulse**, choose a range such as **Last 30 days**, then select **Load report** under **Sprint performance**. Switch between Monday-based weeks and calendar months. The first and last buckets include only selected dates. Expand the delivered tickets list to check the totals against Redmine.
+
+Only the reviewer can read Activity. Each load or refresh pages through the full Activity collection, including work log events. Only ticket stage changes are retained in memory for this session. Date and grouping changes reuse the same history. Refresh after edits. Existing Firestore permissions apply without a migration.
+
+- Each ticket still on the board or in its archive counts once at its first recorded transition to Complete or Closed. Review is a separate stage. Reopening, restoring or closing an already completed ticket adds no delivery. The assignee comes from the completion snapshot.
+- Cycle time runs from the earliest known On Development entry to delivery. Durations count working days including the entry date and excluding the exit date, skipping weekends and configured public holidays. Unknown starts are excluded from averages. Activity cannot reconstruct all earlier work.
+- Stage averages include completed visits ending in the period. Two distinct tickets spending at least three working days each in the same stage flag a recurring delay. In-progress visits are excluded.
+- Remaining sprint capacity equals team availability after leave minus counted unplanned work. Actual planned hours are not recorded.
+
 ## Sharing progress
 
 The combined summary requires Pulse and Sprint board access. It uses the selected date range for unplanned work and counts tickets currently in Review, Complete or Closed whose stage began in that range. A ticket that moved again only contributes to its latest stage. The active, waiting, overdue and blocked counts describe the board today. The original **Copy summary** still provides the detailed unplanned work report.
 
 ## Local verification
 
-Install jsdom with `npm install --no-save --package-lock=false jsdom@26` and run `node scripts/test_log_summary.cjs`. The test uses synthetic records and a mock Firebase adapter.
+Install jsdom with `npm install --no-save --package-lock=false jsdom@26` and run `node scripts/test_log_summary.cjs`. The test uses synthetic records and a mock Firebase adapter. Run `node scripts/test_sprint.cjs` for the standalone analytics checks.

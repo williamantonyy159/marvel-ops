@@ -67,6 +67,7 @@ async function submit(remember){
   assert.equal(saved.by,'Rani');
 }
 async function run(){
+  w.SprintReport=require('../sprint.js');
   w.eval([...w.document.scripts].at(-1).textContent);
   login('a','William Example');
   assert.equal(selected(),'William');
@@ -87,6 +88,7 @@ async function run(){
   assert.equal(selected(),'William');
   w.location.hash='pulse';
   w.dispatchEvent(new w.Event('hashchange'));
+  assert.ok(el('sprintReport').hidden);
   assert.ok(!el('copyManagement').hidden);
   el('copyManagement').click();
   await new Promise(resolve=>setImmediate(resolve));
@@ -141,6 +143,44 @@ async function run(){
   login('viewer',null,'none','view');
   assert.ok(el('leaveForm').hidden);
   available(0);
+  db.watchAccess=(_,fn)=>{fn(null);return ()=>{}};
+  db.watchQueue=fn=>{fn([]);return ()=>{}};
+  let pages=0;
+  db.activityPage=async cursor=>{
+    pages++;
+    return cursor?{events:[{kind:'tickets',recordId:'0',before:null,
+      after:{status:'On Development',statusSince:'2027-01-01'}}]}:
+      {cursor:'next',events:[{kind:'tickets',recordId:'0',before:{status:'On Development',statusSince:'2027-01-01'},
+        after:{status:'Closed',statusSince:'2027-01-08',pic:'Rani'}}]};
+  };
+  login('reviewer','Reviewer');
+  assert.ok(!el('sprintReport').hidden);
+  assert.equal(pages,0);
+  el('loadSprint').click();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(pages,2);
+  assert.match(el('sprintData').textContent,/4.0d/); // Jan 1, 4, 5 and 7
+  assert.match(el('sprintData').textContent,/Rani/);
+  assert.equal(el('sprintData').querySelector('a').textContent,'#1');
+  el('trendMonth').click();
+  assert.equal(w.document.querySelector('.trendRows span').textContent,'2027-01');
+  range('.rto','2027-01-07');
+  assert.match(el('sprintData').textContent,/No recorded completions/);
+  assert.equal(pages,2);
+  db.activityPage=async()=>{throw new Error('offline')};
+  el('loadSprint').click();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(el('loadSprint').textContent,'Retry');
+  let finish;
+  db.activityPage=()=>new Promise(resolve=>{finish=resolve});
+  el('loadSprint').click();
+  user=null;
+  onAuth(null);
+  finish({events:[]});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.ok(el('sprintReport').hidden);
+  assert.equal(el('sprintData').textContent,'');
+  console.log('PASS: reviewer history pages, working days, filters, retries and sign-out');
   console.log('PASS: full and half days, overlapping ranges, holidays, weekends, Excel, zero capacity and read-only access');
   console.log('PASS: account defaults, overrides, edits, management summary and board permissions');
 }
