@@ -8,7 +8,7 @@
 | Medium | Automatic log attribution | Implemented for verified users with a matching name or a saved preference. |
 | Medium | Individual capacity planning | Implemented. Shared full-day and half-day leave adjusts individual and team hours. |
 | Medium | Sprint performance analytics | Implemented in Pulse for the reviewer. Load the report to see delivery trends, cycle time, stage delays and developer totals. |
-| Later | Automated reminders | Open. The board flags overdue check-ins. Developers do not receive automatic notifications. |
+| Later | Automated reminders | Implemented. Board editors receive in-app check-in reminders and can opt into desktop alerts while the app is open. |
 | Later | Weekly management summary | Implemented on demand. In Pulse choose This week or Last week and select Copy management summary. |
 
 ## Logging work
@@ -34,10 +34,18 @@ Only the reviewer can read Activity. Each load or refresh pages through the full
 - Stage averages include completed visits ending in the period. Two distinct tickets spending at least three working days each in the same stage flag a recurring delay. In-progress visits are excluded.
 - Remaining sprint capacity equals team availability after leave minus counted unplanned work. Actual planned hours are not recorded.
 
+## Check-in reminders
+
+On **Sprint board**, expand the check-in reminder section. Editors can choose their board name under **Remind me for**, switch reminders off, or snooze until the next working day. A unique match from the signed-in display name or email suggests a name automatically. This preference is separate from the default work log handler and is saved per account in this browser.
+
+- On Development and SIT tickets need a check-in after two working days without an update. Active blocked tickets follow the same schedule even in a waiting stage. Missing check-ins are due immediately. Review, Complete and Closed are excluded.
+- Reminders open automatically on working days, excluding weekends and holidays in the app calendar. Selecting a ticket opens the normal check-in form. A successful update removes it from the due list once synced.
+- Desktop alerts require browser permission. On supported browsers, they show a count once per working day while Marvel Ops is open. They contain no ticket details. No messages are sent by email or chat, and closing the app stops checks.
+
 ## Sharing progress
 
 The combined summary requires Pulse and Sprint board access. It uses the selected date range for unplanned work and counts tickets currently in Review, Complete or Closed whose stage began in that range. A ticket that moved again only contributes to its latest stage. The active, waiting, overdue and blocked counts describe the board today. The original **Copy summary** still provides the detailed unplanned work report.
 
 ## Local verification
 
-Install jsdom with `npm install --no-save --package-lock=false jsdom@26` and run `node scripts/test_log_summary.cjs`. The test uses synthetic records and a mock Firebase adapter. Run `node scripts/test_sprint.cjs` for the standalone analytics checks.
+Install jsdom with `npm install --no-save --package-lock=false jsdom@26` and run `node scripts/test_log_summary.cjs`. The test uses synthetic records and a mock Firebase adapter. Run `node scripts/test_sprint.cjs` for the standalone analytics checks and `node scripts/test_reminders.cjs` for reminder scenarios with simulated dates and notifications.

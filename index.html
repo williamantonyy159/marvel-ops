@@ -185,6 +185,14 @@ header .sp{flex:1}
 
 <style>
 main{padding:20px 0 60px}
+#checkIns{margin-bottom:16px;border:1px solid var(--line);border-radius:8px;padding:10px 14px;font-size:14px}
+#checkIns.pending{border-left:4px solid var(--warn)}
+#checkIns summary{font-weight:600;cursor:pointer}
+#checkIns .bar{margin:12px 0 6px}
+#reminderRows{max-height:260px;overflow:auto}
+#reminderRows button{background:none;border:0;border-top:1px solid var(--line);width:100%;display:flex;justify-content:space-between;gap:6px 16px;flex-wrap:wrap;text-align:left;padding:10px 0;overflow-wrap:anywhere}
+#reminderRows button:hover{color:var(--good)}
+#reminderRows small{color:var(--mute);font-size:13px}
 .view[hidden]{display:none}
 .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
 .chip{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border-radius:6px;border:1px solid var(--line);background:var(--panel);font-weight:500;cursor:pointer;user-select:none}
@@ -217,6 +225,17 @@ details.closed summary{min-height:40px;display:flex;align-items:center;cursor:po
 .crow{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:14px;align-items:center;cursor:pointer}
 </style>
 <main><div class="wrap">
+<details id="checkIns" hidden>
+  <summary id="checkInSummary"></summary>
+  <div class="bar">
+    <label>Remind me for <select class="in" id="remindFor"></select></label>
+    <button class="btn" id="snooze" type="button">Snooze today</button>
+    <label id="desktopLabel"><input type="checkbox" id="desktopAlerts"> Desktop alerts while open</label>
+  </div>
+  <p class="unote" id="reminderNote"></p>
+  <div id="reminderRows"></div>
+</details>
+
 <details id="capacityPlan" class="panel" style="margin-bottom:20px" hidden>
   <summary id="capacityTitle" style="cursor:pointer;font-weight:600"></summary>
   <p class="unote" id="capacityNote"></p>
@@ -605,9 +624,12 @@ function logDefault(user){
   const saved=LS.get('by.'+user.uid,'');
   if(INTERNAL.includes(saved))return saved;
   // A name is a suggestion only. Never use it to grant access or identify the audit actor.
+  return rosterMatch(user,INTERNAL);
+}
+function rosterMatch(user,roster){
   const first=value=>String(value||'').trim().toLowerCase().split(/[\s._+@-]/)[0];
   const names=[first(user.displayName),first(user.email)];
-  const matches=INTERNAL.filter(n=>names.includes(n.toLowerCase()));
+  const matches=roster.filter(n=>names.includes(first(n)));
   return matches.length===1?matches[0]:'';
 }
 function resetComposer(entry=null){
@@ -677,6 +699,7 @@ function render(){
     updateConn();band();return;
   }
   const ok=allowedViews();
+  if(!canEditBoard()&&reminders)clearReminders();
   $('tabBoard').hidden=!ok.includes('board');
   $('tabUnpl').hidden=!ok.includes('unplanned');
   $('tabPulse').hidden=!ok.includes('pulse');
@@ -698,6 +721,7 @@ function render(){
   $('openLog').hidden=!canEditLog()||$('logf').classList.contains('open');
   $('unplBody').classList.toggle('readonly',!canEditLog());
   $('rangeBar').hidden=view==='board'||view==='access'||view==='activity'||!canLog;$('copySum').hidden=view!=='pulse';
+  if(canEditBoard())renderReminders();
   renderCapacity();
   $('copyManagement').hidden=view!=='pulse'||!canBoard;
   updateConn();
@@ -933,6 +957,129 @@ function band(){
 }
 
 /* board */
+// Per-account preferences on this device. Never use log attribution as a ticket assignment.
+const reminderNames=PEOPLE.map(p=>p.n);
+$('remindFor').innerHTML='<option value="">Choose a person</option>'+
+  reminderNames.map(n=>`<option>${esc(n)}</option>`).join('')+'<option value="off">Off</option>';
+let reminders=null;
+function clearReminders(){
+  reminders?.alert?.close();
+  reminders=null;
+  $('checkIns').hidden=true;
+  $('checkIns').open=false;
+  $('checkInSummary').textContent=$('reminderNote').textContent='';
+  $('reminderRows').replaceChildren();
+  $('remindFor').value='';
+  $('desktopAlerts').checked=false;
+}
+function reminderSession(user){
+  const key='reminders.'+user.uid;
+  const guess=rosterMatch(user,reminderNames);
+  const saved=LS.get(key+'.person',guess);
+  return {key,person:reminderNames.includes(saved)||saved==='off'?saved:'',
+    snooze:LS.get(key+'.snooze',''),desktop:LS.get(key+'.desktop',false)===true,opened:''};
+}
+function renderReminders(){
+  const user=auth?.currentUser();
+  if(!canEditBoard()||!user?.emailVerified){clearReminders();return}
+  if(!reminders||reminders.key!=='reminders.'+user.uid){
+    clearReminders();
+    reminders=reminderSession(user);
+  }
+  const state=reminders,person=state.person,day=today();
+  const active=reminderNames.includes(person);
+  const paused=state.snooze===day;
+  const due=active?tickets.filter(t=>{
+    if(t.pic!==person||isClosed(t))return false;
+    if(t.blocked)return !t.updatedOn||wdays(t.updatedOn)>=2;
+    return health(t)==='due';
+  }).sort((a,b)=>Number(!!b.blocked)-Number(!!a.blocked)||(a.updatedOn||'').localeCompare(b.updatedOn||'')):[];
+  const notify=due.length>0&&isWork(day)&&!paused;
+  const box=$('checkIns');
+  box.hidden=view!=='board'&&!notify;
+  box.classList.toggle('pending',notify);
+  const title=!active?(person==='off'?'Check-in reminders off':'Set up check-in reminders'):
+    `${person} · ${plural(due.length,'check-in')} due`+(paused?' · snoozed':!isWork(day)?' · non-working day':'');
+  $('checkInSummary').textContent=title;
+  $('remindFor').value=person;
+  $('snooze').hidden=!active||!isWork(day)||(!due.length&&!paused);
+  $('snooze').textContent=paused?'Resume reminders':'Snooze today';
+  $('desktopLabel').hidden=!active||!window.Notification||!window.isSecureContext;
+  $('desktopAlerts').checked=state.desktop;
+  $('reminderNote').textContent=active?
+    'Development, SIT and blocked tickets need a check-in after two working days or if never updated. Select a ticket to check in.':
+    'Choose your board name to receive reminders on this device.';
+  $('reminderRows').innerHTML=due.map(t=>`<button type="button" data-ticket="${esc(t.id)}">
+    <span><b>#${esc(t.no)}</b> ${esc(t.title)}</span>
+    <small>${t.blocked?'Blocked · ':''}${esc(slabel(t.status))} · ${t.updatedOn?plural(wdays(t.updatedOn),'working day')+' since check-in':'No check-in'}</small>
+  </button>`).join('');
+  if(!notify){
+    state.alert?.close();state.alert=null;
+    if(state.opened)box.open=false;
+    state.opened='';
+    return;
+  }
+  if(state.opened!==day){box.open=true;state.opened=day}
+  if(!state.desktop||window.Notification?.permission!=='granted'||state.sent===day||LS.get(state.key+'.sent','')===day)return;
+  try{
+    const alert=new Notification('Marvel Ops',{body:plural(due.length,'ticket')+' due for check-in',tag:'marvel-check-ins'});
+    state.alert=alert;
+    state.sent=day;
+    LS.set(state.key+'.sent',day);
+    alert.onclick=()=>{
+      if(reminders===state&&canEditBoard()){
+        window.focus();box.open=true;box.scrollIntoView({block:'center'});
+      }
+      alert.close();
+    };
+  }catch{setDesktop(false);toast('Desktop alerts unavailable. In-app reminders are still on.')}
+}
+$('reminderRows').addEventListener('click',e=>{
+  const id=e.target.closest('[data-ticket]')?.dataset.ticket;
+  if(canEditBoard()&&id&&tickets.some(t=>t.id===id&&t.pic===reminders?.person))openT(id);
+});
+$('remindFor').addEventListener('change',e=>{
+  if(!reminders)return;
+  reminders.alert?.close();reminders.alert=null;
+  reminders.person=e.target.value;
+  reminders.opened=reminders.snooze='';
+  LS.set(reminders.key+'.person',reminders.person);
+  LS.set(reminders.key+'.snooze','');
+  if(!reminderNames.includes(reminders.person))setDesktop(false);
+  renderReminders();
+});
+$('snooze').onclick=()=>{
+  if(!reminders)return;
+  reminders.snooze=reminders.snooze===today()?'':today();
+  LS.set(reminders.key+'.snooze',reminders.snooze);
+  renderReminders();
+};
+function setDesktop(on){
+  reminders.desktop=on;
+  LS.set(reminders.key+'.desktop',on);
+  $('desktopAlerts').checked=on;
+  if(!on){reminders.alert?.close();reminders.alert=null}
+}
+$('desktopAlerts').addEventListener('change',async e=>{
+  const state=reminders;
+  if(!state)return;
+  if(!e.target.checked){setDesktop(false);return}
+  let allowed=false;
+  try{allowed=await Notification.requestPermission()==='granted'}catch{}
+  if(state!==reminders||!e.target.checked)return;
+  setDesktop(allowed);
+  if(!allowed)toast('Desktop alerts are blocked. In-app reminders are still on.');
+  renderReminders();
+});
+let reminderDay=today();
+function checkNewDay(){
+  if(reminderDay===today())return;
+  reminderDay=today();
+  if(canEditBoard())render();
+}
+setInterval(checkNewDay,60000);
+document.addEventListener('visibilitychange',checkNewDay);
+
 function renderBoard(){
   const counts={};tickets.filter(t=>!isClosed(t)).forEach(t=>counts[t.pic]=(counts[t.pic]||0)+1);
   $('picBar').innerHTML=`<button class="chip np" aria-pressed="${!pic}" data-p="">Everyone</button>`+PEOPLE.map(p=>`<button class="chip" aria-pressed="${pic===p.n}" data-p="${esc(p.n)}" data-tip="${esc((counts[p.n]||0)+' open tickets (not archived)')}">${av(p.n)}${esc(p.s||p.n)} <span class="muted">${counts[p.n]||0}</span></button>`).join('')+`<button class="chip np" id="devOnly" aria-pressed="${devOnly}" data-tip="Hide the waiting stages and show only On Development and SIT">Dev stages only</button><span style="flex:1"></span><button class="btn" id="copyT" type="button">Copy for Sheets</button><button class="btn" id="exportT" type="button">Export Excel</button><button class="btn pri" id="newT" type="button">+ Ticket</button>`;
@@ -1445,6 +1592,7 @@ function loadFreshAdapter(){
 }
 
 function teardownSubs(){
+  clearReminders();
   resetSprint();
   leave=[];leaveState='loading';
   $('leaveForm').reset();$('capacityPlan').open=false;
