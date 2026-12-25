@@ -1,0 +1,147 @@
+// npm install --no-save --package-lock=false jsdom@26
+// node scripts/test_log_summary.cjs
+const assert = require('node:assert/strict');
+const {readFileSync} = require('node:fs');
+const {JSDOM} = require('jsdom');
+const html = readFileSync(__dirname + '/../index.html', 'utf8');
+const {window:w} = new JSDOM(html, {url:'https://example.test/#unplanned', runScripts:'outside-only'});
+const el = id => w.document.getElementById(id);
+const selected = () => w.document.querySelector('input[name=l_by]:checked')?.value;
+w.CSS = {escape:String}; // Test record IDs contain digits only.
+w.HTMLDialogElement.prototype.close = () => {};
+w.HTMLElement.prototype.scrollIntoView = () => {};
+w.localStorage.setItem('mops.by', '"Pengky"');
+w.MARVEL_OPS_CONFIG = {firebaseConfig:{apiKey:'demo', projectId:'demo'}};
+w.firebase = {};
+let user, onAuth, copied, saved;
+w.navigator.clipboard = {writeText:async text => {copied=text}};
+const auth = {currentUser:()=>user, onAuthStateChanged:fn=>{onAuth=fn}};
+const days = new Map();
+let publishLeave;
+w.confirm=()=>true;
+w.HOLIDAYS={'2027-01-06':'Test holiday'};
+const db = {
+  setLeave(person,dates,minutes){
+    for(const date of dates){
+      const id=person+'_'+date;
+      if(minutes)days.set(id,{date,person,minutes});
+      else days.delete(id);
+    }
+    publishLeave();
+  },
+  restoreActivity(){},
+  watchAccess(account, fn){
+    fn({email:account.email,status:'approved',permissions:{board:account.board,unplanned:account.unplanned,pulse:true}});
+    return ()=>{};
+  },
+  collection(name){
+    if(name==='leave')return {onSnapshot(fn){
+      publishLeave=()=>fn({docs:Array.from(days,([id,row])=>({id,data:()=>row}))});
+      publishLeave();
+      return ()=>{};
+    }};
+    const rows = name==='tickets'
+      ? [{no:'1',status:'Complete',statusSince:el('l_date').value},{no:'2',status:'SIT',blocked:true}]
+      : [{by:'Pengky',desc:'Example',type:'Other',minutes:60,date:el('l_date').value}];
+    return {onSnapshot(fn){
+      fn({docs:rows.map((row,i)=>({id:String(i),data:()=>row}))});
+      return ()=>{};
+    }};
+  },
+  doc(){return {set:async row=>{saved=row}}}
+};
+w.FirebaseDb = {createFirebaseAdapter:()=>({auth,db})};
+function login(uid,displayName,board='view',unplanned='edit'){
+  user={uid,email:uid+'@example.test',emailVerified:true,displayName,board,unplanned};
+  onAuth(user);
+}
+async function submit(remember){
+  el('openLog').click();
+  el('l_desc').value='Example';
+  el('l_by_Rani').click();
+  el('l_type_0').click();
+  el('l_min_30').click();
+  el('rememberBy').checked=remember;
+  el('logf').requestSubmit();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(saved.by,'Rani');
+}
+async function run(){
+  w.eval([...w.document.scripts].at(-1).textContent);
+  login('a','William Example');
+  assert.equal(selected(),'William');
+  await submit(false);
+  assert.equal(selected(),'William');
+  await submit(true);
+  assert.equal(selected(),'Rani');
+  w.document.querySelector('#logList tr.e').click();
+  assert.equal(selected(),'Pengky');
+  assert.ok(el('rememberByLabel').hidden);
+  el('cancelEdit').click();
+  assert.equal(selected(),'Rani');
+  login('unknown','Unknown');
+  assert.equal(selected(),undefined);
+  login('william.example','Rani');
+  assert.equal(selected(),undefined);
+  login('william.example',null);
+  assert.equal(selected(),'William');
+  w.location.hash='pulse';
+  w.dispatchEvent(new w.Event('hashchange'));
+  assert.ok(!el('copyManagement').hidden);
+  el('copyManagement').click();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.match(copied,/Complete · 1/);
+  assert.match(copied,/1 blocked/);
+  assert.match(copied,/1 request, 1h/);
+  assert.doesNotMatch(copied,/Pengky|Example/);
+  copied=null;
+  login('a','William Example','none');
+  assert.equal(selected(),'Rani');
+  assert.ok(el('copyManagement').hidden);
+  el('copyManagement').click();
+  assert.equal(copied,null);
+  const from='2027-01-04',to='2027-01-10';
+  function range(selector,date){
+    const input=w.document.querySelector(selector);
+    input.value=date;
+    input.dispatchEvent(new w.Event('change',{bubbles:true}));
+  }
+  range('.rfrom',from);range('.rto',to);range('.rfrom',from);
+  const available=hours=>assert.ok(el('capacityTitle').textContent.includes('· '+hours+'h available'),el('capacityTitle').textContent);
+  async function apply(person,minutes,end=to){
+    el('leavePerson').value=person;
+    el('leaveFrom').value=from;
+    el('leaveTo').value=end;
+    el('leaveMinutes').value=String(minutes);
+    el('leaveForm').requestSubmit();
+    await new Promise(resolve=>setImmediate(resolve));
+  }
+  available(96);
+  await apply('Rani',480);
+  assert.deepEqual([...days.values()].map(l=>l.date),[from,'2027-01-05','2027-01-07','2027-01-08']);
+  available(64);
+  await apply('Rani',240,from);
+  available(68);
+  const exporter=require('../exporter.js'),xlsx=require('../vendor/xlsx.full.min.js');
+  let rows;
+  w.MarvelExporter={exportUnplannedExcel(opts){
+    const {workbook}=exporter.buildUnplannedWorkbook(xlsx,opts);
+    const data=xlsx.write(workbook,{type:'buffer',bookType:'xlsx'});
+    rows=xlsx.utils.sheet_to_json(xlsx.read(data).Sheets.Summary,{header:1});
+    return {exported:true,rowCount:1,filename:'test.xlsx'};
+  }};
+  el('exportLog').click();
+  assert.equal(rows.find(row=>row[0]==='Team hours available')[1],68);
+  assert.deepEqual(rows.at(-1).slice(0,3),['Rani',28,4]);
+  await apply('Rani',0);
+  available(96);
+  for(const person of ['Pengky','William','Rani'])await apply(person,480);
+  available(0);
+  assert.doesNotMatch(el('capacityRows').textContent,/NaN|Infinity/);
+  login('viewer',null,'none','view');
+  assert.ok(el('leaveForm').hidden);
+  available(0);
+  console.log('PASS: full and half days, overlapping ranges, holidays, weekends, Excel, zero capacity and read-only access');
+  console.log('PASS: account defaults, overrides, edits, management summary and board permissions');
+}
+run().finally(()=>w.close());

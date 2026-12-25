@@ -141,6 +141,16 @@ service cloud.firestore {
       allow write: if can('board', ['edit']) && recorded('tickets', ticketId);
     }
 
+    match /leave/{id} {
+      allow read: if can('unplanned', ['view', 'edit']);
+      allow delete: if can('unplanned', ['edit']);
+      allow create, update: if can('unplanned', ['edit'])
+        && request.resource.data.keys().hasOnly(['person', 'date', 'minutes'])
+        && request.resource.data.person in ['Pengky', 'William', 'Rani']
+        && request.resource.data.date.matches('[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])')
+        && request.resource.data.minutes in [240, 480]
+        && id == request.resource.data.person + '_' + request.resource.data.date;
+    }
     match /unplanned/{entryId} {
       allow read: if can('unplanned', ['view', 'edit']);
       allow write: if can('unplanned', ['edit']) && recorded('unplanned', entryId);

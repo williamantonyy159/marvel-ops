@@ -111,3 +111,11 @@ Open `http://localhost:5173` and verify these checks:
 3. In GitHub, open **Settings**, then **Pages**. Set **Source** to **Deploy from a branch**, pick `main` and `/ (root)`, and click **Save**.
 4. Confirm `<your-github-username>.github.io` is listed in Firebase Authentication under **Settings** and **Authorized domains**.
 5. Share the GitHub Pages URL with the team. Verify each account sees only its assigned tabs.
+
+## Shared leave and capacity
+
+Deploy the updated Firestore rules before publishing the matching page, Firebase adapter and exporter. Reload open sessions. No migration is required. An empty `leave` collection means everyone is available on working days. If the listener fails, the page flags base hours, disables leave editing and omits capacity from Excel.
+
+Each `leave/{person}_{YYYY-MM-DD}` document contains only `person`, `date` and `minutes` (240 or 480). Keep the internal roster in the rules and page aligned. Read and write permissions follow Unplanned work. Clearing leave deletes the selected records. Leave changes do not appear in the ticket and work log Activity feed.
+
+Run the Firestore rules tests above. For the synthetic UI and workbook tests, install jsdom with `npm install --no-save --package-lock=false jsdom@26` and run `node scripts/test_log_summary.cjs`.

@@ -217,6 +217,21 @@ details.closed summary{min-height:40px;display:flex;align-items:center;cursor:po
 .crow{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:14px;align-items:center;cursor:pointer}
 </style>
 <main><div class="wrap">
+<details id="capacityPlan" class="panel" style="margin-bottom:20px" hidden>
+  <summary id="capacityTitle" style="cursor:pointer;font-weight:600"></summary>
+  <p class="unote" id="capacityNote"></p>
+  <table class="tb"><thead><tr><th>Person</th><th class="n">Leave</th><th class="n">Available</th><th class="n">Unplanned</th></tr></thead><tbody id="capacityRows"></tbody></table>
+  <form id="leaveForm" class="bar" style="margin-top:16px" hidden>
+    <label>Person <select class="in" id="leavePerson" required></select></label>
+    <label>From <input class="in" id="leaveFrom" type="date" required></label>
+    <label>Through <input class="in" id="leaveTo" type="date" required></label>
+    <label>Leave per day <select class="in" id="leaveMinutes"><option value="480">Full day · 8h</option><option value="240">Half day · 4h</option><option value="0">Clear leave</option></select></label>
+    <button class="btn pri" id="saveLeave">Apply</button>
+  </form>
+  <p class="unote" id="leaveHint" aria-live="polite"></p>
+  <div id="leaveList"></div>
+</details>
+
 
 <section class="view" id="v-board">
   <div class="bar" id="picBar"></div>
@@ -288,7 +303,9 @@ textarea.in{min-height:70px;resize:vertical}
     <h2 id="cTitle">What pulled you off the sprint?</h2>
     <div class="muted" id="cSub">Date and time fill in for you.</div>
     <div style="margin-top:16px"><label class="lab" for="l_desc">What was it</label><input class="in big" id="l_desc" placeholder="e.g. Patching status BPAY jadi success" aria-describedby="e_desc"><p class="err" id="e_desc" hidden>Say what the request was.</p></div>
-    <fieldset class="fs"><legend>Who handled it</legend><div class="chips" id="byChips"></div><p class="err" id="e_by" hidden>Choose who handled it.</p></fieldset>
+    <fieldset class="fs"><legend>Who handled it</legend><div class="chips" id="byChips"></div><p class="err" id="e_by" hidden>Choose who handled it.</p>
+      <label id="rememberByLabel" class="muted" hidden><input type="checkbox" id="rememberBy"> Use this person as my default on this device</label>
+    </fieldset>
     <fieldset class="fs"><legend>What kind</legend><div class="chips" id="typeChips"></div><p class="err" id="e_type" hidden>Choose the kind of work.</p></fieldset>
     <fieldset class="fs"><legend>How long did you actually work on it (effort, not waiting time)</legend><div class="chips" id="minChips"></div>
       <div style="display:flex;gap:8px;align-items:center;margin-top:8px"><input class="in" id="l_minc" type="number" min="1" inputmode="numeric" placeholder="or type minutes" style="max-width:180px"><span class="muted" id="minRead"></span></div><p class="err" id="e_min" hidden>Choose or type how long it took.</p></fieldset>
@@ -463,8 +480,8 @@ dialog h2 a{font-size:14px;color:var(--acc);font-weight:500}
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="vendor/xlsx.full.min.js"></script>
 <script src="config.js"></script>
-<script id="firebaseAdapter" src="firebaseDb.js?v=recovery1"></script>
-<script src="exporter.js"></script>
+<script id="firebaseAdapter" src="firebaseDb.js?v=capacity1"></script>
+<script src="exporter.js?v=capacity1"></script>
 <script src="holidays.js"></script>
 <script>
 {
@@ -494,7 +511,7 @@ const HEALTH={fresh:{l:'Fresh',c:'var(--good)',ink:'#fff'},due:{l:'Check-in due'
 const MINS=[[15,'15m'],[30,'30m'],[60,'1h'],[120,'2h'],[240,'4h'],[480,'1 day']];
 const QUP=['SIT: On Progress','UAT: fixing findings','Waiting for user feedback','Waiting sign off','Deploy request submitted'];
 const RM='https://simashelpdesk.simasjiwa.co.id/issues/';
-const DAY=8*60, TEAMDAY=DAY*3;
+const DAY=8*60, TEAMDAY=DAY*INTERNAL.length;
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -557,10 +574,21 @@ $('t_status').innerHTML=[...STAGES.map(s=>`<option value="${esc(s.k)}">${esc(s.l
 $('qup').innerHTML=QUP.map(q=>`<button type="button">${esc(q)}</button>`).join('');
 $('qup').addEventListener('click',e=>{if(e.target.tagName==='BUTTON')$('t_update').value=e.target.textContent});
 
-function resetComposer(keepBy){
-  const by=keepBy?document.querySelector('input[name=l_by]:checked')?.value:LS.get('by','');
+function logDefault(user){
+  if(!user?.uid||!user.emailVerified)return '';
+  const saved=LS.get('by.'+user.uid,'');
+  if(INTERNAL.includes(saved))return saved;
+  // A name is a suggestion only. Never use it to grant access or identify the audit actor.
+  const first=value=>String(value||'').trim().toLowerCase().split(/[\s._+@-]/)[0];
+  const names=[first(user.displayName),first(user.email)];
+  const matches=INTERNAL.filter(n=>names.includes(n.toLowerCase()));
+  return matches.length===1?matches[0]:'';
+}
+function resetComposer(entry=null){
+  const by=entry?entry.by:logDefault(auth?.currentUser());
+  $('rememberByLabel').hidden=!!entry;
   $('logf').reset();
-  if(by&&$('l_by_'+by))$('l_by_'+by).checked=true;
+  if(INTERNAL.includes(by))$('l_by_'+by).checked=true;
   $('l_date').value=today();
   const n=new Date();$('l_time').value=pad(n.getHours())+':'+pad(n.getMinutes());
   editLog=null;$('logf').classList.remove('editing');$('cTitle').textContent='What pulled you off the sprint?';$('cSub').textContent='Date and time fill in for you.';
@@ -612,7 +640,7 @@ function updateConn(){
   $('conn').textContent='Checking access…';
 }
 function render(){
-  applyPreset();syncRange();DR=[];$('rangeBar').hidden=true;
+  applyPreset();syncRange();DR=[];$('capacityPlan').hidden=true;$('rangeBar').hidden=true;
   $('tabActivity').hidden=$('tabAccess').hidden=!reviewQueue;
   $('v-activity').hidden=!reviewQueue||view!=='activity';
   if($('v-activity').hidden&&activity){activity=null;$('activityRows').replaceChildren()}
@@ -644,6 +672,8 @@ function render(){
   $('openLog').hidden=!canEditLog()||$('logf').classList.contains('open');
   $('unplBody').classList.toggle('readonly',!canEditLog());
   $('rangeBar').hidden=view==='board'||view==='access'||view==='activity'||!canLog;$('copySum').hidden=view!=='pulse';
+  renderCapacity();
+  $('copyManagement').hidden=view!=='pulse'||!canBoard;
   updateConn();
   band();
   if(view==='activity'){if(!activity)loadActivity();return}
@@ -705,7 +735,7 @@ const inRange=(from,to)=>logs.filter(l=>l.date>=from&&l.date<=to);
 // entries longer than a working day are usually elapsed time; leave them out of totals until someone confirms them
 const longQ=l=>(+l.minutes||0)>DAY&&!l.longOk;
 const counted=L=>L.filter(l=>!longQ(l));
-$('rangeBar').innerHTML=`<div class="seg">${PRESETS.map(([k,l])=>`<button type="button" data-preset="${k}">${l}</button>`).join('')}</div><label>From <input type="date" class="rfrom"></label><label>To <input type="date" class="rto"></label><span class="sp"></span><button class="btn" type="button" id="copySum">Copy summary</button>`;
+$('rangeBar').innerHTML=`<div class="seg">${PRESETS.map(([k,l])=>`<button type="button" data-preset="${k}">${l}</button>`).join('')}</div><label>From <input type="date" class="rfrom"></label><label>To <input type="date" class="rto"></label><span class="sp"></span><button class="btn" type="button" id="copySum">Copy summary</button><button class="btn" type="button" id="copyManagement" hidden>Copy management summary</button>`;
 function syncRange(){const b=$('rangeBar');b.querySelectorAll('[data-preset]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.preset===rPreset));const f=b.querySelector('.rfrom'),t=b.querySelector('.rto');if(document.activeElement!==f)f.value=rFrom;if(document.activeElement!==t)t.value=rTo;f.max=rTo;t.min=rFrom}
 function saveRange(){LS.set('range',{p:rPreset,f:rFrom,t:rTo});shown=25;render()}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-preset]');if(!b)return;rPreset=b.dataset.preset;saveRange()});
@@ -722,8 +752,61 @@ const plural=(n,w)=>n+' '+w+(n===1?'':'s');
 const typeParts=E=>TYPES.map(t=>({t,m:sum(E.filter(l=>l.type===t.n))}));
 const typeTip=E=>typeParts(E).filter(p=>p.m).map(p=>p.t.n+': '+H(p.m)).join('\n');
 const bars=(E,max,trk)=>`<span class="bars${trk?' trk':''}">${typeParts(E).filter(p=>p.m).map(p=>`<i style="width:${p.m/max*100}%;background:var(${p.t.v})"></i>`).join('')}</span>`;
+// A person/date has a single shared leave record, even after overlapping edits.
+let leave=[],leaveState='loading';
+function capacity(from,to,wd=workdaysFrom(from,to)){
+  const off=new Map(INTERNAL.map(name=>[name,0]));
+  for(const {person,date,minutes} of leave){
+    if(date>=from&&date<=to&&ymd(pd(date))===date&&isWork(date)&&off.has(person))
+      off.set(person,off.get(person)+minutes);
+  }
+  const people=INTERNAL.map(name=>({name,leave:off.get(name),available:wd*DAY-off.get(name)}));
+  return {people,total:people.reduce((n,p)=>n+p.available,0)};
+}
+$('leavePerson').innerHTML=INTERNAL.map(n=>`<option>${esc(n)}</option>`).join('');
+function renderCapacity(){
+  $('capacityPlan').hidden=!canLog||!['pulse','unplanned'].includes(view);
+  if($('capacityPlan').hidden)return;
+  const {people,total}=capacity(rFrom,rTo),L=counted(inRange(rFrom,rTo));
+  const ready=leaveState==='ready',editable=canEditLog()&&ready;
+  $('capacityTitle').textContent=`Team capacity · ${H(total)} available`+(ready?'':' · leave '+leaveState);
+  $('capacityNote').textContent=`${dspan(rFrom,rTo)} · 8h per person each working day. Weekends and public holidays are excluded. `+
+    (ready?'Unplanned work is shown as a share of available hours.':'All capacity figures currently exclude personal leave.');
+  $('capacityRows').innerHTML=people.map(p=>{
+    const m=sum(L.filter(l=>l.by===p.name));
+    return `<tr><td>${esc(p.name)}</td><td class="n">${ready?H(p.leave):'–'}</td><td class="n">${H(p.available)}</td><td class="n">${H(m)}${p.available?' · '+pct(m,p.available):''}</td></tr>`;
+  }).join('');
+  $('leaveForm').hidden=!editable;
+  if(!$('leaveFrom').value)$('leaveFrom').value=$('leaveTo').value=today();
+  $('leaveHint').textContent=editable?'Apply replaces leave on each working day in the range. Choose Clear leave to remove it.':'';
+  const rows=leave.filter(l=>l.date>=rFrom&&l.date<=rTo&&isWork(l.date));
+  $('leaveList').textContent=rows.length?rows.map(l=>l.date+' · '+l.person+' · '+H(l.minutes)).join('\n'):'';
+  $('leaveList').style.whiteSpace='pre-line';
+}
+$('leaveFrom').addEventListener('change',()=>{$('leaveTo').value=$('leaveFrom').value});
+$('leaveForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  if(!canEditLog()||leaveState!=='ready'||$('saveLeave').disabled)return;
+  const from=$('leaveFrom').value,to=$('leaveTo').value,person=$('leavePerson').value,minutes=+$('leaveMinutes').value;
+  if(!from||!to||from.length!==10||to.length!==10||from>to||pd(to)-pd(from)>365*864e5){
+    toast('Choose a valid range of up to one year');return;
+  }
+  const dates=[];
+  for(let s=from;;s=shift(s,1)){
+    if(isWork(s))dates.push(s);
+    if(s===to)break;
+  }
+  if(!dates.length){toast('No working days in this range');return}
+  if(!confirm(`${minutes?'Set '+H(minutes)+' leave per working day':'Clear leave'} for ${person} from ${from} through ${to} (${plural(dates.length,'working day')})?`))return;
+  $('saveLeave').disabled=true;
+  try{
+    await db.setLeave(person,dates,minutes);
+    toast('Leave updated'+(from<rFrom||to>rTo?' · Adjust the report dates to see the full range':''));
+  }catch(err){saveError(err)}finally{$('saveLeave').disabled=false}
+});
+
 function periodFacts(){
-  const A=inRange(rFrom,rTo),L=counted(A),min=sum(L),wd=workdaysFrom(rFrom,rTo),cap=wd*TEAMDAY;
+  const A=inRange(rFrom,rTo),L=counted(A),min=sum(L),wd=workdaysFrom(rFrom,rTo),cap=capacity(rFrom,rTo,wd).total;
   const pr=prevRange(),first=logs.reduce((a,l)=>l.date&&l.date<a?l.date:a,'9999');let prev=null;
   if(pr&&first<=pr[0]){const P=counted(inRange(...pr));prev={span:dspan(...pr),L:P,min:sum(P),wd:workdaysFrom(...pr)}}
   return{A,L,min,wd,cap,prev,long:A.filter(longQ)}}
@@ -764,11 +847,11 @@ function pulseBand(){
   return `${holidayBar()}<div class="rep"><div><b class="big-n">${H(min)}</b>
   <p class="main">of unplanned work from ${plural(L.length,'request')}, ${dspan(rFrom,rTo)}.${cap?` That is <b>${pct(min,cap)}</b> of the team’s time.`:''}</p>
   ${paceBox(f)}</div>
-  <div><div class="cap"><div class="sbar">${typeParts(L).filter(p=>p.m).map(p=>`<i style="flex:${p.m} 0 0;background:var(${p.t.v})"></i>`).join('')}${max>min?`<i style="flex:${max-min} 0 0"></i>`:''}</div>${min>cap?`<span class="mark" style="left:${cap/max*100}%"></span>`:''}</div>
-  <div class="axis"><span style="left:0">0h</span>${min>cap?`<span class="r" style="left:${cap/max*100}%">team time ${Math.round(cap/60)}h</span>`:`<span class="r" style="left:100%">team time ${Math.round(cap/60)}h</span>`}</div>
+  <div><div class="cap"><div class="sbar">${typeParts(L).filter(p=>p.m).map(p=>`<i style="flex:${p.m} 0 0;background:var(${p.t.v})"></i>`).join('')}${max>min?`<i style="flex:${max-min} 0 0"></i>`:''}</div>${cap&&min>cap?`<span class="mark" style="left:${cap/max*100}%"></span>`:''}</div>
+  <div class="axis"><span style="left:0">0h</span>${cap&&min>cap?`<span class="r" style="left:${cap/max*100}%">team time ${Math.round(cap/60)}h</span>`:`<span class="r" style="left:100%">team time ${Math.round(cap/60)}h</span>`}</div>
   <table class="tb"><thead><tr><th>Kind of work</th><th class="n">Requests</th><th class="n">Hours</th><th class="n">Share</th>${prev?`<th class="n">vs ${esc(prev.span)}</th>`:''}</tr></thead><tbody>${TYPES.map(t=>{const E=L.filter(l=>l.type===t.n),m=sum(E);return `<tr><td><span class="kind"><i class="dot" style="background:var(${t.v})"></i>${E.length?`<button type="button" class="lk" data-dr="${dr(t.n,l=>l.type===t.n)}">${t.n}</button>`:t.n}</span></td><td class="n sub">${E.length}</td><td class="n">${H(m)}</td><td class="n sub">${pct(m,min)}</td>${prev?`<td class="n sub">${diffText(m,sum(prev.L.filter(l=>l.type===t.n)))}</td>`:''}</tr>`}).join('')}</tbody></table>
   <div class="rnote">${cmp?`<p>${esc(cmp)}</p>`:''}
-  <p class="note">${cap?`Team time is ${Math.round(cap/60)}h: ${plural(wd,'working day')} × ${INTERNAL.length} people × 8h.${paceFacts(f)?.live&&HOLY.includes(+rTo.slice(0,4))?'':' '+esc(holidayNote(rFrom,rTo))} Leave is not taken out.`:'There are no working days in this period.'}</p>
+  <p class="note">${leaveState!=='ready'?'Personal leave '+leaveState+'. Showing base hours.':wd?`Team time is ${H(cap)} after deducting ${H(wd*TEAMDAY-cap)} of leave over ${plural(wd,'working day')}.${paceFacts(f)?.live&&HOLY.includes(+rTo.slice(0,4))?'':' '+esc(holidayNote(rFrom,rTo))}`:'There are no working days in this period.'}</p>
   ${long.length?`<p class="note"><button type="button" class="lk" data-dr="${dr('Not counted: over 8h',longQ)}">${long.length} ${long.length>1?'entries':'entry'} (${H(sum(long))})</button> left out for being over 8h.</p>`:''}</div></div></div>`}
 function logBand(){
   const{L,min,long}=periodFacts();
@@ -895,7 +978,7 @@ function buckets(from,to,weekly){const out=[];const d=pd(from),e=pd(to);if(weekl
 // average pace for one column: hours per working day, times 5 for a week
 function avgPace(L,from,to,weekly){const wd=workdaysFrom(from,to);return wd?sum(L)/wd*(weekly?5:1):0}
 // what the whole team could work in one column; a holiday week has fewer days
-const colCap=(b,weekly)=>(weekly?workdaysFrom(b.s,b.end):HOL[b.s]?0:1)*TEAMDAY;
+const colCap=(b,weekly)=>capacity(b.s<rFrom?rFrom:b.s,weekly&&b.end>rTo?rTo:b.end).total;
 // this week and this month are drawn to their end, so the holidays still ahead can be seen
 const chartEnd=()=>rPreset==='week'?shift(rFrom,6):rPreset==='month'?shift(ymd(new Date(pd(rFrom).getFullYear(),pd(rFrom).getMonth()+1,1)),-1):rTo;
 function colChart(L,from,to,weekly){
@@ -909,9 +992,9 @@ function colChart(L,from,to,weekly){
   const runs=[];bs.forEach((b,i)=>{const c=colCap(b,weekly),l=runs.at(-1);if(l&&l.c===c)l.n++;else runs.push({c,i,n:1})});
   const caps=runs.filter(r=>r.c).map(r=>`<div class="capc" style="left:${r.i/n*100}%;width:${r.n/n*100}%;bottom:${r.c/ymax*100}%"></div>`).join('');
   const lab=(b,i)=>n<=10?b.lab:weekly?(i%every?'':b.lab):pd(b.s).getDay()===1?pd(b.s).toLocaleDateString('en-GB',{day:'numeric',month:'short'}):'';
-  return `<div class="cc">${grid.map(v=>`<div class="gl" style="bottom:${v*60/ymax*100}%"><span>${v}h</span></div>`).join('')}${avg?`<div class="avgl" style="bottom:${avg/ymax*100}%"></div>`:''}<div class="cols">${bs.map(b=>{const name=weekly?'Week of '+b.lab:fd(b.s),hs=holidaysIn(b.s,b.end),cp=colCap(b,weekly),off=!weekly&&hs.length,t=name+'\n'+(hs.length?(weekly?plural(hs.length,'public holiday')+', '+H(cp)+' of team time':'Public holiday: '+HOL[hs[0]])+'\n':'')+(b.E.length?plural(b.E.length,'request')+', '+H(b.tot)+(cp?' ('+pct(b.tot,cp)+' of the team’s '+(weekly?'week':'day')+')':'')+'\n'+typeTip(b.E):b.s>today()?'Still to come':'Nothing logged');
+  return `<div class="cc">${grid.map(v=>`<div class="gl" style="bottom:${v*60/ymax*100}%"><span>${v}h</span></div>`).join('')}${avg?`<div class="avgl" style="bottom:${avg/ymax*100}%"></div>`:''}<div class="cols">${bs.map(b=>{const name=weekly?'Week of '+b.lab:fd(b.s),hs=holidaysIn(b.s,b.end),cp=colCap(b,weekly),off=!weekly&&hs.length,t=name+'\n'+H(cp)+' available\n'+(hs.length?(weekly?plural(hs.length,'public holiday'):'Public holiday: '+HOL[hs[0]])+'\n':'')+(b.E.length?plural(b.E.length,'request')+', '+H(b.tot)+(cp?' ('+pct(b.tot,cp)+' of the team’s '+(weekly?'week':'day')+')':'')+'\n'+typeTip(b.E):b.s>today()?'Still to come':'Nothing logged');
     if(off&&!b.E.length)return `<div class="c hol" role="img" aria-label="${esc(t.replace(/\n/g,', '))}" data-tip="${esc(t)}">${n<=10?'<em><span>Holiday</span></em>':''}</div>`;
-    return `<button type="button" class="c${off?' hol':''}" tabindex="-1" ${b.E.length?`data-dr="${dr(name,l=>l.date>=b.s&&l.date<=b.end)}"`:'disabled'} aria-label="${esc(t.replace(/\n/g,', '))}" data-tip="${esc(t)}">${typeParts(b.E).filter(p=>p.m).map(p=>`<i style="height:calc(${p.m/ymax*100}% - 2px);background:var(${p.t.v})"></i>`).join('')}${b.tot&&(n<=7||b.tot===top)?`<span class="v" style="bottom:${b.tot/ymax*100}%">${H(b.tot)}</span>`:''}</button>`}).join('')}</div>${caps}<div class="capl" style="bottom:${capM/ymax*100}%"><span>full team ${weekly?'week':'day'} ${H(capM)} (${INTERNAL.length} people × ${weekly?40:8}h)${weekly&&bs.some(b=>holidaysIn(b.s,b.end).length)?', less in holiday weeks':''}</span></div></div>
+    return `<button type="button" class="c${off?' hol':''}" tabindex="-1" ${b.E.length?`data-dr="${dr(name,l=>l.date>=b.s&&l.date<=b.end)}"`:'disabled'} aria-label="${esc(t.replace(/\n/g,', '))}" data-tip="${esc(t)}">${typeParts(b.E).filter(p=>p.m).map(p=>`<i style="height:calc(${p.m/ymax*100}% - 2px);background:var(${p.t.v})"></i>`).join('')}${b.tot&&(n<=7||b.tot===top)?`<span class="v" style="bottom:${b.tot/ymax*100}%">${H(b.tot)}</span>`:''}</button>`}).join('')}</div>${caps}<div class="capl" style="bottom:${capM/ymax*100}%"><span>before leave · full team ${weekly?'week':'day'} ${H(capM)} (${INTERNAL.length} people × ${weekly?40:8}h)${weekly&&bs.some(b=>holidaysIn(b.s,b.end).length)?', less in holiday weeks':''}</span></div></div>
   <div class="cx" aria-hidden="true">${bs.map((b,i)=>`<span class="${b.s<=today()&&today()<=b.end?'td':''}">${esc(lab(b,i))}</span>`).join('')}</div>`;
 }
 
@@ -943,8 +1026,7 @@ $('logList').addEventListener('click',e=>{if(e.target.closest('a'))return;const 
 $('band').addEventListener('click',async e=>{if(!canEditLog())return;const k=e.target.closest('[data-ok]');if(k){try{await db.doc('unplanned/'+k.dataset.ok).update({longOk:true});toast('Confirmed. It now counts in the totals')}catch(err){saveError(err)}return}const b=e.target.closest('.wl');if(!b)return;const l=logs.find(x=>x.id===b.dataset.log);if(!l)return;if(view!=='unplanned')location.hash='unplanned';setTimeout(()=>editEntry(l),60)});
 function editEntry(l){
   if(!canEditLog())return;
-  resetComposer();editLog=l;
-  if($('l_by_'+l.by))$('l_by_'+l.by).checked=true;
+  resetComposer(l);editLog=l;
   const ti=TYPES.findIndex(t=>t.n===l.type);if(ti>=0)$('l_type_'+ti).checked=true;
   $('l_desc').value=l.desc||'';
   if($('l_min_'+l.minutes))$('l_min_'+l.minutes).checked=true;else $('l_minc').value=l.minutes||'';
@@ -956,7 +1038,7 @@ function editEntry(l){
   $('logf').scrollIntoView({block:'start'});$('l_desc').focus({preventScroll:true});
 }
 // after an edit, go back to the row it started from
-function leaveEdit(id){resetComposer(true);openForm(false);setTimeout(()=>{const r=id&&document.querySelector(`.log tr[data-id="${CSS.escape(id)}"]`);if(r){r.scrollIntoView({block:'center'});r.querySelector('.d').focus({preventScroll:true})}},30)}
+function leaveEdit(id){resetComposer();openForm(false);setTimeout(()=>{const r=id&&document.querySelector(`.log tr[data-id="${CSS.escape(id)}"]`);if(r){r.scrollIntoView({block:'center'});r.querySelector('.d').focus({preventScroll:true})}},30)}
 $('cancelEdit').addEventListener('click',()=>leaveEdit(editLog?.id));
 $('delLog').addEventListener('click',async()=>{if(!canEditLog()||!editLog)return;const b=$('delLog');if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap again to delete';setTimeout(()=>{b.dataset.armed='';b.textContent='Delete'},3000);return}
   try{await db.doc('unplanned/'+editLog.id).delete();toast('Entry deleted. The reviewer can restore it from Activity.');leaveEdit()}catch(err){saveError(err)}});
@@ -969,11 +1051,13 @@ $('logf').addEventListener('submit',async e=>{
   if(miss.length){({desc:$('l_desc'),by:$('l_by_'+INTERNAL[0]),type:$('l_type_0'),min:$('l_minc')})[miss[0]].focus();return}
   const sp=parseFloat($('l_sp').value);
   const d={date:$('l_date').value||today(),by,type,desc,minutes,ticket:digits($('l_ticket').value),reqBy:$('l_req').value.trim(),reqTime:$('l_time').value,urgent:$('l_urg').checked,status:document.querySelector('input[name=l_st]:checked')?.value||'Done',delayed:digits($('l_delayed').value),sp:isNaN(sp)?null:sp,appFix:$('l_fix').value,notes:$('l_notes').value.trim()};
-  LS.set('by',by);
+  const rememberUid=!editLog&&$('rememberBy').checked?auth.currentUser()?.uid:null;
   const btn=$('logBtn');btn.disabled=true;
   try{
     if(editLog){await db.doc('unplanned/'+editLog.id).update(d);const id=editLog.id;toast('Entry updated');leaveEdit(id)}
-    else{const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);await db.doc('unplanned/'+id).set({...d,ts:Date.now()});toast(`<i>+${H(minutes)}</i> logged for ${esc(by)}`);leaveEdit()}
+    else{const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);await db.doc('unplanned/'+id).set({...d,ts:Date.now()});
+      if(rememberUid&&rememberUid===auth.currentUser()?.uid)LS.set('by.'+rememberUid,by);
+      toast(`<i>+${H(minutes)}</i> logged for ${esc(by)}`);leaveEdit()}
   }catch(err){saveError(err)}finally{btn.disabled=false}
 });
 const TSVH=['Date','Ticket no.','Ticket link','Type','Description','Handled by','Minutes spent','Hours spent','Story points','Urgent','Request time','Requested by','Status','Delayed ticket no.','Delayed ticket link','Root cause / notes','App fix could remove it?'];
@@ -991,7 +1075,7 @@ $('exportLog').addEventListener('click',()=>{
   const L=filteredLogs();
   const res=window.MarvelExporter.exportUnplannedExcel({
     filtered:L,all:logs,from:rFrom,to:rTo,isFiltered:L.length!==logs.length,
-    rmBase:RM,types:TYPES,internalPeople:INTERNAL,longQ
+    rmBase:RM,types:TYPES,internalPeople:INTERNAL,longQ,capacity:leaveState==='ready'?capacity(rFrom,rTo):null
   });
   if(!res.exported){toast('Nothing to export for this filter');return}
   toast(`Exported ${res.rowCount} rows to <i>${esc(res.filename)}</i>${res.format==='csv'?' (CSV fallback)':''}`);
@@ -1023,11 +1107,12 @@ const heatLv=(v,mx)=>Math.min(4,Math.max(1,Math.ceil(v/mx*4)));
 const heat=lv=>`background:var(--h${lv});color:var(--hi${lv})`;
 const ramp=w=>`<div class="ramp">Fewer ${w} <i class="z"></i>${[1,2,3,4].map(i=>`<i style="background:var(--h${i})"></i>`).join('')} More</div>`;
 function peopleHeat(L,wd){
-  const cap=wd*DAY,names=[...new Set([...INTERNAL,...L.map(l=>l.by).filter(Boolean)])];
+  const available=new Map(capacity(rFrom,rTo,wd).people.map(p=>[p.name,p.available]));
+  const names=[...new Set([...INTERNAL,...L.map(l=>l.by).filter(Boolean)])];
   const rows=names.map(p=>{const E=L.filter(l=>l.by===p);return{p,E,m:sum(E),parts:typeParts(E)}}).sort((a,b)=>b.m-a.m),mx=Math.max(1,...rows.flatMap(r=>r.parts.map(x=>x.m))),tot=sum(L);
   return `<p class="lead"><b>${esc(rows[0].p)}</b> handled the most: ${H(rows[0].m)}, or ${pct(rows[0].m,tot)} of the total.</p>
-  <table class="hp"><thead><tr><th></th>${TYPES.map(t=>`<th scope="col" title="${t.n}"><i class="dot" style="background:var(${t.v})"></i>${t.s}</th>`).join('')}<th class="tot">Total</th></tr></thead><tbody>${rows.map(r=>`<tr><th scope="row">${r.E.length?`<button type="button" class="lk" data-dr="${dr('Handled by '+r.p,l=>l.by===r.p)}">${esc(r.p)}</button>`:esc(r.p)}</th>${r.parts.map(({t,m})=>{const n=r.E.filter(l=>l.type===t.n).length,nm=r.p+', '+t.n.toLowerCase();return m?`<td><button type="button" style="${heat(heatLv(m,mx))}" data-dr="${dr(nm,l=>l.by===r.p&&l.type===t.n)}" aria-label="${esc(nm)}, ${H(m)}" data-tip="${esc(nm+'\n'+plural(n,'request')+', '+H(m))}">${H(m)}</button></td>`:'<td class="z"></td>'}).join('')}<td class="tot">${H(r.m)}${cap?`<small>${pct(r.m,cap)}</small>`:''}</td></tr>`).join('')}</tbody></table>${ramp('hours')}
-  ${cap?`<p class="unote">The % is how much of each person’s ${Math.round(cap/60)}h of working time it took.</p>`:''}`}
+  <table class="hp"><thead><tr><th></th>${TYPES.map(t=>`<th scope="col" title="${t.n}"><i class="dot" style="background:var(${t.v})"></i>${t.s}</th>`).join('')}<th class="tot">Total</th></tr></thead><tbody>${rows.map(r=>`<tr><th scope="row">${r.E.length?`<button type="button" class="lk" data-dr="${dr('Handled by '+r.p,l=>l.by===r.p)}">${esc(r.p)}</button>`:esc(r.p)}</th>${r.parts.map(({t,m})=>{const n=r.E.filter(l=>l.type===t.n).length,nm=r.p+', '+t.n.toLowerCase();return m?`<td><button type="button" style="${heat(heatLv(m,mx))}" data-dr="${dr(nm,l=>l.by===r.p&&l.type===t.n)}" aria-label="${esc(nm)}, ${H(m)}" data-tip="${esc(nm+'\n'+plural(n,'request')+', '+H(m))}">${H(m)}</button></td>`:'<td class="z"></td>'}).join('')}<td class="tot">${H(r.m)}${available.get(r.p)?`<small>${pct(r.m,available.get(r.p))} of ${H(available.get(r.p))}</small>`:''}</td></tr>`).join('')}</tbody></table>${ramp('hours')}
+  <p class="unote">Percentages use each person’s available hours.</p>`}
 const reqKey=l=>(l.reqBy||'').trim().toLowerCase();
 // the same job logged twice often differs only by a policy or ticket number
 const jobKey=l=>{const k=String(l.desc||'').toLowerCase().replace(/\S*\d\S*/g,' ').replace(/[^\p{L}]+/gu,' ').trim();return k.length>3?k:String(l.desc||'').toLowerCase().trim()};
@@ -1061,9 +1146,31 @@ function delayedTable(L){
   const G=groupBy(L.filter(l=>l.delayed),l=>l.delayed);
   if(!G.length)return '<div class="nodata">No entry names a delayed ticket. Fill in “Sprint ticket it delayed” when logging.</div>';
   return `<table class="tb"><thead><tr><th>Sprint ticket</th><th class="n">Interruptions</th><th class="n">Hours</th></tr></thead><tbody>${G.slice(0,8).map(r=>{const t=tickets.find(x=>x.no===r.k||x.id===r.k);return `<tr><td><button type="button" class="lk" data-dr="${dr('Delayed #'+r.k,l=>l.delayed===r.k)}">#${esc(r.k)}${t?' '+esc(t.title):''}</button>${t?`<div class="unote">${esc(slabel(t.status))}, ${esc(pname(t.pic))}</div>`:''}</td><td class="n sub">${r.E.length}</td><td class="n">${H(r.m)}</td></tr>`}).join('')}</tbody></table>${G.length>8?`<p class="unote">${G.length-8} more tickets, ${H(sum(G.slice(8).flatMap(r=>r.E)))}.</p>`:''}`}
+function managementSummary(board,f,from,to){
+  const c=boardHealth(board);
+  const active=board.length-c.done.length;
+  const entered=status=>c.done.filter(t=>t.status===status&&t.statusSince>=from&&t.statusSince<=to).length;
+  const lines=[
+    `Marvel Ops · ${from} to ${to}`,
+    'Tickets that entered their current stage during this period',
+    ARCH.map(status=>`${status} · ${entered(status)}`).join('  |  '),
+    `Board today (${today()}) · ${active} active, ${c.wait.length} waiting, ${c.due.length} check-ins due, ${c.blocked.length} blocked`,
+    '',
+    `Unplanned work · ${plural(f.L.length,'request')}, ${H(f.min)}`+(leaveState!=='ready'?' (leave unavailable)':f.cap?` (${pct(f.min,f.cap)} of ${H(f.cap)} available)`:' (0h available)'),
+    ...typeParts(f.L).filter(p=>p.m).map(p=>`- ${p.t.n} · ${H(p.m)}`)
+  ];
+  if(f.long.length)lines.push(`Excluded pending confirmation · ${plural(f.long.length,'item')}, ${H(sum(f.long))}`);
+  return lines.join('\n');
+}
+$('copyManagement').addEventListener('click',async()=>{
+  if(view!=='pulse'||!canBoard||!canLog)return;
+  const text=managementSummary(tickets,periodFacts(),rFrom,rTo);
+  try{await navigator.clipboard.writeText(text);toast('Management summary copied')}
+  catch{toast('Copy was blocked by the browser')}
+});
 $('copySum').addEventListener('click',async()=>{
   const f=periodFacts(),{L,min,cap}=f,ln=(t,a)=>a.length?['',t,...a.map(x=>'- '+x)]:[];
-  const txt=[`Unplanned work, ${dspan(rFrom,rTo)}`,`${H(min)} from ${plural(L.length,'request')}, ${cap?`${pct(min,cap)} of team time (${Math.round(cap/60)}h).`:'no working days in this period.'}`,...(paceFacts(f)?['Pace: '+paceText(paceFacts(f))+'.']:[]),compareText(f),
+  const txt=[`Unplanned work, ${dspan(rFrom,rTo)}`,`${H(min)} from ${plural(L.length,'request')}, ${leaveState!=='ready'?'leave unavailable.':cap?`${pct(min,cap)} of team time (${H(cap)}).`:'0h available.'}`,...(paceFacts(f)?['Pace: '+paceText(paceFacts(f))+'.']:[]),compareText(f),
     ...ln('By kind',typeParts(L).filter(p=>p.m).map(p=>`${p.t.n}: ${H(p.m)} (${pct(p.m,min)})`)),
     ...ln('By person',groupBy(L,l=>l.by).map(r=>`${r.k}: ${H(r.m)}`)),
     ...ln('Top requesters',groupBy(L,reqKey).slice(0,5).map(r=>`${r.k?commonest(r.E.map(l=>l.reqBy.trim())):'No name given'}: ${H(r.m)}, ${plural(r.E.length,'request')}`)),
@@ -1201,6 +1308,10 @@ function loadFreshAdapter(){
 }
 
 function teardownSubs(){
+  leave=[];leaveState='loading';
+  $('leaveForm').reset();$('capacityPlan').open=false;
+  $('capacityRows').replaceChildren();$('leaveList').replaceChildren();
+  $('capacityTitle').textContent=$('capacityNote').textContent='';
   activity=null;
   $('activityRows').replaceChildren();
   $('activityCount').textContent='';
@@ -1379,6 +1490,12 @@ function subscribeCollections(){
   }
 
   if(MODE!=='board'&&grants.unplanned!=='none'){
+    unsubs.push(db.collection('leave').onSnapshot(s=>{
+      leave=s.docs.map(d=>d.data()).sort((a,b)=>a.date.localeCompare(b.date));
+      leaveState='ready';route();
+    },()=>{
+      leave=[];leaveState='unavailable';route();
+    }));
     unsubs.push(db.collection('unplanned').onSnapshot(s=>{
       canLog=true;logReady=true;
       logs=s.docs.map(d=>({id:d.id,...d.data()}));
@@ -1452,11 +1569,11 @@ async function boot(){
   const create=()=>window.FirebaseDb?.createFirebaseAdapter?.(window.firebase,CFG.firebaseConfig);
   try{
     let adapter=create();
-    if(!adapter?.db?.restoreActivity){
+    if(!adapter?.db?.restoreActivity||!adapter?.db?.setLeave){
       await loadFreshAdapter();
       adapter=create();
     }
-    if(!adapter?.db?.restoreActivity)throw new Error('Incompatible Firebase adapter');
+    if(!adapter?.db?.restoreActivity||!adapter?.db?.setLeave)throw new Error('Incompatible Firebase adapter');
     auth=adapter.auth;
     db=adapter.db;
   }catch{

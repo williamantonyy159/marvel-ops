@@ -172,6 +172,16 @@
           updatedAt: sdk.firestore.FieldValue.serverTimestamp()
         });
       },
+      setLeave(person, dates, minutes) {
+        const batch = firestore.batch();
+        for (const date of dates) {
+          const ref = firestore.collection('leave').doc(person + '_' + date);
+          if (minutes === 0) batch.delete(ref);
+          else batch.set(ref, {person, date, minutes});
+        }
+        return batch.commit();
+      },
+
       collection(name) {
         const ref = firestore.collection(name);
         return {

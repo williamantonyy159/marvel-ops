@@ -145,6 +145,10 @@ try {
       await (board==='edit'?assertSucceeds:assertFails)(guestApi.doc('tickets/test').update({title:'Changed'}));
       await (unplanned==='none'?assertFails:assertSucceeds)(getDocs(logs(applicant)));
       const write=unplanned==='edit'?assertSucceeds:assertFails;
+      await (unplanned==='none'?assertFails:assertSucceeds)(getDocs(collection(applicant,'leave')));
+      await write(guestApi.setLeave('Rani',['2027-01-04','2027-01-05'],480));
+      await write(guestApi.setLeave('Rani',['2027-01-04'],240));
+      await write(guestApi.setLeave('Rani',['2027-01-04','2027-01-05'],0));
       const fresh='unplanned/new-'+board+'-'+unplanned;
       await write(guestApi.doc(fresh).set({minutes:10}));
       await write(guestApi.doc('unplanned/test').update({longOk:true}));
@@ -155,6 +159,12 @@ try {
   await assertSucceeds(approve(permissions('view','view')));
   await assertFails(deleteDoc(ticket(applicant)));
   await assertSucceeds(approve(permissions('edit','edit',true)));
+  await assertFails(guestApi.setLeave('Unknown',['2027-01-04'],480));
+  await assertFails(guestApi.setLeave('William',['2027-01-04'],481));
+  await assertFails(guestApi.setLeave('William',['bad-date'],240));
+  const leave={person:'William',date:'2027-01-04',minutes:240};
+  await assertFails(setDoc(doc(applicant,'leave/duplicate'),leave));
+  await assertFails(setDoc(doc(applicant,'leave/William_2027-01-04'),{...leave,reason:'private'}));
   await assertFails(guestApi.activityPage());
   await guestApi.doc('tickets/test').update({status:'SIT'});
   await guestApi.doc('tickets/test').delete();

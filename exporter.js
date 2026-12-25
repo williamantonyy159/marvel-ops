@@ -172,6 +172,15 @@
       rows.push([strCell(r.req), numCell(r.count), numCell(r.mins), numCell(roundHours(r.mins)), strCell('')]);
     }
 
+    if (opts.capacity) {
+      rows.push([strCell('Team hours available'), numCell(opts.capacity.total / 60)]);
+      rows.push(['Person', 'Leave (h)', 'Available (h)', 'Filtered hours', 'Utilization %'].map(strCell));
+      for (const p of opts.capacity.people) {
+        const used = sumMin(counted.filter(l => l.by === p.name));
+        rows.push([strCell(p.name), numCell(p.leave / 60), numCell(p.available / 60),
+          numCell(roundHours(used)), p.available ? numCell(Math.round(1000 * used / p.available) / 10) : strCell('')]);
+      }
+    }
     return buildSheetFromCells(XLSX, ['Metric', 'Value', 'Minutes', 'Hours', 'Share %'], rows);
   }
 
