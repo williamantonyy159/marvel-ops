@@ -19,7 +19,7 @@ w.HTMLElement.prototype.scrollIntoView = () => {};
 w.localStorage.setItem('mops.by', '"Pengky"');
 w.MARVEL_OPS_CONFIG = {firebaseConfig:{apiKey:'demo', projectId:'demo'}};
 w.firebase = {};
-let user, onAuth, copied, saved;
+let user, onAuth, copied, saved, undoCount=0;
 w.navigator.clipboard = {writeText:async text => {copied=text}};
 const auth = {currentUser:()=>user, onAuthStateChanged:fn=>{onAuth=fn}};
 const days = new Map();
@@ -54,7 +54,10 @@ const db = {
       return ()=>{};
     }};
   },
-  doc(){return {set:async row=>{saved=row}}}
+  doc(){return {
+    set:async row=>{saved=row},
+    update:async()=>({kind:'unplanned',recordId:'0',uid:user.uid,expires:Date.now()+10000,undo:async()=>{undoCount++}})
+  }}
 };
 w.FirebaseDb = {createFirebaseAdapter:()=>({auth,db})};
 function login(uid,displayName,board='view',unplanned='edit'){
@@ -150,7 +153,25 @@ async function run(){
   assert.ok(el('duplicateLog').hidden);
   el('cancelEdit').click();
   assert.equal(selected(),'Rani');
+  async function editMinutes(){
+    w.document.querySelector('#logList tr.e').click();
+    el('l_min_30').click();
+    el('logf').requestSubmit();
+    await new Promise(resolve=>setImmediate(resolve));
+  }
+  await editMinutes();
+  const undo=el('undoTray').querySelector('button');
+  assert.equal(undo.textContent,'Undo');
+  undo.click();
+  undo.click();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(undoCount,1);
+  assert.equal(el('undoTray').childElementCount,0);
+  await editMinutes();
+  assert.equal(el('undoTray').childElementCount,1);
   login('unknown','Unknown');
+  assert.equal(el('undoTray').childElementCount,0);
+  console.log('PASS: undo is single-use and cleared when switching accounts');
   assert.equal(selected(),undefined);
   login('william.example','Rani');
   assert.equal(selected(),undefined);
