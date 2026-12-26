@@ -1,0 +1,40 @@
+name: Publish Firestore rules
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [firestore.rules]
+
+permissions: {}
+concurrency:
+  group: production-firestore-rules
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && github.repository_id == '1505391609'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Authenticate with Google Cloud
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
+        id: auth
+        with:
+          project_id: marvel-ops-4d6c2
+          workload_identity_provider: projects/106278506685/locations/global/workloadIdentityPools/marvel-gh/providers/github
+          service_account: marvel-rules@marvel-ops-4d6c2.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_lifetime: 300s
+          create_credentials_file: false
+      - name: Verify and publish
+        env:
+          RULES_TOKEN: ${{ steps.auth.outputs.access_token }}
+          BEFORE: ${{ github.event.before }}
+        run: python3 scripts/publish_rules.py
