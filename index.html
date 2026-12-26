@@ -331,7 +331,10 @@ textarea.in{min-height:70px;resize:vertical}
   <form class="composer" id="logf" autocomplete="off" novalidate>
     <div class="formTitle"><h2 id="cTitle">Log work</h2><button type="button" id="foldLog" class="btn" title="Collapse form and keep changes" aria-label="Collapse form and keep changes">−</button></div>
     <div class="muted" id="cSub"></div>
-    <div style="margin-top:16px"><label class="lab" for="l_desc">Description</label><input class="in big" id="l_desc" placeholder="Describe the request" aria-describedby="e_desc"><p class="err" id="e_desc" hidden>Say what the request was.</p></div>
+    <div style="margin-top:16px"><div class="descHeader"><label class="lab" for="l_desc">Description</label>
+      <button type="button" class="lk" id="duplicateLog" hidden>Duplicate previous</button></div>
+      <input class="in big" id="l_desc" placeholder="Describe the request" aria-describedby="e_desc" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="descOptions" autocomplete="off">
+      <div id="descOptions" role="listbox" aria-label="Past descriptions" hidden></div><p class="err" id="e_desc" hidden>Say what the request was.</p></div>
     <fieldset class="fs"><legend>Handled by</legend><div class="chips" id="byChips"></div><p class="err" id="e_by" hidden>Choose who handled it.</p>
       <label id="rememberByLabel" class="muted" hidden><input type="checkbox" id="rememberBy"> Use as default on this device</label>
     </fieldset>
@@ -660,6 +663,11 @@ main{padding-top:6px}
 #unplBody .composer{border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:18px 20px}
 #unplBody .composer:not(.open){display:none}
 #unplBody .composer.open{display:block;animation:mo-fade .18s ease-out}
+.descHeader{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:4px}
+#duplicateLog{font-size:14px;color:var(--h3);min-height:30px}
+#descOptions{margin-top:5px;max-height:215px;overflow:auto;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+#descOptions [role=option]{cursor:pointer;padding:10px 12px;overflow-wrap:anywhere;font-size:15px}
+#descOptions [role=option]:hover,#descOptions [aria-selected=true]{color:var(--h3);background:var(--sunk)}
 .formTitle{display:flex;align-items:center;justify-content:space-between}
 #foldLog{font-size:20px;min-height:36px;padding:0 12px}
 #openLog{display:flex;width:auto;min-height:40px;font-size:15px;padding-inline:16px}
@@ -918,8 +926,116 @@ function rosterMatch(user,roster){
   const matches=roster.filter(n=>names.includes(first(n)));
   return matches.length===1?matches[0]:'';
 }
+// Match only descriptions already available to this viewer.
+const description=$('l_desc'),options=$('descOptions'),duplicate=$('duplicateLog');
+const normalizeWords=s=>String(s||'').toLowerCase().match(/[\p{L}\p{N}]+/gu)||[];
+const loggedAt=l=>Number(l.ts)||Date.parse(l.date+'T'+(l.reqTime||'00:00'))||0;
+let activeOption=-1;
+function descriptionMatches(value){
+  const terms=normalizeWords(value),query=terms.join(' ');
+  if(terms.join('').length<2)return [];
+  const matches=new Map();
+  for(const l of logs){
+    const words=normalizeWords(l.desc),key=words.join(' ');
+    if(key===query||!terms.every(t=>words.some(w=>w.startsWith(t))))continue;
+    const time=loggedAt(l),match=matches.get(key);
+    if(match){
+      match.count++;
+      if(time>match.time){match.time=time;match.text=l.desc}
+    }else{
+      const rank=key.startsWith(query)?2:key.includes(' '+query)?1:0;
+      matches.set(key,{text:l.desc,rank,count:1,time});
+    }
+  }
+  return [...matches.values()].sort((a,b)=>b.rank-a.rank||b.count-a.count||b.time-a.time).slice(0,5);
+}
+function closeMatches(){
+  activeOption=-1;
+  options.hidden=true;
+  options.replaceChildren();
+  description.setAttribute('aria-expanded','false');
+  description.removeAttribute('aria-activedescendant');
+}
+function showMatches(){
+  closeMatches();
+  if(!canEditLog()||document.activeElement!==description)return;
+  for(const item of descriptionMatches(description.value)){
+    const option=document.createElement('div');
+    option.id='descChoice'+options.childElementCount;
+    option.setAttribute('role','option');
+    option.setAttribute('aria-selected','false');
+    option.textContent=item.text;
+    options.append(option);
+  }
+  options.hidden=!options.childElementCount;
+  description.setAttribute('aria-expanded',!options.hidden);
+}
+function acceptMatch(option){
+  if(!option||!canEditLog())return;
+  description.value=option.textContent;
+  draftChanged=hasEntryDetails=true;
+  closeMatches();
+  description.focus();
+  description.setAttribute('aria-invalid','false');
+  $('e_desc').hidden=true;
+}
+description.addEventListener('input',e=>{if(!e.isComposing)showMatches()});
+description.addEventListener('compositionend',showMatches);
+description.addEventListener('blur',closeMatches);
+options.addEventListener('mousedown',e=>e.preventDefault());
+options.addEventListener('click',e=>acceptMatch(e.target.closest('[role=option]')));
+description.addEventListener('keydown',e=>{
+  if(e.isComposing)return;
+  const arrow=e.key==='ArrowDown'||e.key==='ArrowUp';
+  if(arrow&&options.hidden)showMatches();
+  if(options.hidden)return;
+  if(e.key==='Escape'){e.preventDefault();closeMatches();return}
+  if(e.key==='Enter'&&activeOption>=0){
+    e.preventDefault();acceptMatch(options.children[activeOption]);return;
+  }
+  if(!arrow)return;
+  e.preventDefault();
+  const items=options.children,n=items.length;
+  if(activeOption>=0)items[activeOption].setAttribute('aria-selected','false');
+  activeOption=e.key==='ArrowDown'?(activeOption+1)%n:activeOption<=0?n-1:activeOption-1;
+  const option=items[activeOption];
+  option.setAttribute('aria-selected','true');
+  description.setAttribute('aria-activedescendant',option.id);
+  option.scrollIntoView({block:'nearest'});
+});
+function previousLog(){
+  const by=$('logf').elements.l_by.value;
+  if(!by||editLog||!canEditLog())return null;
+  let previous=null;
+  for(const l of logs){
+    if(l.by===by&&l.desc&&(!previous||loggedAt(l)>loggedAt(previous)))previous=l;
+  }
+  return previous;
+}
+function syncDuplicate(){
+  const previous=previousLog();
+  duplicate.hidden=!previous;
+  duplicate.title=previous?'Reuse '+previous.by+'’s last entry: '+previous.desc:'';
+}
+$('byChips').addEventListener('change',syncDuplicate);
+duplicate.addEventListener('click',()=>{
+  const previous=previousLog();
+  if(!previous||$('logBtn').disabled)return;
+  if(hasEntryDetails&&!confirm('Replace the current draft with “'+previous.desc+'”?'))return;
+  resetComposer();
+  $('l_by_'+previous.by).checked=true;
+  description.value=previous.desc;
+  $('l_req').value=previous.reqBy||'';
+  const type=TYPES.findIndex(t=>t.n===previous.type);
+  if(type>=0)$('l_type_'+type).checked=true;
+  draftChanged=hasEntryDetails=true;
+  syncDuplicate();
+  description.focus();
+  description.select();
+});
 function resetComposer(entry=null){
-  draftChanged=false;
+  closeMatches();
+  draftChanged=hasEntryDetails=false;
   const by=entry?entry.by:logDefault(auth?.currentUser());
   $('rememberByLabel').hidden=!!entry;
   $('logf').reset();
@@ -928,14 +1044,18 @@ function resetComposer(entry=null){
   const n=new Date();$('l_time').value=pad(n.getHours())+':'+pad(n.getMinutes());
   editLog=null;$('logf').classList.remove('editing');$('cTitle').textContent='Log work';$('cSub').textContent='';
   $('logBtn').textContent='Save entry';$('cancelEdit').hidden=true;$('delLog').hidden=true;minRead();formErr([]);markEditing();
+  syncDuplicate();
 }
 function markEditing(){document.querySelectorAll('.log tr.e').forEach(r=>r.classList.toggle('now',r.dataset.id===editLog?.id))}
-let draftChanged=false;
+let draftChanged=false,hasEntryDetails=false;
 const splitLog=window.matchMedia?.('(min-width:1001px)');
 splitLog?.addEventListener?.('change',()=>{
   if(!editLog&&!draftChanged&&!$('logf').contains(document.activeElement))openForm(splitLog.matches);
 });
-$('logf').addEventListener('input',()=>{draftChanged=true});
+$('logf').addEventListener('input',e=>{
+  draftChanged=true;
+  if(e.target.name!=='l_by')hasEntryDetails=true;
+});
 function openForm(on){
   $('logf').classList.toggle('open',on);
   $('openLog').setAttribute('aria-expanded',on);
@@ -1038,6 +1158,7 @@ function render(){
   document.body.dataset.view=view;
   if(view==='unplanned'){$('unplLocked').hidden=canLog!==false;$('unplBody').hidden=canLog===false}
   $('logf').hidden=!canEditLog();
+  syncDuplicate();
   $('openLog').hidden=!canEditLog()||$('logf').classList.contains('open');
   $('unplBody').classList.toggle('readonly',!canEditLog());
   $('rangeBar').hidden=view==='board'||view==='access'||view==='activity'||!canLog;$('copySum').hidden=view!=='pulse';
@@ -1677,7 +1798,7 @@ function editEntry(l){
   if(!canEditLog()||$('logBtn').disabled)return;
   if(editLog?.id===l.id){openForm(true);$('l_desc').focus();return}
   if(draftChanged&&!confirm('Discard your unsaved changes and edit this entry?'))return;
-  resetComposer(l);editLog=l;
+  resetComposer(l);editLog=l;syncDuplicate();
   const ti=TYPES.findIndex(t=>t.n===l.type);if(ti>=0)$('l_type_'+ti).checked=true;
   $('l_desc').value=l.desc||'';
   if($('l_min_'+l.minutes))$('l_min_'+l.minutes).checked=true;else $('l_minc').value=l.minutes||'';
@@ -2101,7 +2222,7 @@ function teardownSubs(){
   resetComposer();openForm(!!splitLog?.matches);grants=null;
   for(const id of ['board','picBar','closedList','closedSum','logList','logSum','drillBox','reqList','pgrid'])$(id).replaceChildren();
   tip.hidden=true;drill=null;DR=[];
-  tickets=[];logs=[];canBoard=null;canLog=null;boardReady=false;logReady=false;
+  tickets=[];logs=[];syncDuplicate();canBoard=null;canLog=null;boardReady=false;logReady=false;
 }
 
 function accessRow(r){
@@ -2278,9 +2399,10 @@ function subscribeCollections(){
     unsubs.push(db.collection('unplanned').onSnapshot(s=>{
       canLog=true;logReady=true;
       logs=s.docs.map(d=>({id:d.id,...d.data()}));
+      syncDuplicate();showMatches();
       route();
     },err=>{
-      logs=[];canLog=false;logReady=true;
+      logs=[];canLog=false;logReady=true;closeMatches();syncDuplicate();
       accessStatus='error';
       route();
     }));
