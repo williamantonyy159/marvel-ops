@@ -119,3 +119,17 @@ Deploy the updated Firestore rules before publishing the matching page, Firebase
 Each `leave/{person}_{YYYY-MM-DD}` document contains only `person`, `date` and `minutes` (240 or 480). Keep the internal roster in the rules and page aligned. Read and write permissions follow Unplanned work. Clearing leave deletes the selected records. Leave changes do not appear in the ticket and work log Activity feed.
 
 Run the Firestore rules tests above. For the synthetic UI and workbook tests, install jsdom with `npm install --no-save --package-lock=false jsdom@26` and run `node scripts/test_log_summary.cjs`.
+
+## GitHub Actions and Firestore Rules
+
+Run `bash scripts/setup_federation.sh` once from this repository in an administrator's Google Cloud Shell. Review the script first. It creates a dedicated pool, provider, service account and custom role. Keep the pool exclusive to this provider. If setup stops on a name conflict, inspect the existing resources before continuing.
+
+Only the named GitHub workflow on main can exchange a GitHub token for short-lived Google credentials. Protect main and review changes to the workflow, publisher and rules. Anyone who can change that workflow on main can exercise the role. The project-level role allows reading and creating rulesets and reading and updating existing Firebase Rules releases, including any Storage releases. It grants no direct document access. Changing rules can indirectly expose data.
+
+Run **Actions → Publish Firestore rules → Run workflow** on main to verify the connection. Pushes changing firestore.rules on main also deploy. The workflow checks the previous source and logs the old ruleset ID for recovery. Investigate drift in Firebase before reconciling it. Never print private rules in Actions logs. Manual retries compare against the parent of the most recent rules change.
+
+GitHub Pages runs independently. For changes requiring new permissions, publish the rules in a separate commit and verify the workflow before merging the frontend. To roll back, revert the dependent frontend first, then revert the rules change. To disable federation, disable the provider with the following command.
+
+```sh
+gcloud iam workload-identity-pools providers update-oidc github --workload-identity-pool=marvel-gh --location=global --project=marvel-ops-4d6c2 --disabled
+```
