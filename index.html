@@ -8,12 +8,14 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121416);--panel:var(--bg);--sunk:light-dark(#eef6f5,#1a1e21);--ink:light-dark(#062A4A,#e7eeef);--mute:light-dark(#4b6475,#9aa4a9);--line:light-dark(#d6e5e6,#2a2f33);--acc:var(--ink);--on:light-dark(#fff,#121416);
---head:light-dark(#062A4A,#0a2236);--head-ink:#D7F9EE;--head-acc:#36D9C6;
---t1:light-dark(#2861FF,#7196ff);--t2:light-dark(#E76A3C,#f08a63);--t3:light-dark(#b8862f,#e0b867);--t4:light-dark(#8796a1,#6f8291);
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#101113);--panel:light-dark(#fafafa,#18191b);--sunk:light-dark(#f1f2f3,#202124);
+--ink:light-dark(#191a1d,#f2f2f2);--mute:light-dark(#5e6068,#a1a1aa);--line:light-dark(#e1e2e5,#2b2d30);
+--acc:var(--ink);--on:var(--bg);--head:var(--bg);--head-ink:var(--ink);--head-acc:var(--h3);
+--t1:light-dark(#4169ad,#8faee1);--t2:light-dark(#bf5539,#ee9477);--t3:light-dark(#aa771d,#deba71);--t4:light-dark(#787981,#898991);
 --good:light-dark(#0D7F7B,#36D9C6);--warn:#D9A652;--warn-ink:light-dark(#80570a,#e0b867);--bad:light-dark(#c23b2a,#ff7b6b);--wait:light-dark(#9aa7b0,#55606a);
---h0:light-dark(#eef2f3,#1c2023);--h1:light-dark(#D7F9EE,#0b4651);--h2:light-dark(#36D9C6,#0D7F7B);--h3:light-dark(#0D7F7B,#36D9C6);--h4:light-dark(#062A4A,#D7F9EE);
---hi1:light-dark(#062A4A,#D7F9EE);--hi2:light-dark(#062A4A,#ffffff);--hi3:light-dark(#ffffff,#062A4A);--hi4:light-dark(#ffffff,#062A4A)}
+--h0:var(--sunk);--h1:light-dark(#d5eee8,#16403b);--h2:light-dark(#73d8c6,#07695f);--h3:light-dark(#006d60,#36d9c6);--h4:var(--ink);
+--hi1:var(--ink);--hi2:light-dark(#191a1d,#fff);--hi3:var(--bg);--hi4:var(--bg)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -157,8 +159,8 @@ header .sp{flex:1}
 .bhead b{font-size:clamp(30px,5vw,44px);font-weight:600;line-height:1;letter-spacing:-.02em}
 .bhead span{color:var(--mute);max-width:75ch}
 .bsub{margin:-4px 0 14px;font-size:15px}
-.sbar{display:flex;gap:2px;height:28px;border-radius:3px;overflow:hidden;background:var(--sunk)}
-.sbar i{display:grid;place-items:center;font-style:normal;font-size:13px;font-weight:600;transition:flex-grow .5s;overflow:hidden;white-space:nowrap}
+.sbar{display:flex;gap:3px;height:10px;border-radius:2px;overflow:hidden;background:var(--sunk)}
+.sbar i{transition:flex-grow .5s}
 
 .cap{position:relative}
 .cap .mark{position:absolute;top:-6px;bottom:-6px;width:2px;background:var(--ink)}
@@ -187,8 +189,8 @@ header .sp{flex:1}
 
 <style>
 main{padding:20px 0 60px}
-#checkIns{margin-bottom:16px;border:1px solid var(--line);border-radius:8px;padding:10px 14px;font-size:14px}
-#checkIns.pending{border-left:4px solid var(--warn)}
+#checkIns{margin-bottom:18px;border-bottom:1px solid var(--line);padding:10px 0 14px;font-size:14px}
+#checkIns.pending summary{color:var(--warn-ink)}
 #checkIns summary{font-weight:600;cursor:pointer}
 #checkIns .bar{margin:12px 0 6px}
 #reminderRows{max-height:260px;overflow:auto}
@@ -202,7 +204,6 @@ main{padding:20px 0 60px}
 .chip[aria-pressed=true],input:checked+.chip{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(240px,1fr);gap:12px;overflow-x:auto;padding-bottom:12px;scroll-snap-type:x proximity}
 .col{background:var(--sunk);border:0;border-radius:6px;padding:10px;min-height:240px;scroll-snap-align:start;transition:background .15s}
-.col.k-wait{background:repeating-linear-gradient(135deg,transparent 0 12px,color-mix(in srgb,var(--line) 30%,transparent) 12px 13px)}
 .col.k-done{opacity:.85}
 .col.over{background:color-mix(in srgb,var(--acc) 12%,var(--panel));border-color:var(--acc)}
 .col header{background:none;color:inherit;padding:4px 4px 10px}
@@ -238,7 +239,7 @@ details.closed summary{min-height:40px;display:flex;align-items:center;cursor:po
   <div id="reminderRows"></div>
 </details>
 
-<details id="capacityPlan" class="panel" style="margin-bottom:20px" hidden>
+<details id="capacityPlan" class="panel" hidden>
   <summary id="capacityTitle" style="cursor:pointer;font-weight:600"></summary>
   <div class="capacityClip"><div class="capacityBody">
   <p class="unote" id="capacityNote"></p>
@@ -388,18 +389,18 @@ textarea.in{min-height:70px;resize:vertical}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--bg)}
 .seg button{border:0;background:none;min-height:40px;padding:0 14px;font-weight:500;color:var(--mute)}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-#sprintReport{margin:8px 0 32px;padding:18px;border:1px solid var(--line);border-radius:10px}
+#sprintReport{margin:8px 0 24px}
 #sprintReport .pg{margin:24px 0;row-gap:24px}
 #sprintReport h3{font-size:17px}
 #sprintReport summary{cursor:pointer}
 .sprintMetrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
-.sprintMetrics>div{background:var(--sunk);border-radius:8px;padding:14px;font-size:14px}
+.sprintMetrics>div{border-top:1px solid var(--line);padding-block:12px;font-size:14px}
 .sprintMetrics strong{display:block;font-size:28px;letter-spacing:-.03em}
 .sprintMetrics small{font-size:13px;color:var(--mute)}
 .trendRows{max-height:225px;overflow:auto;padding-right:6px}
 .trendRows>div{display:grid;grid-template-columns:90px 1fr 35px;align-items:center;gap:12px;min-height:32px;font-size:14px}
 .trendRows b{text-align:right}
-@media(max-width:750px){.sprintMetrics{grid-template-columns:repeat(2,1fr)}#sprintReport{padding:10px}#sprintReport .tb{font-size:13px}}
+@media(max-width:750px){.sprintMetrics{grid-template-columns:repeat(2,1fr)}#sprintReport .tb{font-size:13px}}
 .pg{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:52px 56px}
 .pg>*{grid-column:span 6}
 .pg>.w8{grid-column:span 8}.pg>.w4{grid-column:span 4}
@@ -421,7 +422,7 @@ textarea.in{min-height:70px;resize:vertical}
 .cc .c em span{background:var(--bg);padding:1px 4px}
 .leg .hsw{width:14px;height:14px;border:1px solid var(--line);border-radius:2px}
 .hbar{display:flex;gap:10px;align-items:flex-start;margin:0 0 20px;padding:10px 14px;background:var(--sunk);border-radius:6px;font-size:15px}
-.hbar::before{content:"";flex:none;width:18px;height:18px;margin-top:2px;background:var(--h3);-webkit-mask:var(--i-cal) center/contain no-repeat;mask:var(--i-cal) center/contain no-repeat}
+.hbar::before{content:"";flex:none;width:18px;height:18px;margin-top:2px;background:var(--mute);-webkit-mask:var(--i-cal) center/contain no-repeat;mask:var(--i-cal) center/contain no-repeat}
 .hbar p{margin:0;max-width:none}.hbar .sub{color:var(--mute)}
 .cc .avgl{position:absolute;left:0;right:0;border-top:2px solid var(--h3);pointer-events:none}
 .leg .ln{width:20px;flex:none;border-top:2px solid var(--h3)}
@@ -446,8 +447,8 @@ textarea.in{min-height:70px;resize:vertical}
 .hp th{font-weight:400;color:var(--mute);font-size:12px;padding:0 0 4px;text-align:center;vertical-align:bottom;line-height:1.3}
 .hp th .dot{display:block;margin:0 auto 5px;width:8px;height:8px;border-radius:50%}
 .hp th:first-child{text-align:left;width:62px}.hp tbody th{font-size:14px;color:var(--ink);vertical-align:middle;padding:0}
-.hp td{height:50px;padding:0}.hp td.z{border-radius:10px}
-.hp td button{width:100%;height:100%;border:0;border-radius:10px;font-weight:600;padding:0}
+.hp td{height:50px;padding:0}.hp td.z{border-radius:3px}
+.hp td button{width:100%;height:100%;border:0;border-radius:3px;font-weight:600;padding:0}
 .hp .tot{width:58px;text-align:right}.hp td.tot{font-weight:600;line-height:1.25}.hp td.tot small{display:block;font-weight:400;color:var(--mute);font-size:12px}
 .ar td button:hover,.hp td button:hover{outline:2px solid var(--ink);outline-offset:1px}
 .ramp{display:flex;gap:5px;align-items:center;justify-content:flex-end;font-size:12px;color:var(--mute);margin-top:10px}
@@ -524,8 +525,7 @@ dialog h2 a{font-size:14px;color:var(--acc);font-weight:500}
 #rangeBar .seg button[aria-pressed=true]{color:var(--h3)}
 #rangeBar .selection{
   position:absolute;inset:0;transform-origin:left center;z-index:-1;pointer-events:none;
-  border-radius:7px;background:light-dark(white,#253638);
-  box-shadow:inset 0 0 0 1px light-dark(#0c534718,#6ddace42),0 1px 4px #001a2814;
+  border-radius:7px;background:light-dark(white,#303135);border:1px solid light-dark(#d8dade,#404146);
 }
 #rangeBar input{min-height:40px;cursor:pointer}
 #rangeBar input:focus{border-color:var(--h3)}
@@ -549,7 +549,7 @@ dialog h2 a{font-size:14px;color:var(--acc);font-weight:500}
 }
 #capacityPlan[open]>summary::before{transform:rotate(45deg)}
 #capacityTitle:hover{color:var(--h3)}
-.capacityBody{padding-bottom:12px;border-bottom:1px solid var(--line)}
+.capacityBody{padding-bottom:12px}
 /* Animate the natural height while keeping native details and keyboard behavior. */
 @supports selector(details::details-content) and (transition-behavior:allow-discrete){
   #capacityPlan::details-content{
@@ -610,51 +610,41 @@ dialog h2 a{font-size:14px;color:var(--acc);font-weight:500}
 @media(forced-colors:active){
  #rangeBar .seg button[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-3px}
 }
-/* Workspace surfaces and shared controls */
-:root{
- --bg:light-dark(#f4f6f8,#10161d);--panel:light-dark(#fff,#171f28);--sunk:light-dark(#e9eef2,#212c37);
- --ink:light-dark(#132b3e,#edf4f8);--mute:light-dark(#526777,#a4b5c5);--line:light-dark(#dbe3e9,#2d3b49);
- --head:light-dark(#112e40,#111d29);--head-ink:#f1fafb;--head-acc:#58ddbf;
- --h3:light-dark(#006c60,#69e1c2);--t1:light-dark(#3673ce,#78aafa);--t2:light-dark(#d66642,#fb946d);
- --t3:light-dark(#be8a23,#efc267);--t4:light-dark(#748693,#8398ac);
- --wash:light-dark(#dcf3ec,#163932);
-}
+/* Workspace layout */
 body>header{border-bottom:1px solid var(--line)}
 body>header .wrap{min-height:64px;gap:6px 28px}
 header h1{font-size:21px;letter-spacing:-.04em}
 nav{gap:0 24px}
 nav a{font-size:15px}
 #conn{font-size:13px}
-.btn,.in,.chip{border-radius:8px}
+.btn,.in,.chip{border-radius:6px}
+.btn:not(.pri):hover,.in:hover{background-color:var(--sunk)}
 .btn.pri,#openLog{color:light-dark(white,#072920);background:var(--h3);border-color:transparent}
 .btn:hover,.chip:hover,.in:hover{border-color:var(--mute)}
 .btn.pri:hover{filter:brightness(1.1)}
 .in:focus{outline:2px solid var(--h3);outline-offset:1px}
 .btn:disabled{opacity:.55;cursor:default}
-.band{background:var(--panel)}
 .band .wrap{padding-block:22px 16px}
 #rangeBar{margin-bottom:20px}
-#rangeBar .selection{background:light-dark(white,#314452)}
 #rangeBar .seg button[aria-pressed=true]{font-weight:600}
-#rangeBar input{border-radius:8px}
+#rangeBar input{border-radius:6px}
 .workTotal{display:grid;grid-template-columns:minmax(150px,1fr) minmax(0,3.8fr);gap:28px;align-items:center}
 .hours{display:flex;flex-direction:column;line-height:1.2;gap:4px;color:var(--mute);font-size:15px}
 .hours strong{font-size:clamp(34px,3.5vw,54px);letter-spacing:-.055em;line-height:1.05;color:var(--ink);overflow-wrap:anywhere}
-.mixTrack{display:flex;gap:3px;height:14px;border-radius:4px;overflow:hidden;background:var(--sunk)}
+.mixTrack{display:flex;gap:3px;height:10px;border-radius:2px;overflow:hidden;background:var(--sunk)}
 .mixKeys{margin:8px -6px 0;display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap}
 .mixKeys button{border:0;color:var(--mute);display:flex;align-items:center;gap:7px;background:none;padding:6px;min-height:36px;border-radius:6px;font-size:14px}
 .mixKeys button:hover{background:var(--sunk)}
-.mixKeys button[aria-pressed=true]{background:var(--wash);color:var(--h3);box-shadow:inset 0 0 0 1px var(--h3)}
+.mixKeys button[aria-pressed=true]{background:var(--sunk);color:var(--h3);outline:1px solid var(--h3)}
 .mixKeys b{color:var(--ink);font-weight:600}
-.periodFoot{display:flex;justify-content:space-between;align-items:center;gap:6px 16px;flex-wrap:wrap;margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
+.periodFoot{display:flex;justify-content:space-between;align-items:center;gap:6px 16px;flex-wrap:wrap;margin-top:14px}
 .periodFoot .hbar{margin:0}
 .periodFoot a{font-weight:500;font-size:14px;text-underline-offset:4px;color:var(--h3);margin-left:auto}
-main{padding-top:12px}
-#capacityPlan{margin-bottom:12px!important}
+main{padding-top:6px}
+#capacityPlan{margin-bottom:20px;padding-bottom:6px;border-bottom:1px solid var(--line)}
 #capacityTitle{font-size:15px}
-#capacityPlan[open] .capacityBody{border:1px solid var(--line);background:var(--panel);padding:0 16px 12px;border-radius:10px}
 #unplBody{display:block}
-#unplBody>div,#unplBody .composer,#pgrid>.panel,#sprintReport{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:20px 24px}
+#unplBody .composer{border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:18px 20px}
 #unplBody .composer:not(.open){display:none}
 #unplBody .composer.open{display:block;animation:mo-fade .18s ease-out}
 .formTitle{display:flex;align-items:center;justify-content:space-between}
@@ -663,33 +653,32 @@ main{padding-top:12px}
 #logHead{font-size:24px}
 #v-unplanned .lbar{margin:18px 0 12px;grid-template-columns:minmax(150px,1fr) 17% 19% 20%}
 .lbar .in,.finder .in{font-size:15px;min-height:42px}
-.log th,.log td{padding:12px 8px;vertical-align:middle}
+.log th,.log td{padding:12px 12px 12px 0;vertical-align:middle}
+.log .h{padding-right:0}
 .log th{font-weight:500}
 .log .by,.log .fr{width:18%}
 .log .tm,.log .h{width:10%}
-.log .dayr th,.log .dayr:first-child th{font-size:14px;padding:8px;background:var(--sunk)}
-.log tr.e:hover,.log tr.now{background:var(--wash)}
+.log .dayr th,.log .dayr:first-child th{font-size:14px;padding:12px 0 8px;border-top:1px solid var(--line)}
+.log tr.e:hover,.log tr.now{background:var(--sunk)}
 .log td.by{color:var(--ink)}
-.initial{display:inline-grid;place-items:center;border-radius:50%;width:26px;height:26px;font-weight:600;font-size:12px;background:var(--sunk);margin-right:8px}
 .log .m{gap:4px 16px}
-#pgrid{gap:20px}
+#pgrid{gap:32px 48px}
+#pgrid>.panel{border-top:1px solid var(--line);padding-top:22px}
 .rep .big-n{letter-spacing:-.05em}
-#checkIns{background:var(--panel)}
 #picBar .chip,#picBar .btn,.finder .btn{padding-inline:11px;font-size:14px;min-height:40px}
 .finder{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:18px}
 #findTicket{max-width:360px}
 #matchCount{font-size:14px;color:var(--mute)}
 #nextAttention{margin-left:auto}
 .board{grid-auto-columns:minmax(218px,1fr);padding:3px 0 14px}
-.col,.col.k-wait{background:var(--sunk);border-radius:10px}
+.col{background:none;border-radius:0;padding:4px}
 .col header{padding:6px 3px 13px}
-.card{background:var(--panel);border-left-width:3px;border-radius:8px;padding:12px;box-shadow:0 1px 2px #09182709}
+.card{background:var(--panel);border-left-width:3px;border-radius:6px;padding:12px}
 .card .no{font-size:13px;color:var(--mute);font-weight:500}
 .card .tt{font-size:15px;font-weight:500;margin:6px 0 14px;-webkit-line-clamp:3}
-.card.found,.card:focus-visible{outline:2px solid var(--h3);outline-offset:2px;background:var(--wash)}
+.card.found,.card:focus-visible{outline:2px solid var(--h3);outline-offset:2px;background:var(--sunk)}
 @media(min-width:1110px){
  #unplBody:has(.composer.open:not([hidden])){display:grid;grid-template-columns:380px minmax(0,1fr);gap:20px}
- .composer.open~div .initial{display:none}
  .composer.open~div .lbar select.in{padding-inline:4px;font-size:14px}
 }
 @media(max-width:1109px){
@@ -709,7 +698,7 @@ main{padding-top:12px}
 }
 .shortLabel,#logOptions,#mobilePerson{display:none}
 @media(max-width:760px){
- #unplBody>div,#unplBody .composer,#pgrid>.panel,#sprintReport,#capacityPlan[open] .capacityBody{padding:14px 12px}
+ #unplBody .composer{padding:14px 12px}
  #v-unplanned .lbar{grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-block:12px}
  #logOptions{display:flex;grid-column:auto;grid-row:1;font-size:13px;padding-inline:8px}
  #l_q{grid-column:1;grid-row:1;text-overflow:ellipsis}
@@ -736,7 +725,6 @@ main{padding-top:12px}
  #openLog{line-height:1.2}
  #unplBody .logTools #openLog{font-size:14px}
  #findTicket,.lbar input.in{font-size:16px}
- .initial{display:none}
  #conn{display:none}
  #rangeBar{margin-bottom:14px}
  .mixKeys button{font-size:13px;gap:4px;min-height:40px}
@@ -755,11 +743,10 @@ main{padding-top:12px}
  .log td.h{width:65px}
  .log td.fr:not(:empty)::before{content:"For ";color:var(--mute)}
  .log .m{margin-bottom:6px}
- .log tr.e{padding:12px 4px}
+ .log tr.e{padding:12px 0}
  .band .wrap{padding-block:14px}
  #rangeBar label{gap:4px}
  #nextAttention{margin-left:0}
- #capacityPlan[open] .capacityBody{padding:6px}
 }
 @media(max-width:385px){
  .mixKeys button{display:grid;grid-template-columns:10px 1fr;text-align:left}
@@ -1139,8 +1126,8 @@ document.addEventListener('change',e=>{const el=e.target;if(!el.matches?.('.rfro
 
 /* top band */
 function boardHealth(list){const c={fresh:[],due:[],wait:[],blocked:[],done:[]};list.forEach(t=>{const h=health(t);if(c[h])c[h].push(t)});return c}
-function healthBar(c){const order=['fresh','due','blocked'];const tot=order.reduce((a,k)=>a+c[k].length,0)||1;
-  return `<div class="sbar">${order.filter(k=>c[k].length).map(k=>`<i style="flex-grow:${c[k].length};flex-basis:0;background:${HEALTH[k].c};color:${HEALTH[k].ink}" data-tip="${esc(HEALTH[k].l+': '+c[k].length+'\n'+c[k].slice(0,8).map(t=>'#'+t.no+' '+pname(t.pic)).join('\n'))}">${c[k].length/tot>.05?c[k].length:''}</i>`).join('')}</div>
+function healthBar(c){const order=['fresh','due','blocked'];
+  return `<div class="sbar">${order.filter(k=>c[k].length).map(k=>`<i style="flex-grow:${c[k].length};flex-basis:0;background:${HEALTH[k].c}" data-tip="${esc(HEALTH[k].l+': '+c[k].length+'\n'+c[k].slice(0,8).map(t=>'#'+t.no+' '+pname(t.pic)).join('\n'))}"></i>`).join('')}</div>
   <div class="leg">${order.map(k=>`<span><i class="dot" style="background:${HEALTH[k].c}"></i><b>${c[k].length}</b> ${HEALTH[k].l}</span>`).join('')}<span class="muted">${c.wait.length} waiting</span></div>`}
 const dr=(label,test)=>DR.push({label,test})-1;
 const pct=(a,b)=>{if(!b)return '–';const p=a/b*100;return p>0&&p<1?'<1%':Math.round(p)+'%'};
@@ -1639,7 +1626,7 @@ function renderLog(){
   $('logOptions').textContent=filters?`Filters (${filters}) & export`:'Filters & export';
   $('drillBox').innerHTML=drill?`<button type="button" class="drill" id="dropDrill" aria-label="Remove filter ${esc(drill.label)}" style="margin-bottom:10px"><span>From Pulse: ${esc(drill.label)}</span><b aria-hidden="true">×</b></button>`:'';
   $('logMore').innerHTML=L.length>shown?`<span>Showing ${shown} of ${L.length}</span><button class="btn" type="button" id="moreBtn">Show 25 more</button>`:(L.length>25?`<span>All ${L.length} entries shown</span><button class="btn ghost" type="button" id="lessBtn">Show fewer</button>`:'');
-  const row=l=>`<tr class="e${longQ(l)?' nc':''}" data-id="${esc(l.id)}"><td class="rq">${canEditLog()?`<button type="button" class="d" aria-label="Edit ${esc(l.desc)}">${esc(l.desc)}</button>`:`<strong>${esc(l.desc)}</strong>`}<div class="m"><span><i class="dot" style="background:${tc(l.type)};margin-right:6px"></i>${esc(l.type)}</span>${l.ticket?`<a href="${RM}${encodeURIComponent(l.ticket)}" target="_blank" rel="noopener">#${esc(l.ticket)}</a>`:''}${l.urgent?'<span class="tag red">Urgent</span>':''}${l.status&&l.status!=='Done'?`<span class="tag or">${esc(l.status)}</span>`:''}${l.delayed?`<span>delayed #${esc(l.delayed)}</span>`:''}${longQ(l)?'<span class="tag or">Not counted: over 8h</span>':''}</div></td><td class="by"><span class="initial" aria-hidden="true">${esc((l.by||"")[0])}</span>${esc(l.by)}</td><td class="fr">${esc(l.reqBy||'')}</td><td class="tm">${esc(l.reqTime||'')}</td><td class="h">${H(+l.minutes||0)}</td></tr>`;
+  const row=l=>`<tr class="e${longQ(l)?' nc':''}" data-id="${esc(l.id)}"><td class="rq">${canEditLog()?`<button type="button" class="d" aria-label="Edit ${esc(l.desc)}">${esc(l.desc)}</button>`:`<strong>${esc(l.desc)}</strong>`}<div class="m"><span><i class="dot" style="background:${tc(l.type)};margin-right:6px"></i>${esc(l.type)}</span>${l.ticket?`<a href="${RM}${encodeURIComponent(l.ticket)}" target="_blank" rel="noopener">#${esc(l.ticket)}</a>`:''}${l.urgent?'<span class="tag red">Urgent</span>':''}${l.status&&l.status!=='Done'?`<span class="tag or">${esc(l.status)}</span>`:''}${l.delayed?`<span>delayed #${esc(l.delayed)}</span>`:''}${longQ(l)?'<span class="tag or">Not counted: over 8h</span>':''}</div></td><td class="by">${esc(l.by)}</td><td class="fr">${esc(l.reqBy||'')}</td><td class="tm">${esc(l.reqTime||'')}</td><td class="h">${H(+l.minutes||0)}</td></tr>`;
   $('logList').innerHTML=L.length?`<table class="log"><thead><tr><th>Request</th><th class="by">Handled by</th><th class="fr">Requested by</th><th class="tm">Time</th><th class="h">Hours</th></tr></thead>${Object.keys(groups).map(d=>`<tbody><tr class="dayr"><th colspan="5" scope="rowgroup">${d===today()?'Today':esc(fd(d))}<span>${H(dayTot[d])}</span></th></tr>${groups[d].map(row).join('')}</tbody>`).join('')}</table>`:`<div class="empty">${any?'No entries match these filters in this period.':'Nothing logged in this period.'}</div>`;
   markEditing();
 }
