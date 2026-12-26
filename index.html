@@ -80,7 +80,9 @@ header h1{font-size:19px;letter-spacing:-.01em;color:var(--head-ink)}
 nav{display:flex;gap:0 18px;flex-wrap:wrap;align-self:stretch}
 nav a{color:color-mix(in srgb,var(--head-ink) 68%,transparent);text-decoration:none;font-weight:500;display:flex;align-items:center;min-height:44px}
 nav a:hover{color:var(--head-ink)}
-nav a[aria-current]{color:var(--head-ink);box-shadow:inset 0 -3px var(--head-acc)}
+nav a{position:relative;transition:color .12s}
+nav a[aria-current]{color:var(--head-ink)}
+.navLine{position:absolute;inset:auto 0 0;height:3px;background:var(--head-acc);transform-origin:left center;pointer-events:none}
 header .sp{flex:1}
 #boardLink{color:var(--head-ink)!important;padding:10px 0!important}
 #conn{font-size:13px;color:color-mix(in srgb,var(--head-ink) 70%,transparent)}
@@ -238,6 +240,7 @@ details.closed summary{min-height:40px;display:flex;align-items:center;cursor:po
 
 <details id="capacityPlan" class="panel" style="margin-bottom:20px" hidden>
   <summary id="capacityTitle" style="cursor:pointer;font-weight:600"></summary>
+  <div class="capacityClip"><div class="capacityBody">
   <p class="unote" id="capacityNote"></p>
   <table class="tb"><thead><tr><th>Person</th><th class="n">Leave</th><th class="n">Available</th><th class="n">Unplanned</th></tr></thead><tbody id="capacityRows"></tbody></table>
   <form id="leaveForm" class="bar" style="margin-top:16px;align-items:flex-end" hidden>
@@ -250,6 +253,7 @@ details.closed summary{min-height:40px;display:flex;align-items:center;cursor:po
   <p class="unote" id="leaveHint" aria-live="polite"></p>
   <div role="status"><span id="leaveResult"></span> <button type="button" class="lk" id="showLeaveDates" hidden>Show these dates</button></div>
   <div id="leaveList"></div>
+  </div></div>
 </details>
 
 
@@ -530,8 +534,26 @@ dialog h2 a{font-size:14px;color:var(--acc);font-weight:500}
 #band .hbar::before{margin-top:1px}
 .workTotal .hbar{margin-block:0}
 #capacityPlan>summary,.how summary,.rnote summary,.pace summary{cursor:pointer;width:fit-content}
-#capacityPlan>summary{padding-block:6px}
-#capacityPlan[open]{padding-bottom:12px;border-bottom:1px solid var(--line)}
+#capacityPlan>summary{display:flex;align-items:center;gap:10px;min-height:44px;list-style:none}
+#capacityTitle::-webkit-details-marker{display:none}
+#capacityTitle::before{
+  content:"";width:7px;height:7px;flex:none;margin-inline:2px;
+  border:solid currentColor;border-width:0 2px 2px 0;
+  transform:rotate(-45deg);transition:transform 260ms cubic-bezier(.2,.8,.2,1);
+}
+#capacityPlan[open]>summary::before{transform:rotate(45deg)}
+#capacityTitle:hover{color:var(--h3)}
+.capacityBody{padding-bottom:12px;border-bottom:1px solid var(--line)}
+/* Animate the natural height while keeping native details and keyboard behavior. */
+@supports selector(details::details-content) and (transition-behavior:allow-discrete){
+  #capacityPlan::details-content{
+    display:grid;grid-template-rows:0fr;opacity:0;
+    transition:grid-template-rows 260ms cubic-bezier(.2,.8,.2,1),opacity 180ms,content-visibility 260ms allow-discrete;
+  }
+  #capacityPlan[open]::details-content{grid-template-rows:1fr;opacity:1}
+  .capacityClip{min-height:0;overflow:clip}
+}
+@media(prefers-reduced-motion:reduce){#capacityPlan::details-content{transition:none}}
 #capacityPlan label,#rememberByLabel,#reminderNote{font-size:14px}
 #capacityPlan .in{font-size:16px}
 #leaveForm label{display:grid;gap:4px}
@@ -767,6 +789,20 @@ function updateConn(){
   if((MODE==='board'&&boardReady)||(MODE==='internal'&&logReady)||(MODE==='auto'&&boardReady&&logReady)){$('conn').textContent='No access';return}
   $('conn').textContent='Checking access…';
 }
+const navLine=document.createElement('span');
+navLine.className='navLine';
+navLine.setAttribute('aria-hidden','true');
+let navMotion=null;
+function syncNav(){
+  const active=document.querySelector('nav a[data-v="'+view+'"]');
+  if(!active||active===navLine.parentNode)return;
+  const start=navLine.getBoundingClientRect();
+  navMotion?.cancel();
+  navLine.parentNode?.removeAttribute('aria-current');
+  active.setAttribute('aria-current','page');
+  active.append(navLine);
+  navMotion=start.width?slideIndicator(navLine,start):null;
+}
 function render(){
   applyPreset();syncRange();DR=[];$('capacityPlan').hidden=true;$('rangeBar').hidden=true;
   $('tabActivity').hidden=$('tabAccess').hidden=!reviewQueue;
@@ -793,7 +829,7 @@ function render(){
     updateConn();band();return;
   }
   if(!ok.includes(view))view=ok[0];
-  document.querySelectorAll('nav a').forEach(a=>a.toggleAttribute('aria-current',a.dataset.v===view));
+  syncNav();
   for(const v of['board','unplanned','pulse'])$('v-'+v).hidden=v!==view;
   document.body.dataset.view=view;
   if(view==='unplanned'){$('unplLocked').hidden=canLog!==false;$('unplBody').hidden=canLog===false}
@@ -892,13 +928,16 @@ function selectPreset(button){
   const start=selection.getBoundingClientRect();
   rPreset=button.dataset.preset;
   saveRange();
-  if(!selection.animate||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
-  const end=selection.getBoundingClientRect();
+  presetMotion=slideIndicator(selection,start);
+}
+function slideIndicator(element,start){
+  if(!element.animate||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
+  const end=element.getBoundingClientRect();
   if(!end.width)return;
   const from=start.width?
     {transform:`translate(${start.left-end.left}px,${start.top-end.top}px) scaleX(${start.width/end.width})`}:
     {opacity:0};
-  presetMotion=selection.animate([from,{transform:'none',opacity:1}],{duration:260,easing:'cubic-bezier(.2,.8,.2,1)'});
+  return element.animate([from,{transform:'none',opacity:1}],{duration:260,easing:'cubic-bezier(.2,.8,.2,1)'});
 }
 presetGroup.addEventListener('click',e=>{
   const button=e.target.closest('[data-preset]');
