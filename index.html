@@ -320,15 +320,15 @@ textarea.in{min-height:70px;resize:vertical}
  <div class="ugrid" id="unplBody">
   <button class="btn pri big" type="button" id="openLog" aria-expanded="false" aria-controls="logf">Log a request</button>
   <form class="composer" id="logf" autocomplete="off" novalidate>
-    <h2 id="cTitle">What pulled you off the sprint?</h2>
-    <div class="muted" id="cSub">Date and time fill in for you.</div>
-    <div style="margin-top:16px"><label class="lab" for="l_desc">What was it</label><input class="in big" id="l_desc" placeholder="e.g. Patching status BPAY jadi success" aria-describedby="e_desc"><p class="err" id="e_desc" hidden>Say what the request was.</p></div>
-    <fieldset class="fs"><legend>Who handled it</legend><div class="chips" id="byChips"></div><p class="err" id="e_by" hidden>Choose who handled it.</p>
-      <label id="rememberByLabel" class="muted" hidden><input type="checkbox" id="rememberBy"> Use this person as my default on this device</label>
+    <h2 id="cTitle">Log work</h2>
+    <div class="muted" id="cSub"></div>
+    <div style="margin-top:16px"><label class="lab" for="l_desc">Description</label><input class="in big" id="l_desc" placeholder="Describe the request" aria-describedby="e_desc"><p class="err" id="e_desc" hidden>Say what the request was.</p></div>
+    <fieldset class="fs"><legend>Handled by</legend><div class="chips" id="byChips"></div><p class="err" id="e_by" hidden>Choose who handled it.</p>
+      <label id="rememberByLabel" class="muted" hidden><input type="checkbox" id="rememberBy"> Use as default on this device</label>
     </fieldset>
-    <fieldset class="fs"><legend>What kind</legend><div class="chips" id="typeChips"></div><p class="err" id="e_type" hidden>Choose the kind of work.</p></fieldset>
-    <fieldset class="fs"><legend>How long did you actually work on it (effort, not waiting time)</legend><div class="chips" id="minChips"></div>
-      <div style="display:flex;gap:8px;align-items:center;margin-top:8px"><input class="in" id="l_minc" type="number" min="1" inputmode="numeric" placeholder="or type minutes" style="max-width:180px"><span class="muted" id="minRead"></span></div><p class="err" id="e_min" hidden>Choose or type how long it took.</p></fieldset>
+    <fieldset class="fs"><legend>Work type</legend><div class="chips" id="typeChips"></div><p class="err" id="e_type" hidden>Choose the kind of work.</p></fieldset>
+    <fieldset class="fs"><legend>Time worked</legend><div class="chips" id="minChips"></div>
+      <div style="display:flex;gap:8px;align-items:center;margin-top:8px"><input class="in" id="l_minc" type="number" min="1" inputmode="numeric" placeholder="Custom minutes" style="max-width:180px"><span class="muted" id="minRead"></span></div><p class="err" id="e_min" hidden>Choose or type how long it took.</p></fieldset>
     <div class="row2">
       <div><label class="lab" for="l_ticket">Redmine ticket #</label><input class="in" id="l_ticket" inputmode="numeric" placeholder="46643"></div>
       <div><label class="lab" for="l_req">Requested by</label><input class="in" id="l_req" list="reqList" placeholder="Name"><datalist id="reqList"></datalist></div>
@@ -338,34 +338,36 @@ textarea.in{min-height:70px;resize:vertical}
       <label class="sw"><input type="checkbox" id="l_urg"> Urgent</label>
       <div class="chips" id="stChips"></div>
     </div>
-    <details id="more"><summary>More details: delayed ticket, story points, root cause</summary>
+    <details id="more"><summary>More details</summary>
       <div class="row2">
         <div><label class="lab" for="l_date">Date</label><input class="in" id="l_date" type="date"></div>
-        <div><label class="lab" for="l_delayed">Sprint ticket it delayed #</label><input class="in" id="l_delayed" inputmode="numeric" placeholder="39444"></div>
+        <div><label class="lab" for="l_delayed">Delayed ticket #</label><input class="in" id="l_delayed" inputmode="numeric" placeholder="39444"></div>
         <div><label class="lab" for="l_sp">Story points</label><input class="in" id="l_sp" type="number" step="0.5" min="0"></div>
         <div><label class="lab" for="l_fix">Could an app fix remove it?</label><select class="in" id="l_fix"><option value="">Not sure yet</option><option>Yes</option><option>No</option><option>Maybe</option></select></div>
       </div>
       <div style="margin-top:12px"><label class="lab" for="l_notes">Root cause / notes</label><textarea class="in" id="l_notes"></textarea></div>
     </details>
     <div class="acts">
-      <button class="btn pri big" type="submit" id="logBtn">Log it</button>
+      <button class="btn pri big" type="submit" id="logBtn">Save entry</button>
       <button class="btn ghost" type="button" id="cancelEdit" hidden>Cancel edit</button>
       <span class="sp"></span>
       <button class="btn danger" type="button" id="delLog" hidden>Delete</button>
     </div>
   </form>
   <div>
-    <h2 id="logHead" tabindex="-1">Log</h2>
+    <div class="logTools">
+      <h2 id="logHead" tabindex="-1">Work log</h2>
+      <button class="btn" type="button" id="copyLog" title="Copy every entry for Sheets">Copy all</button>
+      <button class="btn" type="button" id="exportLog">Export Excel</button>
+    </div>
     <div class="lbar">
-      <input class="in" id="l_q" type="search" aria-label="Search the log" placeholder="Search description, ticket, requester">
+      <input class="in" id="l_q" type="search" aria-label="Search the log" placeholder="Search work log">
       <select class="in" id="l_fby" aria-label="Handled by"><option value="">Everyone</option><option>Pengky</option><option>William</option><option>Rani</option></select>
       <select class="in" id="l_fty" aria-label="Kind of work"><option value="">All kinds</option></select>
       <select class="in" id="l_fst" aria-label="Show"><option value="">All entries</option><option value="open">In progress</option><option value="urgent">Urgent</option><option value="long">Not counted</option><option value="nofix">App fix not answered</option></select>
     </div>
     <div id="drillBox"></div>
-    <div class="lsum"><span id="logSum" role="status"></span><button class="btn ghost" type="button" id="clearF" hidden>Clear filters</button><span class="sp"></span>
-      <button class="btn" type="button" id="copyLog">Copy all for Sheets</button>
-      <button class="btn" type="button" id="exportLog">Export Excel</button></div>
+    <div class="lsum"><span id="logSum" role="status"></span><button class="btn ghost" type="button" id="clearF" hidden>Clear filters</button></div>
     <div id="logList"></div><div id="logMore" class="more"></div>
   </div>
  </div>
@@ -503,6 +505,83 @@ dialog h2 a{font-size:14px;color:var(--acc);font-weight:500}
 .toast{visibility:hidden;position:fixed;left:50%;bottom:24px;transform:translate(-50%,120px);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:6px;font-weight:500;transition:transform .2s ease-out,visibility .2s;z-index:20;max-width:calc(100vw - 32px)}
 .toast.on{visibility:visible;transform:translate(-50%,0)}
 .toast i{font-style:normal;font-weight:700}
+/* Range controls share one moving selection, including the wrapped phone layout. */
+#rangeBar{gap:10px 14px;margin-bottom:18px}
+#rangeBar .seg{background:var(--sunk);border:0;border-radius:9px;gap:2px;padding:3px;overflow:visible}
+#rangeBar .seg button{position:relative;isolation:isolate;background:none;color:var(--mute);font-size:15px;min-height:40px;transition:color .12s}
+#rangeBar .seg button:hover{color:var(--ink)}
+#rangeBar .seg button:active{transform:none}
+#rangeBar .seg button[aria-pressed=true]{color:var(--h3)}
+#rangeBar .selection{
+  position:absolute;inset:0;transform-origin:left center;z-index:-1;pointer-events:none;
+  border-radius:7px;background:light-dark(white,#253638);
+  box-shadow:inset 0 0 0 1px light-dark(#0c534718,#6ddace42),0 1px 4px #001a2814;
+}
+#rangeBar input{min-height:40px;cursor:pointer}
+#rangeBar input:focus{border-color:var(--h3)}
+#rangeBar .btn{font-size:14px;min-height:40px;padding-inline:12px}
+.band .wrap{padding-block:18px}
+.workTotal{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center}
+.workTotal strong{font-size:36px;letter-spacing:-.04em;line-height:1.15;font-weight:600}
+.workTotal a{color:var(--h3);text-underline-offset:4px;font-weight:500}
+.workTotal .hbar{margin-left:auto}
+#band .hbar{padding:0;background:none;font-size:14px;color:var(--mute);gap:7px}
+#band>.hbar{margin-bottom:12px}
+#band .hbar::before{margin-top:1px}
+.workTotal .hbar{margin-block:0}
+#capacityPlan>summary,.how summary,.rnote summary,.pace summary{cursor:pointer;width:fit-content}
+#capacityPlan>summary{padding-block:6px}
+#capacityPlan[open]{padding-bottom:12px;border-bottom:1px solid var(--line)}
+#capacityPlan label,#rememberByLabel,#reminderNote{font-size:14px}
+#capacityPlan .in{font-size:16px}
+#leaveForm label{display:grid;gap:4px}
+#leaveList:not(:empty){margin-top:8px;font-size:14px;max-height:180px;overflow:auto}
+#v-unplanned .logTools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.logTools h2{margin-right:auto}
+.logTools .btn{font-size:14px;min-height:36px;padding-inline:12px}
+#logSum:empty{display:none}
+#v-unplanned .lsum:has(#clearF[hidden]):has(#logSum:empty){display:none}
+#v-unplanned .lsum .sp{display:none}
+#v-unplanned .lbar{margin:12px 0 16px}
+#cTitle,#logHead{font-size:23px;letter-spacing:-.025em}
+#cSub:empty{display:none}
+#rememberByLabel{margin-top:6px;display:block}
+#logf .lab,#logf legend{font-weight:500;font-size:14px}
+#band .how{margin-top:12px}
+#band summary:focus-visible{outline-offset:3px}
+#band details[open]>summary{margin-bottom:6px}
+@media(min-width:1001px){
+ .ugrid{gap:36px;grid-template-columns:minmax(0,396px) minmax(0,1fr)}
+ .ugrid .composer{border-right:1px solid var(--line);padding-right:30px}
+}
+@media(max-width:1080px){
+ .workTotal .hbar{flex-basis:100%;margin-top:4px}
+}
+@media(max-width:700px){
+ #rangeBar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:14px}
+ #rangeBar .seg{grid-column:1/-1}
+ #rangeBar .seg button{font-size:14px}
+ #rangeBar input{width:100%;font-size:14px;padding-inline:5px}
+ #rangeBar .btn{padding-inline:6px}
+ .workTotal{gap:6px 12px;font-size:14px}
+ .workTotal strong{font-size:30px}
+ .workTotal a{margin-left:auto}
+ .logTools .btn{padding:0 8px;font-size:13px;gap:4px}
+ #leaveForm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #leaveForm :is(label:first-child,label:last-of-type,button){grid-column:1/-1}
+ #leaveForm input{font-size:14px;padding-inline:4px}
+ #capacityPlan .tb,.rep .tb{font-size:13px}
+ #capacityPlan .tb :is(th,td),.rep .tb :is(th,td):not(:first-child){padding-left:4px}
+ .rep .tb .sub{white-space:normal}
+ .rep .kind{gap:4px}
+}
+@media(max-width:380px){
+ #logHead,#rangeBar .btn,#leaveForm label{flex-basis:100%;grid-column:1/-1}
+ #rangeBar .seg button{font-size:13px}
+}
+@media(forced-colors:active){
+ #rangeBar .seg button[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-3px}
+}
 </style>
 <dialog id="tdlg"><form id="tform" method="dialog">
   <h2><span id="tHead">Ticket</span> <a id="tLink" target="_blank" rel="noopener" hidden>Open in Redmine</a></h2>
@@ -640,8 +719,8 @@ function resetComposer(entry=null){
   if(INTERNAL.includes(by))$('l_by_'+by).checked=true;
   $('l_date').value=today();
   const n=new Date();$('l_time').value=pad(n.getHours())+':'+pad(n.getMinutes());
-  editLog=null;$('logf').classList.remove('editing');$('cTitle').textContent='What pulled you off the sprint?';$('cSub').textContent='Date and time fill in for you.';
-  $('logBtn').textContent='Log it';$('cancelEdit').hidden=true;$('delLog').hidden=true;minRead();formErr([]);markEditing();
+  editLog=null;$('logf').classList.remove('editing');$('cTitle').textContent='Log work';$('cSub').textContent='';
+  $('logBtn').textContent='Save entry';$('cancelEdit').hidden=true;$('delLog').hidden=true;minRead();formErr([]);markEditing();
 }
 function markEditing(){document.querySelectorAll('.log tr.e').forEach(r=>r.classList.toggle('now',r.dataset.id===editLog?.id))}
 function openForm(on){$('logf').classList.toggle('open',on);$('openLog').setAttribute('aria-expanded',on);$('openLog').hidden=on}
@@ -743,17 +822,16 @@ function holidaysAhead(within){
   const t=today();if(!within&&rTo<t)return '';
   const all=Object.keys(HOL).sort(),nx=all.find(s=>s>=t);
   if(within&&(!nx||nx>shift(t,within)))return '';
-  if(!nx)return 'No more public holidays in the list. Add the next year’s dates to see what is ahead.';
-  const r=holRun(nx),n=Math.round((pd(nx)-pd(t))/864e5),after=all.find(s=>s>r.e);
-  const when=n===0?'Holiday today':n===1?'Holiday tomorrow':n<=14?`Holiday in ${n} days`:'Next holiday';
-  return `${when}: ${holNames(r.h)}. Back to work ${esc(fd(shift(r.e,1)))}.${after?` <span class="sub">Then ${holNames(holRun(after).h).replace(/<\/?b>/g,'')}.</span>`:''}`}
+  if(!nx)return '';
+  const r=holRun(nx);
+  return `${nx===t?'Today':'Next holiday'} · ${holNames(r.h)}`}
 function holidaysPassed(){
   if(rTo>=today())return '';
   const h=holidaysIn(rFrom,rTo);if(!h.length)return '';
   const g=[];for(let i=0;i<h.length;){const r=holRun(h[i]).h.filter(s=>s<=rTo);g.push(r);i+=r.length}
-  const E=counted(logs.filter(l=>h.includes(l.date))),one=h.length===1;
+  const E=counted(logs.filter(l=>h.includes(l.date)));
   const list=g.length<=3?g.map(holNames).join('; '):`<b>${h.length} public holidays</b>, the latest ${holNames(g.at(-1)).replace(/<\/?b>/g,'')}`;
-  return `Already passed: ${list}. <span class="sub">Not counted as ${one?'a working day':'working days'}.${E.length?` ${plural(E.length,'request')} (${H(sum(E))}) ${E.length===1?'was':'were'} still logged on ${one?'it':'them'}.`:''}</span>`}
+  return `${list}${E.length?` · ${H(sum(E))} logged`:''}`}
 // the Sprint board only mentions a holiday in the week before it
 function holidayBar(board){
   const x=board?holidaysAhead(7):holidaysAhead()||holidaysPassed();
@@ -788,17 +866,61 @@ const inRange=(from,to)=>logs.filter(l=>l.date>=from&&l.date<=to);
 // entries longer than a working day are usually elapsed time; leave them out of totals until someone confirms them
 const longQ=l=>(+l.minutes||0)>DAY&&!l.longOk;
 const counted=L=>L.filter(l=>!longQ(l));
-$('rangeBar').innerHTML=`<div class="seg">${PRESETS.map(([k,l])=>`<button type="button" data-preset="${k}">${l}</button>`).join('')}</div><label>From <input type="date" class="rfrom"></label><label>To <input type="date" class="rto"></label><span class="sp"></span><button class="btn" type="button" id="copySum">Copy summary</button><button class="btn" type="button" id="copyManagement" hidden>Copy management summary</button>`;
-function syncRange(){const b=$('rangeBar');b.querySelectorAll('[data-preset]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.preset===rPreset));const f=b.querySelector('.rfrom'),t=b.querySelector('.rto');if(document.activeElement!==f)f.value=rFrom;if(document.activeElement!==t)t.value=rTo;f.max=rTo;t.min=rFrom}
+$('rangeBar').innerHTML=`<div class="seg" role="group" aria-label="Date presets">${PRESETS.map(([k,l])=>`<button type="button" data-preset="${k}">${l}</button>`).join('')}</div><label>From <input type="date" class="rfrom"></label><label>To <input type="date" class="rto"></label><span class="sp"></span><button class="btn" type="button" id="copySum">Copy summary</button><button class="btn" type="button" id="copyManagement" hidden>Copy management summary</button>`;
+const presetGroup=$('rangeBar').querySelector('.seg');
+const presetButtons=[...presetGroup.querySelectorAll('button')];
+const selection=document.createElement('span');
+let presetMotion=null;
+selection.className='selection';
+selection.setAttribute('aria-hidden','true');
+function syncRange(){
+  const selected=presetButtons.find(b=>b.dataset.preset===rPreset);
+  for(const button of presetButtons)button.setAttribute('aria-pressed',button===selected);
+  if(selection.parentNode!==(selected||null)){
+    presetMotion?.cancel();
+    presetMotion=null;
+    if(selected)selected.append(selection);
+    else selection.remove();
+  }
+  const from=$('rangeBar').querySelector('.rfrom'),to=$('rangeBar').querySelector('.rto');
+  from.value=rFrom;to.value=rTo;from.max=rTo;to.min=rFrom;
+}
 function saveRange(){LS.set('range',{p:rPreset,f:rFrom,t:rTo});shown=25;render()}
-document.addEventListener('click',e=>{const b=e.target.closest('[data-preset]');if(!b)return;rPreset=b.dataset.preset;saveRange()});
+function selectPreset(button){
+  if(button.dataset.preset===rPreset)return;
+  // Measure the current, possibly mid-flight position before updating the report.
+  const start=selection.getBoundingClientRect();
+  rPreset=button.dataset.preset;
+  saveRange();
+  if(!selection.animate||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
+  const end=selection.getBoundingClientRect();
+  if(!end.width)return;
+  const from=start.width?
+    {transform:`translate(${start.left-end.left}px,${start.top-end.top}px) scaleX(${start.width/end.width})`}:
+    {opacity:0};
+  presetMotion=selection.animate([from,{transform:'none',opacity:1}],{duration:260,easing:'cubic-bezier(.2,.8,.2,1)'});
+}
+presetGroup.addEventListener('click',e=>{
+  const button=e.target.closest('[data-preset]');
+  if(button)selectPreset(button);
+});
+presetGroup.addEventListener('keydown',e=>{
+  const i=presetButtons.indexOf(e.target);
+  if(i<0||e.ctrlKey||e.altKey||e.metaKey)return;
+  const n=presetButtons.length;
+  const next={ArrowRight:(i+1)%n,ArrowLeft:(i+n-1)%n,Home:0,End:n-1}[e.key];
+  if(next===undefined)return;
+  e.preventDefault();
+  presetButtons[next].focus();
+  selectPreset(presetButtons[next]);
+});
 document.addEventListener('change',e=>{const el=e.target;if(!el.matches?.('.rfrom,.rto')||!el.value)return;rPreset='custom';if(el.classList.contains('rfrom'))rFrom=el.value;else rTo=el.value;if(rFrom>rTo)[rFrom,rTo]=[rTo,rFrom];saveRange()});
 
 /* top band */
 function boardHealth(list){const c={fresh:[],due:[],wait:[],blocked:[],done:[]};list.forEach(t=>{const h=health(t);if(c[h])c[h].push(t)});return c}
 function healthBar(c){const order=['fresh','due','blocked'];const tot=order.reduce((a,k)=>a+c[k].length,0)||1;
   return `<div class="sbar">${order.filter(k=>c[k].length).map(k=>`<i style="flex-grow:${c[k].length};flex-basis:0;background:${HEALTH[k].c};color:${HEALTH[k].ink}" data-tip="${esc(HEALTH[k].l+': '+c[k].length+'\n'+c[k].slice(0,8).map(t=>'#'+t.no+' '+pname(t.pic)).join('\n'))}">${c[k].length/tot>.05?c[k].length:''}</i>`).join('')}</div>
-  <div class="leg">${order.map(k=>`<span><i class="dot" style="background:${HEALTH[k].c}"></i><b>${c[k].length}</b> ${HEALTH[k].l}</span>`).join('')}<span class="muted">${c.wait.length} more in waiting stages, not tracked</span></div>`}
+  <div class="leg">${order.map(k=>`<span><i class="dot" style="background:${HEALTH[k].c}"></i><b>${c[k].length}</b> ${HEALTH[k].l}</span>`).join('')}<span class="muted">${c.wait.length} waiting</span></div>`}
 const dr=(label,test)=>DR.push({label,test})-1;
 const pct=(a,b)=>{if(!b)return '–';const p=a/b*100;return p>0&&p<1?'<1%':Math.round(p)+'%'};
 const plural=(n,w)=>n+' '+w+(n===1?'':'s');
@@ -823,8 +945,7 @@ function renderCapacity(){
   const {people,total}=capacity(rFrom,rTo),L=counted(inRange(rFrom,rTo));
   const ready=leaveState==='ready',editable=canEditLog()&&ready;
   $('capacityTitle').textContent=`Team capacity · ${H(total)} available`+(ready?'':' · leave '+leaveState);
-  $('capacityNote').textContent=`${dspan(rFrom,rTo)} · 8h per person each working day. Weekends and public holidays are excluded. `+
-    (ready?'Unplanned work is shown as a share of available hours.':'All capacity figures currently exclude personal leave.');
+  $('capacityNote').textContent=`${dspan(rFrom,rTo)} · 8h per working day`+(ready?'':' · Personal leave unavailable');
   $('capacityRows').innerHTML=people.map(p=>{
     const m=sum(L.filter(l=>l.by===p.name));
     return `<tr><td>${esc(p.name)}</td><td class="n">${ready?H(p.leave):'–'}</td><td class="n">${H(p.available)}</td><td class="n">${H(m)}${p.available?' · '+pct(m,p.available):''}</td></tr>`;
@@ -832,7 +953,7 @@ function renderCapacity(){
   $('leaveForm').hidden=!editable;
   showLeaveResult();
   if(!$('leaveFrom').value)$('leaveFrom').value=$('leaveTo').value=today();
-  $('leaveHint').textContent=editable?'Apply replaces leave on each working day in the range. Choose Clear leave to remove it.':'';
+  $('leaveHint').textContent=editable?'Replaces existing leave on working days.':'';
   const rows=leave.filter(l=>l.date>=rFrom&&l.date<=rTo&&isWork(l.date));
   $('leaveList').textContent=rows.length?rows.map(l=>l.date+' · '+l.person+' · '+H(l.minutes)).join('\n'):'';
   $('leaveList').style.whiteSpace='pre-line';
@@ -938,21 +1059,21 @@ function paceBox(f){
   return `<section class="pace" aria-label="Pace"><h2>Pace</h2><p class="st ${p.st||''}">${esc(paceText(p))}</p>
   <div class="pbar" aria-hidden="true">${p.live?`<i class="ex" style="width:${w(p.exp)}"></i>`:''}<i class="so" style="width:${w(p.now)}"></i>${p.base?`<i class="mk" style="left:${w(p.base)}"></i>`:''}</div>
   <ul><li><i class="pk-so"></i>${p.live?'Logged so far':'This period, per day'} ${unit(p.now)}</li>${p.live?`<li><i class="pk-ex"></i>Expected ${unit(p.exp)}</li>`:''}${p.base?`<li><i class="pk-mk"></i>${esc(p.name[0].toUpperCase()+p.name.slice(1))}${p.live?' total':', per day'} ${unit(p.base)}</li>`:''}</ul>
-  <p class="note">${p.live?`${rateText(p.rate)} so far, over ${plural(p.wd,'working day')}${isWork(rTo)?' with today counted as a full day':''}. This ${p.unit} has ${plural(p.tot,'working day')}${p.hols?`, with ${plural(p.hols,'public holiday')} taken out`:''}.${p.base?` ${esc(p.name[0].toUpperCase()+p.name.slice(1))} had ${p.bwd} and ran at ${rateText(p.brate)}.`:` There is nothing to compare with in ${esc(p.name)} yet.`}`:'Hours of unplanned work for each working day in the period.'}</p></section>`}
+  <details class="note"><summary>How pace is calculated</summary>${p.live?`${rateText(p.rate)} so far, over ${plural(p.wd,'working day')}${isWork(rTo)?' with today counted as a full day':''}. This ${p.unit} has ${plural(p.tot,'working day')}${p.hols?`, with ${plural(p.hols,'public holiday')} taken out`:''}.${p.base?` ${esc(p.name[0].toUpperCase()+p.name.slice(1))} had ${p.bwd} and ran at ${rateText(p.brate)}.`:` There is nothing to compare with in ${esc(p.name)} yet.`}`:'Hours of unplanned work for each working day in the period.'}</details></section>`}
 function pulseBand(){
   const f=periodFacts(),{L,min,cap,prev,long,wd}=f,max=Math.max(min,cap)||1,cmp=compareText(f);
   return `${holidayBar()}<div class="rep"><div><b class="big-n">${H(min)}</b>
-  <p class="main">of unplanned work from ${plural(L.length,'request')}, ${dspan(rFrom,rTo)}.${cap?` That is <b>${pct(min,cap)}</b> of the team’s time.`:''}</p>
+  <p class="main">${plural(L.length,'request')}${cap?` · <b>${pct(min,cap)}</b> of team time`:''}</p>
   ${paceBox(f)}</div>
   <div><div class="cap"><div class="sbar">${typeParts(L).filter(p=>p.m).map(p=>`<i style="flex:${p.m} 0 0;background:var(${p.t.v})"></i>`).join('')}${max>min?`<i style="flex:${max-min} 0 0"></i>`:''}</div>${cap&&min>cap?`<span class="mark" style="left:${cap/max*100}%"></span>`:''}</div>
   <div class="axis"><span style="left:0">0h</span>${cap&&min>cap?`<span class="r" style="left:${cap/max*100}%">team time ${Math.round(cap/60)}h</span>`:`<span class="r" style="left:100%">team time ${Math.round(cap/60)}h</span>`}</div>
   <table class="tb"><thead><tr><th>Kind of work</th><th class="n">Requests</th><th class="n">Hours</th><th class="n">Share</th>${prev?`<th class="n">vs ${esc(prev.span)}</th>`:''}</tr></thead><tbody>${TYPES.map(t=>{const E=L.filter(l=>l.type===t.n),m=sum(E);return `<tr><td><span class="kind"><i class="dot" style="background:var(${t.v})"></i>${E.length?`<button type="button" class="lk" data-dr="${dr(t.n,l=>l.type===t.n)}">${t.n}</button>`:t.n}</span></td><td class="n sub">${E.length}</td><td class="n">${H(m)}</td><td class="n sub">${pct(m,min)}</td>${prev?`<td class="n sub">${diffText(m,sum(prev.L.filter(l=>l.type===t.n)))}</td>`:''}</tr>`}).join('')}</tbody></table>
   <div class="rnote">${cmp?`<p>${esc(cmp)}</p>`:''}
-  <p class="note">${leaveState!=='ready'?'Personal leave '+leaveState+'. Showing base hours.':wd?`Team time is ${H(cap)} after deducting ${H(wd*TEAMDAY-cap)} of leave over ${plural(wd,'working day')}.${paceFacts(f)?.live&&HOLY.includes(+rTo.slice(0,4))?'':' '+esc(holidayNote(rFrom,rTo))}`:'There are no working days in this period.'}</p>
+  <p class="note">${leaveState!=='ready'?'Leave '+leaveState+' · Base hours only':wd?`${plural(wd,'working day')} · ${H(wd*TEAMDAY-cap)} leave · ${esc(holidayNote(rFrom,rTo))}`:'No working days'}</p>
   ${long.length?`<p class="note"><button type="button" class="lk" data-dr="${dr('Not counted: over 8h',longQ)}">${long.length} ${long.length>1?'entries':'entry'} (${H(sum(long))})</button> left out for being over 8h.</p>`:''}</div></div></div>`}
 function logBand(){
   const{L,min,long}=periodFacts();
-  return `${holidayBar()}<div class="bhead" style="margin:0"><b>${H(min)}</b><span>from ${plural(L.length,'request')}, ${dspan(rFrom,rTo)}. ${grants?.pulse?'<a href="#pulse" style="color:inherit">See the report in Pulse</a>':''}</span></div>
+  return `<div class="workTotal"><strong>${H(min)}</strong><span>${plural(L.length,'request')}</span>${grants?.pulse?'<a href="#pulse">View in Pulse</a>':''}${holidayBar()}</div>
   ${long.length?`<details class="warnline"${warnOpen?' open':''}><summary><b>${long.length} ${long.length>1?'entries are':'entry is'} not counted (${H(sum(long))}).</b> Over 8h usually means elapsed time. Check the hours.</summary><div class="wls">${long.map(l=>`<div class="wrow"><span>${esc(l.desc)}, ${esc(fd(l.date))}, ${esc(l.by)}, <b>${H(+l.minutes)}</b></span>${canEditLog()?`<button type="button" class="wl" data-log="${esc(l.id)}">Fix hours</button><button type="button" class="ok" data-ok="${esc(l.id)}">Hours are right</button>`:''}</div>`).join('')}</div></details>`:''}`}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-dr]');if(!b)return;drill=DR[+b.dataset.dr]||null;if(!drill)return;clearFilters();shown=25;location.hash='unplanned';setTimeout(()=>{$('logHead').focus({preventScroll:true});$('logHead').scrollIntoView({block:'start'})},60)});
 $('band').addEventListener('toggle',e=>{if(e.target.matches('.warnline'))warnOpen=e.target.open},true);
@@ -960,7 +1081,7 @@ function band(){
   const b=$('band');
   if(reviewQueue&&view==='access'){renderAccess(b);return}
   if(reviewQueue&&view==='activity'){
-    b.innerHTML='<div class="bhead"><b>Activity history</b><span>Newest first · Jakarta time (WIB)</span></div><p class="muted">Open a change to compare values. History begins when tracking was enabled.</p>';
+    b.innerHTML='<div class="bhead"><b>Activity history</b><span>Jakarta time (WIB)</span></div>';
     return;
   }
   if(authState==='adapter_error'){
@@ -997,8 +1118,8 @@ function band(){
   if(!boardReady){b.innerHTML='<div class="bhead"><b>–</b><span>loading tickets…</span></div>';return}
   const c=boardHealth(tickets.filter(t=>!isClosed(t)));const act=c.fresh.length+c.due.length+c.blocked.length;
   const need=c.due.length+c.blocked.length;
-  b.innerHTML=`${holidayBar(true)}<div class="bhead"><b>${need?need:'All clear'}</b><span>${need?`of ${act} tickets in development need attention: ${c.due.length} check-in${c.due.length===1?'':'s'} due, ${c.blocked.length} blocked`:`${act} tickets in development, none overdue for a check-in`}</span></div>${healthBar(c)}
-  <p class="how"><b>How it's counted:</b> a <b>check-in</b> is any update note, stage move or blocked change saved here. Only tickets in <b>On Development</b> or <b>SIT</b> need one, at least every 2 working days (public holidays don't count), otherwise they turn <b>Check-in due</b>. Every other stage is waiting on someone else, so it isn't tracked (a blocked ticket is still counted wherever it sits). Review, Complete and Closed live in the archive below the board.</p>`;
+  b.innerHTML=`${holidayBar(true)}<div class="bhead"><b>${need||'All clear'}</b><span>${need?(need===1?'ticket needs attention':'tickets need attention'):`${plural(act,'ticket')} tracked`}</span></div>${healthBar(c)}
+  <details class="how"><summary>Check-in rules</summary>Update Development and SIT tickets every two working days. Notes, stage moves and blocker changes count. Weekends and holidays are skipped. Blocked tickets count in any active stage.</details>`;
 }
 
 /* board */
@@ -1043,7 +1164,7 @@ function renderReminders(){
   const box=$('checkIns');
   box.hidden=view!=='board'&&!notify;
   box.classList.toggle('pending',notify);
-  const title=!active?(person==='off'?'Check-in reminders off':'Set up check-in reminders'):
+  const title=!active?(person==='off'?'Check-in reminders off':'Check-in reminders'):
     `${person} · ${plural(due.length,'check-in')} due`+(paused?' · snoozed':!isWork(day)?' · non-working day':'');
   $('checkInSummary').textContent=title;
   $('remindFor').value=person;
@@ -1052,8 +1173,8 @@ function renderReminders(){
   $('desktopLabel').hidden=!active||!window.Notification||!window.isSecureContext;
   $('desktopAlerts').checked=state.desktop;
   $('reminderNote').textContent=active?
-    'Development, SIT and blocked tickets need a check-in after two working days or if never updated. Select a ticket to check in.':
-    'Choose your board name to receive reminders on this device.';
+    'Check in every two working days on development, SIT and blocked tickets.':
+    'Select your name to enable reminders.';
   $('reminderRows').innerHTML=due.map(t=>`<button type="button" data-ticket="${esc(t.id)}">
     <span><b>#${esc(t.no)}</b> ${esc(t.title)}</span>
     <small>${t.blocked?'Blocked · ':''}${esc(slabel(t.status))} · ${t.updatedOn?plural(wdays(t.updatedOn),'working day')+' since check-in':'No check-in'}</small>
@@ -1127,7 +1248,7 @@ document.addEventListener('visibilitychange',checkNewDay);
 
 function renderBoard(){
   const counts={};tickets.filter(t=>!isClosed(t)).forEach(t=>counts[t.pic]=(counts[t.pic]||0)+1);
-  $('picBar').innerHTML=`<button class="chip np" aria-pressed="${!pic}" data-p="">Everyone</button>`+PEOPLE.map(p=>`<button class="chip" aria-pressed="${pic===p.n}" data-p="${esc(p.n)}" data-tip="${esc((counts[p.n]||0)+' open tickets (not archived)')}">${av(p.n)}${esc(p.s||p.n)} <span class="muted">${counts[p.n]||0}</span></button>`).join('')+`<button class="chip np" id="devOnly" aria-pressed="${devOnly}" data-tip="Hide the waiting stages and show only On Development and SIT">Dev stages only</button><span style="flex:1"></span><button class="btn" id="copyT" type="button">Copy for Sheets</button><button class="btn" id="exportT" type="button">Export Excel</button><button class="btn pri" id="newT" type="button">+ Ticket</button>`;
+  $('picBar').innerHTML=`<button class="chip np" aria-pressed="${!pic}" data-p="">Everyone</button>`+PEOPLE.map(p=>`<button class="chip" aria-pressed="${pic===p.n}" data-p="${esc(p.n)}" data-tip="${esc((counts[p.n]||0)+' open tickets (not archived)')}">${av(p.n)}${esc(p.s||p.n)} <span class="muted">${counts[p.n]||0}</span></button>`).join('')+`<button class="chip np" id="devOnly" aria-pressed="${devOnly}" data-tip="Hide the waiting stages and show only On Development and SIT">Dev stages only</button><span style="flex:1"></span><button class="btn" id="copyT" type="button">Copy for Sheets</button><button class="btn" id="exportT" type="button">Export Excel</button><button class="btn pri" id="newT" type="button">New ticket</button>`;
   $('newT').hidden=!canEditBoard();
   const list=tickets.filter(t=>!pic||t.pic===pic);
   const rank={blocked:0,due:1,fresh:2,wait:3,done:4};
@@ -1227,7 +1348,7 @@ function renderLog(){
   const dayTot={};L.forEach(l=>dayTot[l.date]=(dayTot[l.date]||0)+(longQ(l)?0:(+l.minutes||0)));
   const groups={};L.slice(0,shown).forEach(l=>(groups[l.date]=groups[l.date]||[]).push(l));
   const nc=L.filter(longQ).length,any=drill||$('l_q').value.trim()||$('l_fby').value||$('l_fty').value||$('l_fst').value;
-  $('logSum').innerHTML=`<b>${plural(L.length,'entr'+(L.length===1?'y':'ie')).replace(/ie$/,'ies')}</b>, ${H(sum(counted(L)))}${nc?` (${nc} not counted)`:''}`;
+  $('logSum').textContent=any||nc?`${L.length} ${L.length===1?'entry':'entries'} · ${H(sum(counted(L)))}${nc?` · ${nc} excluded`:''}`:'';
   $('clearF').hidden=!any;
   $('drillBox').innerHTML=drill?`<button type="button" class="drill" id="dropDrill" aria-label="Remove filter ${esc(drill.label)}" style="margin-bottom:10px"><span>From Pulse: ${esc(drill.label)}</span><b aria-hidden="true">×</b></button>`:'';
   $('logMore').innerHTML=L.length>shown?`<span>Showing ${shown} of ${L.length}</span><button class="btn" type="button" id="moreBtn">Show 25 more</button>`:(L.length>25?`<span>All ${L.length} entries shown</span><button class="btn ghost" type="button" id="lessBtn">Show fewer</button>`:'');
@@ -1454,7 +1575,7 @@ function renderSprint(){
   output.replaceChildren();
   if(!ready){
     status.textContent=sprint?.error?'Could not load ticket history. Try again.':sprint?.loading?'Reading activity history…':
-      'Reviewer only · Load recorded stage changes to see deliveries, cycle time and recurring delays.';
+      'Delivery trends, cycle time and delays.';
     return;
   }
   const elapsed=(start,end)=>workdaysFrom(start,shift(end,-1));
@@ -1520,12 +1641,12 @@ function renderPulse(){
   const weekly=(pd(rTo)-pd(rFrom))/864e5>35,u=weekly?'week':'day';
   const bs=buckets(rFrom,rTo,weekly).map(b=>({...b,m:sum(L.filter(l=>l.date>=b.s&&l.date<=b.end))})),pk=bs.reduce((a,b)=>b.m>a.m?b:a);
   const peak=`Busiest: <b>${weekly?'week of '+esc(pk.lab):esc(fd(pk.s))}</b>, ${H(pk.m)}${colCap(pk,weekly)?`, or ${pct(pk.m,colCap(pk,weekly))} of the team’s ${H(colCap(pk,weekly))} that ${u}`:''}.`;
-  $('pgrid').innerHTML=`<section class="panel w8"><h2>Hours by ${u}</h2><p class="lead">${peak} Select a column to see its entries.</p>${colChart(L,rFrom,rTo,weekly)}<div class="leg">${TYPES.map(t=>`<span><i class="dot" style="background:var(${t.v})"></i>${t.n}</span>`).join('')}${avgPace(L,rFrom,rTo,weekly)?`<span><i class="ln"></i>Average pace ${H(avgPace(L,rFrom,rTo,weekly))} a ${weekly?'5-day week':'working day'}</span>`:''}${!weekly&&holidaysIn(rFrom,chartEnd()).length?'<span><i class="hsw"></i>Public holiday</span>':''}</div></section>
-  <section class="panel w4"><h2>Who did the work</h2>${peopleHeat(L,workdaysFrom(rFrom,rTo))}</section>
-  <section class="panel"><h2>Who asked for it</h2><p class="lead">Requesters by hours, coloured by kind of work.</p>${requesterTable(L)}</section>
-  <section class="panel"><h2>What to fix first</h2>${fixTable(L)}</section>
-  <section class="panel"><h2>When requests arrive</h2>${arrivals(L)}</section>
-  <section class="panel"><h2>Sprint tickets that were delayed</h2><p class="lead">Hours spent on the requests that interrupted them.</p>${delayedTable(L)}</section>`;
+  $('pgrid').innerHTML=`<section class="panel w8"><h2>Hours by ${u}</h2><p class="lead">${peak}</p>${colChart(L,rFrom,rTo,weekly)}<div class="leg">${TYPES.map(t=>`<span><i class="dot" style="background:var(${t.v})"></i>${t.n}</span>`).join('')}${avgPace(L,rFrom,rTo,weekly)?`<span><i class="ln"></i>Average pace ${H(avgPace(L,rFrom,rTo,weekly))} a ${weekly?'5-day week':'working day'}</span>`:''}${!weekly&&holidaysIn(rFrom,chartEnd()).length?'<span><i class="hsw"></i>Public holiday</span>':''}</div></section>
+  <section class="panel w4"><h2>Hours by person</h2>${peopleHeat(L,workdaysFrom(rFrom,rTo))}</section>
+  <section class="panel"><h2>Hours by requester</h2>${requesterTable(L)}</section>
+  <section class="panel"><h2>Recurring requests</h2>${fixTable(L)}</section>
+  <section class="panel"><h2>Request times</h2>${arrivals(L)}</section>
+  <section class="panel"><h2>Delayed sprint tickets</h2>${delayedTable(L)}</section>`;
   $('pgrid').querySelector('.cc button.c:not(:disabled)')?.setAttribute('tabindex','0');
 }
 $('pgrid').addEventListener('keydown',e=>{if(!e.target.matches('.cc button.c')||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;const c=[...document.querySelectorAll('.cc button.c:not(:disabled)')],i=c.indexOf(e.target),n=c[e.key==='Home'?0:e.key==='End'?c.length-1:Math.max(0,Math.min(c.length-1,i+(e.key==='ArrowLeft'?-1:1)))];e.preventDefault();e.target.tabIndex=-1;n.tabIndex=0;n.focus()});
@@ -1695,8 +1816,8 @@ function renderAccess(b){
     // Ticket and log snapshots must not reset the reviewer's unsaved selections.
     const rows=new Map([...b.querySelectorAll('.access-row')].map(row=>[row.dataset.uid,row]));
     b.innerHTML=`<div class="bhead"><b>Manage access</b><span role="status">${pending} pending</span></div>
-      <p>You manage access and can use all tabs. Presets only change the selections. Save each person separately.</p>
-      <p>View includes copying and exporting. Edit includes deleting. Pulse uses Unplanned work data and requires at least View there.</p>
+      <p>Save each person separately. View allows exports. Edit allows deletion.</p>
+      <p class="muted">Pulse requires Unplanned work access.</p>
       ${reviewQueue.map(accessRow).join('')||'<p class="muted">New requests will appear here.</p>'}`;
     b.querySelectorAll('.access-row').forEach((row,i)=>{
       const previous=rows.get(row.dataset.uid);
