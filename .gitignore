@@ -9,3 +9,9 @@ PROMPT.md
 Thumbs.db
 *.log
 __pycache__/
+
+# Never publish backup material
+*.mops
+*.pem
+drive-secret.json
+client_secret*.json

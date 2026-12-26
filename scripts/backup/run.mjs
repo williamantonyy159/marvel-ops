@@ -1,0 +1,32 @@
+import {check, digest, reader, snapshot, seal} from './snapshot.mjs'
+import {drive, oauth, verifyFolder, upload, cleanup} from './drive.mjs'
+
+async function main() {
+  const config=JSON.parse(process.env.DRIVE_CONFIG)
+  const {client_id,client_secret,refresh_token,publicKey}=config
+  if(process.env.SCHEDULED==='true') check(process.env.ACTIVATED===digest(publicKey),'Restore drill required')
+  check(process.env.READ_TOKEN && refresh_token && client_id && client_secret,'Setup incomplete')
+  const {access_token}=await oauth({grant_type:'refresh_token',client_id,client_secret,refresh_token})
+  check(access_token,'OAuth failed')
+  const api=drive(access_token)
+  const quota=await verifyFolder(api,config)
+  const data=await snapshot(reader(process.env.READ_TOKEN))
+  const bytes=seal(data,publicKey)
+  check(bytes.length<=20000000 && Number(quota.limit)-Number(quota.usage)>bytes.length*2,'Review Drive capacity')
+  const now=Date.parse(data.readTime)
+  await upload(access_token,api,config,bytes,now)
+  console.log('Verified encrypted archive in private Drive.')
+  if(process.env.SCHEDULED==='true') {
+    await cleanup(api,config.folder,now)
+    console.log('Retention check complete.')
+  }
+}
+main().catch(e=>{
+  // Never log OAuth responses, document content or upload session URLs.
+  const safe = ['Review Drive capacity','Expected private backup folders','Unexpected Drive owner',
+    'Review snapshot size or empty core collections','Review root collection inventory','Manifest count mismatch',
+    'Missing audit target','Restore drill required','Upload verification failed']
+  console.error(safe.includes(e.message) || /^Request failed at [a-z.]+ \(HTTP \d+\)$/.test(e.message)
+    ? e.message : 'Backup failed. Check configuration, OAuth, read permissions and Drive access.')
+  process.exitCode=1
+})
