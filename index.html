@@ -113,9 +113,9 @@ header .sp{flex:1}
 </style>
 <header><div class="wrap">
   <h1>Marvel ops</h1>
-  <nav>
-    <a href="#board" data-v="board" id="tabBoard" hidden>Sprint board</a>
-    <a href="#unplanned" data-v="unplanned" id="tabUnpl" hidden>Unplanned work</a>
+  <nav aria-label="Workspace">
+    <a href="#board" data-v="board" id="tabBoard" hidden aria-label="Sprint board"><span class="wideLabel">Sprint board</span><span class="shortLabel">Board</span></a>
+    <a href="#unplanned" data-v="unplanned" id="tabUnpl" hidden aria-label="Unplanned work"><span class="wideLabel">Unplanned work</span><span class="shortLabel">Log</span></a>
     <a href="#pulse" data-v="pulse" id="tabPulse" hidden>Pulse</a>
     <a href="#activity" data-v="activity" id="tabActivity" hidden>Activity</a>
     <a href="#access" data-v="access" id="tabAccess" hidden>Access</a>
@@ -259,6 +259,11 @@ details.closed summary{min-height:40px;display:flex;align-items:center;cursor:po
 
 <section class="view" id="v-board">
   <div class="bar" id="picBar"></div>
+  <div class="finder"><input class="in" type="search" id="findTicket" placeholder="Find by ticket number or title" aria-label="Find a ticket on this board">
+    <button type="button" class="btn" id="nextMatch" disabled>Next match</button>
+    <span id="matchCount" role="status"></span>
+    <button type="button" class="btn" id="nextAttention">Next due or blocked</button>
+  </div>
   <div class="board" id="board"></div>
   <details class="closed"><summary id="closedSum">Closed</summary><div id="closedList"></div></details>
 </section>
@@ -322,9 +327,8 @@ textarea.in{min-height:70px;resize:vertical}
 <section class="view" id="v-unplanned" hidden>
  <div id="unplLocked" class="locked" hidden><h2>Unplanned work access required</h2><p class="muted">You don't have access to the unplanned work log. Ask William to share this page with you.</p></div>
  <div class="ugrid" id="unplBody">
-  <button class="btn pri big" type="button" id="openLog" aria-expanded="false" aria-controls="logf">Log a request</button>
   <form class="composer" id="logf" autocomplete="off" novalidate>
-    <h2 id="cTitle">Log work</h2>
+    <div class="formTitle"><h2 id="cTitle">Log work</h2><button type="button" id="foldLog" class="btn" title="Collapse form and keep changes" aria-label="Collapse form and keep changes">−</button></div>
     <div class="muted" id="cSub"></div>
     <div style="margin-top:16px"><label class="lab" for="l_desc">Description</label><input class="in big" id="l_desc" placeholder="Describe the request" aria-describedby="e_desc"><p class="err" id="e_desc" hidden>Say what the request was.</p></div>
     <fieldset class="fs"><legend>Handled by</legend><div class="chips" id="byChips"></div><p class="err" id="e_by" hidden>Choose who handled it.</p>
@@ -363,9 +367,11 @@ textarea.in{min-height:70px;resize:vertical}
       <h2 id="logHead" tabindex="-1">Work log</h2>
       <button class="btn" type="button" id="copyLog" title="Copy every entry for Sheets">Copy all</button>
       <button class="btn" type="button" id="exportLog">Export Excel</button>
+      <button class="btn pri" type="button" id="openLog" aria-expanded="false" aria-controls="logf">Log work</button>
     </div>
     <div class="lbar">
-      <input class="in" id="l_q" type="search" aria-label="Search the log" placeholder="Search work log">
+      <button id="logOptions" type="button" class="btn" aria-controls="l_fby l_fty l_fst copyLog exportLog" aria-expanded="false">Filters &amp; export</button>
+      <input class="in" id="l_q" type="search" aria-label="Search the log" placeholder="Search" title="Search requests, tickets, requesters or notes">
       <select class="in" id="l_fby" aria-label="Handled by"><option value="">Everyone</option><option>Pengky</option><option>William</option><option>Rani</option></select>
       <select class="in" id="l_fty" aria-label="Kind of work"><option value="">All kinds</option></select>
       <select class="in" id="l_fst" aria-label="Show"><option value="">All entries</option><option value="open">In progress</option><option value="urgent">Urgent</option><option value="long">Not counted</option><option value="nofix">App fix not answered</option></select>
@@ -604,6 +610,166 @@ dialog h2 a{font-size:14px;color:var(--acc);font-weight:500}
 @media(forced-colors:active){
  #rangeBar .seg button[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-3px}
 }
+/* Workspace surfaces and shared controls */
+:root{
+ --bg:light-dark(#f4f6f8,#10161d);--panel:light-dark(#fff,#171f28);--sunk:light-dark(#e9eef2,#212c37);
+ --ink:light-dark(#132b3e,#edf4f8);--mute:light-dark(#526777,#a4b5c5);--line:light-dark(#dbe3e9,#2d3b49);
+ --head:light-dark(#112e40,#111d29);--head-ink:#f1fafb;--head-acc:#58ddbf;
+ --h3:light-dark(#006c60,#69e1c2);--t1:light-dark(#3673ce,#78aafa);--t2:light-dark(#d66642,#fb946d);
+ --t3:light-dark(#be8a23,#efc267);--t4:light-dark(#748693,#8398ac);
+ --wash:light-dark(#dcf3ec,#163932);
+}
+body>header{border-bottom:1px solid var(--line)}
+body>header .wrap{min-height:64px;gap:6px 28px}
+header h1{font-size:21px;letter-spacing:-.04em}
+nav{gap:0 24px}
+nav a{font-size:15px}
+#conn{font-size:13px}
+.btn,.in,.chip{border-radius:8px}
+.btn.pri,#openLog{color:light-dark(white,#072920);background:var(--h3);border-color:transparent}
+.btn:hover,.chip:hover,.in:hover{border-color:var(--mute)}
+.btn.pri:hover{filter:brightness(1.1)}
+.in:focus{outline:2px solid var(--h3);outline-offset:1px}
+.btn:disabled{opacity:.55;cursor:default}
+.band{background:var(--panel)}
+.band .wrap{padding-block:22px 16px}
+#rangeBar{margin-bottom:20px}
+#rangeBar .selection{background:light-dark(white,#314452)}
+#rangeBar .seg button[aria-pressed=true]{font-weight:600}
+#rangeBar input{border-radius:8px}
+.workTotal{display:grid;grid-template-columns:minmax(150px,1fr) minmax(0,3.8fr);gap:28px;align-items:center}
+.hours{display:flex;flex-direction:column;line-height:1.2;gap:4px;color:var(--mute);font-size:15px}
+.hours strong{font-size:clamp(34px,3.5vw,54px);letter-spacing:-.055em;line-height:1.05;color:var(--ink);overflow-wrap:anywhere}
+.mixTrack{display:flex;gap:3px;height:14px;border-radius:4px;overflow:hidden;background:var(--sunk)}
+.mixKeys{margin:8px -6px 0;display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap}
+.mixKeys button{border:0;color:var(--mute);display:flex;align-items:center;gap:7px;background:none;padding:6px;min-height:36px;border-radius:6px;font-size:14px}
+.mixKeys button:hover{background:var(--sunk)}
+.mixKeys button[aria-pressed=true]{background:var(--wash);color:var(--h3);box-shadow:inset 0 0 0 1px var(--h3)}
+.mixKeys b{color:var(--ink);font-weight:600}
+.periodFoot{display:flex;justify-content:space-between;align-items:center;gap:6px 16px;flex-wrap:wrap;margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
+.periodFoot .hbar{margin:0}
+.periodFoot a{font-weight:500;font-size:14px;text-underline-offset:4px;color:var(--h3);margin-left:auto}
+main{padding-top:12px}
+#capacityPlan{margin-bottom:12px!important}
+#capacityTitle{font-size:15px}
+#capacityPlan[open] .capacityBody{border:1px solid var(--line);background:var(--panel);padding:0 16px 12px;border-radius:10px}
+#unplBody{display:block}
+#unplBody>div,#unplBody .composer,#pgrid>.panel,#sprintReport{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:20px 24px}
+#unplBody .composer:not(.open){display:none}
+#unplBody .composer.open{display:block;animation:mo-fade .18s ease-out}
+.formTitle{display:flex;align-items:center;justify-content:space-between}
+#foldLog{font-size:20px;min-height:36px;padding:0 12px}
+#openLog{display:flex;width:auto;min-height:40px;font-size:15px;padding-inline:16px}
+#logHead{font-size:24px}
+#v-unplanned .lbar{margin:18px 0 12px;grid-template-columns:minmax(150px,1fr) 17% 19% 20%}
+.lbar .in,.finder .in{font-size:15px;min-height:42px}
+.log th,.log td{padding:12px 8px;vertical-align:middle}
+.log th{font-weight:500}
+.log .by,.log .fr{width:18%}
+.log .tm,.log .h{width:10%}
+.log .dayr th,.log .dayr:first-child th{font-size:14px;padding:8px;background:var(--sunk)}
+.log tr.e:hover,.log tr.now{background:var(--wash)}
+.log td.by{color:var(--ink)}
+.initial{display:inline-grid;place-items:center;border-radius:50%;width:26px;height:26px;font-weight:600;font-size:12px;background:var(--sunk);margin-right:8px}
+.log .m{gap:4px 16px}
+#pgrid{gap:20px}
+.rep .big-n{letter-spacing:-.05em}
+#checkIns{background:var(--panel)}
+#picBar .chip,#picBar .btn,.finder .btn{padding-inline:11px;font-size:14px;min-height:40px}
+.finder{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:18px}
+#findTicket{max-width:360px}
+#matchCount{font-size:14px;color:var(--mute)}
+#nextAttention{margin-left:auto}
+.board{grid-auto-columns:minmax(218px,1fr);padding:3px 0 14px}
+.col,.col.k-wait{background:var(--sunk);border-radius:10px}
+.col header{padding:6px 3px 13px}
+.card{background:var(--panel);border-left-width:3px;border-radius:8px;padding:12px;box-shadow:0 1px 2px #09182709}
+.card .no{font-size:13px;color:var(--mute);font-weight:500}
+.card .tt{font-size:15px;font-weight:500;margin:6px 0 14px;-webkit-line-clamp:3}
+.card.found,.card:focus-visible{outline:2px solid var(--h3);outline-offset:2px;background:var(--wash)}
+@media(min-width:1110px){
+ #unplBody:has(.composer.open:not([hidden])){display:grid;grid-template-columns:380px minmax(0,1fr);gap:20px}
+ .composer.open~div .initial{display:none}
+ .composer.open~div .lbar select.in{padding-inline:4px;font-size:14px}
+}
+@media(max-width:1109px){
+ #unplBody .composer{margin-bottom:16px}
+ body>header .wrap{gap:0 14px}
+ nav{gap:0 16px}
+}
+@media(max-width:970px){
+ body>header .wrap{padding-top:10px;gap:6px 12px}
+ header h1{margin-right:auto}
+ nav{order:5;width:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+ nav a{flex:none;white-space:nowrap}
+ .workTotal{display:block}
+ .hours{flex-direction:row;align-items:baseline;gap:12px;margin-bottom:14px}
+ .mixKeys{display:grid;grid-template-columns:1fr 1fr;column-gap:16px}
+ .mixKeys b{margin-left:auto}
+}
+.shortLabel,#logOptions,#mobilePerson{display:none}
+@media(max-width:760px){
+ #unplBody>div,#unplBody .composer,#pgrid>.panel,#sprintReport,#capacityPlan[open] .capacityBody{padding:14px 12px}
+ #v-unplanned .lbar{grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-block:12px}
+ #logOptions{display:flex;grid-column:auto;grid-row:1;font-size:13px;padding-inline:8px}
+ #l_q{grid-column:1;grid-row:1;text-overflow:ellipsis}
+ .lbar select.in{grid-column:1/-1}
+ #unplBody:has(#logOptions[aria-expanded=false]) :is(#copyLog,#exportLog,.lbar select){display:none}
+ nav{justify-content:space-between;gap:4px}
+ nav a{font-size:clamp(13px,3.7vw,15px)}
+ nav .wideLabel,nav #tabUnpl::before,nav #tabPulse::before{display:none}
+ nav .shortLabel{display:inline}
+ .hours strong{font-size:34px}
+ #band .periodFoot .hbar{font-size:13px}
+ #picBar .chip,#picBar .btn{font-size:13px;padding-inline:8px}
+ #picBar{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+ #picBar>span,#picBar [data-p]{display:none}
+ #mobilePerson{display:block;font-size:16px;grid-column:span 3}
+ #picBar #newT{grid-row:1;grid-column:4/-1}
+ #picBar #mobilePerson{grid-row:1;grid-column:1/4}
+ #picBar:has(#newT[hidden]) #mobilePerson{grid-column:1/-1}
+ #picBar :is(#devOnly,#copyT,#exportT){grid-column:span 2;line-height:1.15;padding:4px}
+ #picBar :is(#copyT,#exportT)::before{display:none}
+ #picBar #devOnly{justify-content:center}
+ #logOptions{line-height:1.25}
+ #l_q{padding-right:4px}
+ #openLog{line-height:1.2}
+ #unplBody .logTools #openLog{font-size:14px}
+ #findTicket,.lbar input.in{font-size:16px}
+ .initial{display:none}
+ #conn{display:none}
+ #rangeBar{margin-bottom:14px}
+ .mixKeys button{font-size:13px;gap:4px;min-height:40px}
+ .periodFoot{margin-top:8px}
+ #findTicket{max-width:none}
+ #logHead{flex:1;grid-column:auto}
+ #openLog{order:1}
+ #copyLog,#exportLog{order:2;flex:1}
+ #v-unplanned .logTools{display:grid;grid-template-columns:1fr 1fr}
+ #v-unplanned .logTools .btn{width:100%}
+ .board{grid-auto-columns:min(83vw,300px)}
+}
+@media(max-width:700px){
+ .log td{padding:0;border:0}
+ .log td.by,.log td.fr,.log td.tm{width:auto}
+ .log td.h{width:65px}
+ .log td.fr:not(:empty)::before{content:"For ";color:var(--mute)}
+ .log .m{margin-bottom:6px}
+ .log tr.e{padding:12px 4px}
+ .band .wrap{padding-block:14px}
+ #rangeBar label{gap:4px}
+ #nextAttention{margin-left:0}
+ #capacityPlan[open] .capacityBody{padding:6px}
+}
+@media(max-width:385px){
+ .mixKeys button{display:grid;grid-template-columns:10px 1fr;text-align:left}
+ .mixKeys b{grid-column:2;margin:0}
+ #logHead{font-size:19px}
+ #openLog{padding-inline:6px}
+ #openLog::before{display:none}
+ .logTools .btn{font-size:13px}
+ header h1{font-size:18px}
+}
 </style>
 <dialog id="tdlg"><form id="tform" method="dialog">
   <h2><span id="tHead">Ticket</span> <a id="tLink" target="_blank" rel="noopener" hidden>Open in Redmine</a></h2>
@@ -669,7 +835,7 @@ const since=s=>s?Math.round((pd(today())-pd(s))/864e5):null;
 const wdays=s=>s?workdaysFrom(shift(s,1),today()):null; // working days since a date, without public holidays
 const ago=s=>{const n=since(s);return n===null?'never':n===0?'today':n===1?'yesterday':n+'d ago'};
 const fd=s=>pd(s).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
-const H=m=>{const h=m/60;return (Math.round(h*10)/10)+'h'};
+const H=m=>Math.round(m/60*100)/100+'h';
 const person=n=>PEOPLE.find(p=>p.n===n)||{n:n||'?',c:'#868e96'};
 const pname=n=>person(n).s||n;
 const av=n=>{const p=person(n);return `<span class="av" style="background:${p.c}" title="${esc(p.n)}">${esc((p.n||'?')[0])}</span>`};
@@ -735,6 +901,7 @@ function rosterMatch(user,roster){
   return matches.length===1?matches[0]:'';
 }
 function resetComposer(entry=null){
+  draftChanged=false;
   const by=entry?entry.by:logDefault(auth?.currentUser());
   $('rememberByLabel').hidden=!!entry;
   $('logf').reset();
@@ -745,7 +912,22 @@ function resetComposer(entry=null){
   $('logBtn').textContent='Save entry';$('cancelEdit').hidden=true;$('delLog').hidden=true;minRead();formErr([]);markEditing();
 }
 function markEditing(){document.querySelectorAll('.log tr.e').forEach(r=>r.classList.toggle('now',r.dataset.id===editLog?.id))}
-function openForm(on){$('logf').classList.toggle('open',on);$('openLog').setAttribute('aria-expanded',on);$('openLog').hidden=on}
+let draftChanged=false;
+$('logf').addEventListener('input',()=>{draftChanged=true});
+function openForm(on){
+  $('logf').classList.toggle('open',on);
+  $('openLog').setAttribute('aria-expanded',on);
+  $('openLog').hidden=on||!canEditLog();
+  $('openLog').textContent=editLog?'Resume edit':draftChanged?'Resume draft':'Log work';
+}
+function foldComposer(){
+  openForm(false);
+  $('openLog').focus();
+}
+$('foldLog').addEventListener('click',foldComposer);
+$('logf').addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!e.isComposing&&!e.defaultPrevented)foldComposer();
+});
 function formErr(miss){for(const k of['desc','by','type','min'])$('e_'+k).hidden=!miss.includes(k);$('l_desc').setAttribute('aria-invalid',miss.includes('desc'));$('l_minc').setAttribute('aria-invalid',miss.includes('min'))}
 $('openLog').addEventListener('click',()=>{if(!canEditLog())return;openForm(true);$('l_desc').focus()});
 function getMin(){const c=parseInt($('l_minc').value,10);if(c>0)return c;const r=document.querySelector('input[name=l_min]:checked');return r?+r.value:0}
@@ -1110,9 +1292,25 @@ function pulseBand(){
   <div class="rnote">${cmp?`<p>${esc(cmp)}</p>`:''}
   <p class="note">${leaveState!=='ready'?'Leave '+leaveState+' · Base hours only':wd?`${plural(wd,'working day')} · ${H(wd*TEAMDAY-cap)} leave · ${esc(holidayNote(rFrom,rTo))}`:'No working days'}</p>
   ${long.length?`<p class="note"><button type="button" class="lk" data-dr="${dr('Not counted: over 8h',longQ)}">${long.length} ${long.length>1?'entries':'entry'} (${H(sum(long))})</button> left out for being over 8h.</p>`:''}</div></div></div>`}
+function breakdown(list){
+  const parts=TYPES.map(t=>({...t,minutes:sum(list.filter(l=>l.type===t.n))}));
+  const current=$('l_fty').value;
+  return `<div class="mix" role="group" aria-label="Filter work log by type">
+    <div class="mixTrack" aria-hidden="true">${parts.filter(t=>t.minutes).map(t=>`<i style="flex:${t.minutes};background:var(${t.v})"></i>`).join('')}</div>
+    <div class="mixKeys">${parts.map(t=>`<button type="button" data-kind="${t.n}" aria-pressed="${current===t.n}"><i class="dot" style="background:var(${t.v})"></i>${t.n} <b>${H(t.minutes)}</b></button>`).join('')}</div>
+  </div>`;
+}
+$('band').addEventListener('click',e=>{
+  const key=e.target.closest('[data-kind]');
+  if(!key)return;
+  const field=$('l_fty');
+  field.value=field.value===key.dataset.kind?'':key.dataset.kind;
+  field.dispatchEvent(new Event('change'));
+});
 function logBand(){
   const{L,min,long}=periodFacts();
-  return `<div class="workTotal"><strong>${H(min)}</strong><span>${plural(L.length,'request')}</span>${grants?.pulse?'<a href="#pulse">View in Pulse</a>':''}${holidayBar()}</div>
+  return `<div class="workTotal"><div class="hours"><strong>${H(min)}</strong><span>${plural(L.length,'request')}</span></div>${breakdown(L)}</div>
+  <div class="periodFoot">${holidayBar()}${grants?.pulse?'<a href="#pulse">View in Pulse</a>':''}</div>
   ${long.length?`<details class="warnline"${warnOpen?' open':''}><summary><b>${long.length} ${long.length>1?'entries are':'entry is'} not counted (${H(sum(long))}).</b> Over 8h usually means elapsed time. Check the hours.</summary><div class="wls">${long.map(l=>`<div class="wrow"><span>${esc(l.desc)}, ${esc(fd(l.date))}, ${esc(l.by)}, <b>${H(+l.minutes)}</b></span>${canEditLog()?`<button type="button" class="wl" data-log="${esc(l.id)}">Fix hours</button><button type="button" class="ok" data-ok="${esc(l.id)}">Hours are right</button>`:''}</div>`).join('')}</div></details>`:''}`}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-dr]');if(!b)return;drill=DR[+b.dataset.dr]||null;if(!drill)return;clearFilters();shown=25;location.hash='unplanned';setTimeout(()=>{$('logHead').focus({preventScroll:true});$('logHead').scrollIntoView({block:'start'})},60)});
 $('band').addEventListener('toggle',e=>{if(e.target.matches('.warnline'))warnOpen=e.target.open},true);
@@ -1285,20 +1483,61 @@ function checkNewDay(){
 setInterval(checkNewDay,60000);
 document.addEventListener('visibilitychange',checkNewDay);
 
+let matchIndex=-1;
+function findOnBoard(action='search'){
+  const q=$('findTicket').value.trim().toLowerCase().replace(/^#/,'');
+  const cards=[...$('board').querySelectorAll('.card')];
+  const matches=cards.filter(c=>action==='attention'?['due','blocked'].includes(c.dataset.health):
+    q&&[c.querySelector('.no'),c.querySelector('.tt')].some(x=>x.textContent.toLowerCase().includes(q)));
+  matchIndex=matches.length?(action==='search'?0:(matchIndex+1)%matches.length):-1;
+  const current=matches[matchIndex];
+  for(const c of cards)c.classList.toggle('found',c===current);
+  $('matchCount').textContent=current?`${matchIndex+1} of ${matches.length}`:q||action==='attention'?'No matches in view':'';
+  $('nextMatch').disabled=!q||!matches.length;
+  if(current){
+    const board=$('board'),r=current.getBoundingClientRect(),frame=board.getBoundingClientRect();
+    if(r.left<frame.left||r.right>frame.right)board.scrollLeft+=r.left-frame.left-10;
+    if(action!=='search')current.scrollIntoView({block:'nearest',inline:'nearest'});
+  }
+}
+$('findTicket').addEventListener('input',()=>findOnBoard());
+$('findTicket').addEventListener('keydown',e=>{
+  if(e.key==='Enter')$('board').querySelector('.found')?.click();
+});
+$('nextMatch').addEventListener('click',()=>findOnBoard('next'));
+$('nextAttention').addEventListener('click',()=>{
+  if($('findTicket').value)matchIndex=-1;
+  $('findTicket').value='';
+  findOnBoard('attention');
+});
+$('board').addEventListener('keydown',e=>{
+  if(e.target.matches('.card')&&['Enter',' '].includes(e.key)){e.preventDefault();e.target.click()}
+});
 function renderBoard(){
   const counts={};tickets.filter(t=>!isClosed(t)).forEach(t=>counts[t.pic]=(counts[t.pic]||0)+1);
   $('picBar').innerHTML=`<button class="chip np" aria-pressed="${!pic}" data-p="">Everyone</button>`+PEOPLE.map(p=>`<button class="chip" aria-pressed="${pic===p.n}" data-p="${esc(p.n)}" data-tip="${esc((counts[p.n]||0)+' open tickets (not archived)')}">${av(p.n)}${esc(p.s||p.n)} <span class="muted">${counts[p.n]||0}</span></button>`).join('')+`<button class="chip np" id="devOnly" aria-pressed="${devOnly}" data-tip="Hide the waiting stages and show only On Development and SIT">Dev stages only</button><span style="flex:1"></span><button class="btn" id="copyT" type="button">Copy for Sheets</button><button class="btn" id="exportT" type="button">Export Excel</button><button class="btn pri" id="newT" type="button">New ticket</button>`;
   $('newT').hidden=!canEditBoard();
+  $('picBar').insertAdjacentHTML('afterbegin',`<select class="in" id="mobilePerson" aria-label="Filter tickets by person">
+    <option value="">Everyone</option>${PEOPLE.map(p=>`<option value="${esc(p.n)}">${esc(p.s||p.n)} (${counts[p.n]||0})</option>`).join('')}
+  </select>`);
+  $('mobilePerson').value=pic;
   const list=tickets.filter(t=>!pic||t.pic===pic);
   const rank={blocked:0,due:1,fresh:2,wait:3,done:4};
   $('board').innerHTML=STAGES.filter(s=>!devOnly||s.kind==='dev').map(s=>{
     const cs=list.filter(t=>!isClosed(t)&&t.status===s.k).map(t=>({t,h:health(t)})).sort((a,b)=>rank[a.h]-rank[b.h]||((since(b.t.updatedOn)??99)-(since(a.t.updatedOn)??99)));
     return `<section class="col k-${s.kind}" data-s="${esc(s.k)}"><header><h3>${esc(s.l||s.k)}<b>${cs.length}</b></h3><small>${esc(s.sub)}</small></header><div class="cards">${cs.length?cs.map(x=>card(x.t,x.h)).join(''):`<div class="empty">${canEditBoard()?'Drop a card here':'No tickets'}</div>`}</div></section>`}).join('');
+  findOnBoard();
   const cl=list.filter(isClosed);
   $('closedSum').textContent=`Archive: Review, Complete, Closed (${cl.length})`;
   $('closedList').innerHTML=cl.map(t=>`<div class="crow" data-id="${esc(t.id)}">${av(t.pic)}<b>#${esc(t.no)}</b><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.title)}</span><span class="tag">${esc(t.status)}</span></div>`).join('')||'<p class="muted">Nothing archived. Set a ticket\'s stage to Review, Complete or Closed to move it here.</p>';
 }
-function card(t,h){const H_=HEALTH[h];const w=h==='wait';return `<article class="card" style="--hc:${w?'var(--line)':H_.c}" draggable="${canEditBoard()}" data-id="${esc(t.id)}" data-tip="${esc((t.update?'Latest: '+t.update:'No update text yet')+'\nStage: '+slabel(t.status)+(t.updatedOn?'\nLast check-in: '+fd(t.updatedOn):''))}"><div class="no">#${esc(t.no)} ${t.blocked?'<span class="tag red">Blocked</span>':''}</div><div class="tt">${esc(t.title)}</div>${t.blocked&&t.kendala?`<div class="kd">${esc(t.kendala)}</div>`:''}<div class="ft">${av(t.pic)}<span>${esc(pname(t.pic))}</span><span class="sp"></span>${w?`<span class="wt muted" style="font-size:12px">${esc(hText(t,h))}</span>`:`<span class="hl"><i class="dot ${h}" style="background:${H_.c}"></i>${esc(hText(t,h))}</span>`}</div></article>`}
+function card(t,h){const H_=HEALTH[h];const w=h==='wait';return `<article class="card" role="button" tabindex="0" data-health="${h}" style="--hc:${w?'var(--line)':H_.c}" draggable="${canEditBoard()}" data-id="${esc(t.id)}" data-tip="${esc((t.update?'Latest: '+t.update:'No update text yet')+'\nStage: '+slabel(t.status)+(t.updatedOn?'\nLast check-in: '+fd(t.updatedOn):''))}"><div class="no">#${esc(t.no)} ${t.blocked?'<span class="tag red">Blocked</span>':''}</div><div class="tt">${esc(t.title)}</div>${t.blocked&&t.kendala?`<div class="kd">${esc(t.kendala)}</div>`:''}<div class="ft">${av(t.pic)}<span>${esc(pname(t.pic))}</span><span class="sp"></span>${w?`<span class="wt muted" style="font-size:12px">${esc(hText(t,h))}</span>`:`<span class="hl"><i class="dot ${h}" style="background:${H_.c}"></i>${esc(hText(t,h))}</span>`}</div></article>`}
+$('picBar').addEventListener('change',e=>{
+  if(e.target.id!=='mobilePerson')return;
+  pic=e.target.value;
+  renderBoard();
+  $('mobilePerson').focus({preventScroll:true});
+});
 $('picBar').addEventListener('click',e=>{if(e.target.closest('#devOnly')){devOnly=!devOnly;LS.set('devOnly',devOnly);renderBoard();return}const b=e.target.closest('[data-p]');if(b){pic=b.dataset.p;renderBoard();return}if(e.target.id==='newT')openT(null);if(e.target.id==='copyT')copyTickets();if(e.target.id==='exportT')exportTickets()});
 $('board').addEventListener('click',e=>{const c=e.target.closest('.card');if(c)openT(c.dataset.id)});
 $('closedList').addEventListener('click',e=>{const c=e.target.closest('.crow');if(c)openT(c.dataset.id)});
@@ -1379,8 +1618,15 @@ function colChart(L,from,to,weekly){
 }
 
 /* unplanned */
+$('logOptions').addEventListener('click',()=>{
+  const button=$('logOptions');
+  button.setAttribute('aria-expanded',button.getAttribute('aria-expanded')!=='true');
+});
 function renderLog(){
   if(!canLog)return;
+  for(const button of $('band').querySelectorAll('[data-kind]')){
+    button.setAttribute('aria-pressed',button.dataset.kind===$('l_fty').value);
+  }
   const reqs=[...new Set(logs.map(l=>(l.reqBy||'').trim()).filter(Boolean))].sort();
   $('reqList').innerHTML=reqs.map(r=>`<option value="${esc(r)}">`).join('');
   const L=filteredLogs().sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.ts||0)-(a.ts||0));
@@ -1389,11 +1635,12 @@ function renderLog(){
   const nc=L.filter(longQ).length,any=drill||$('l_q').value.trim()||$('l_fby').value||$('l_fty').value||$('l_fst').value;
   $('logSum').textContent=any||nc?`${L.length} ${L.length===1?'entry':'entries'} · ${H(sum(counted(L)))}${nc?` · ${nc} excluded`:''}`:'';
   $('clearF').hidden=!any;
+  const filters=['l_fty','l_fby','l_fst'].filter(id=>$(id).value).length;
+  $('logOptions').textContent=filters?`Filters (${filters}) & export`:'Filters & export';
   $('drillBox').innerHTML=drill?`<button type="button" class="drill" id="dropDrill" aria-label="Remove filter ${esc(drill.label)}" style="margin-bottom:10px"><span>From Pulse: ${esc(drill.label)}</span><b aria-hidden="true">×</b></button>`:'';
   $('logMore').innerHTML=L.length>shown?`<span>Showing ${shown} of ${L.length}</span><button class="btn" type="button" id="moreBtn">Show 25 more</button>`:(L.length>25?`<span>All ${L.length} entries shown</span><button class="btn ghost" type="button" id="lessBtn">Show fewer</button>`:'');
-  const h2=m=>Math.round(m/60*100)/100+'h';
-  const row=l=>`<tr class="e${longQ(l)?' nc':''}" data-id="${esc(l.id)}"><td class="rq">${canEditLog()?`<button type="button" class="d" aria-label="Edit ${esc(l.desc)}">${esc(l.desc)}</button>`:`<strong>${esc(l.desc)}</strong>`}<div class="m"><span><i class="dot" style="background:${tc(l.type)};margin-right:6px"></i>${esc(l.type)}</span>${l.ticket?`<a href="${RM}${encodeURIComponent(l.ticket)}" target="_blank" rel="noopener">#${esc(l.ticket)}</a>`:''}${l.urgent?'<span class="tag red">Urgent</span>':''}${l.status&&l.status!=='Done'?`<span class="tag or">${esc(l.status)}</span>`:''}${l.delayed?`<span>delayed #${esc(l.delayed)}</span>`:''}${longQ(l)?'<span class="tag or">Not counted: over 8h</span>':''}</div></td><td class="by">${esc(l.by)}</td><td class="fr">${esc(l.reqBy||'')}</td><td class="tm">${esc(l.reqTime||'')}</td><td class="h">${h2(+l.minutes||0)}</td></tr>`;
-  $('logList').innerHTML=L.length?`<table class="log"><thead><tr><th>Request</th><th class="by">Handled by</th><th class="fr">Requested by</th><th class="tm">Time</th><th class="h">Hours</th></tr></thead>${Object.keys(groups).map(d=>`<tbody><tr class="dayr"><th colspan="5" scope="rowgroup">${d===today()?'Today':esc(fd(d))}<span>${h2(dayTot[d])}</span></th></tr>${groups[d].map(row).join('')}</tbody>`).join('')}</table>`:`<div class="empty">${any?'No entries match these filters in this period.':'Nothing logged in this period.'}</div>`;
+  const row=l=>`<tr class="e${longQ(l)?' nc':''}" data-id="${esc(l.id)}"><td class="rq">${canEditLog()?`<button type="button" class="d" aria-label="Edit ${esc(l.desc)}">${esc(l.desc)}</button>`:`<strong>${esc(l.desc)}</strong>`}<div class="m"><span><i class="dot" style="background:${tc(l.type)};margin-right:6px"></i>${esc(l.type)}</span>${l.ticket?`<a href="${RM}${encodeURIComponent(l.ticket)}" target="_blank" rel="noopener">#${esc(l.ticket)}</a>`:''}${l.urgent?'<span class="tag red">Urgent</span>':''}${l.status&&l.status!=='Done'?`<span class="tag or">${esc(l.status)}</span>`:''}${l.delayed?`<span>delayed #${esc(l.delayed)}</span>`:''}${longQ(l)?'<span class="tag or">Not counted: over 8h</span>':''}</div></td><td class="by"><span class="initial" aria-hidden="true">${esc((l.by||"")[0])}</span>${esc(l.by)}</td><td class="fr">${esc(l.reqBy||'')}</td><td class="tm">${esc(l.reqTime||'')}</td><td class="h">${H(+l.minutes||0)}</td></tr>`;
+  $('logList').innerHTML=L.length?`<table class="log"><thead><tr><th>Request</th><th class="by">Handled by</th><th class="fr">Requested by</th><th class="tm">Time</th><th class="h">Hours</th></tr></thead>${Object.keys(groups).map(d=>`<tbody><tr class="dayr"><th colspan="5" scope="rowgroup">${d===today()?'Today':esc(fd(d))}<span>${H(dayTot[d])}</span></th></tr>${groups[d].map(row).join('')}</tbody>`).join('')}</table>`:`<div class="empty">${any?'No entries match these filters in this period.':'Nothing logged in this period.'}</div>`;
   markEditing();
 }
 function clearFilters(){for(const i of['l_q','l_fby','l_fty','l_fst'])$(i).value=''}
@@ -1405,7 +1652,9 @@ $('logMore').addEventListener('click',e=>{if(e.target.id==='moreBtn'){shown+=25;
 $('logList').addEventListener('click',e=>{if(e.target.closest('a'))return;const en=e.target.closest('.e');if(!en)return;const l=logs.find(x=>x.id===en.dataset.id);if(l)editEntry(l)});
 $('band').addEventListener('click',async e=>{if(!canEditLog())return;const k=e.target.closest('[data-ok]');if(k){try{await db.doc('unplanned/'+k.dataset.ok).update({longOk:true});toast('Confirmed. It now counts in the totals')}catch(err){saveError(err)}return}const b=e.target.closest('.wl');if(!b)return;const l=logs.find(x=>x.id===b.dataset.log);if(!l)return;if(view!=='unplanned')location.hash='unplanned';setTimeout(()=>editEntry(l),60)});
 function editEntry(l){
-  if(!canEditLog())return;
+  if(!canEditLog()||$('logBtn').disabled)return;
+  if(editLog?.id===l.id){openForm(true);$('l_desc').focus();return}
+  if(draftChanged&&!confirm('Discard your unsaved changes and edit this entry?'))return;
   resetComposer(l);editLog=l;
   const ti=TYPES.findIndex(t=>t.n===l.type);if(ti>=0)$('l_type_'+ti).checked=true;
   $('l_desc').value=l.desc||'';
@@ -1418,7 +1667,7 @@ function editEntry(l){
   $('logf').scrollIntoView({block:'start'});$('l_desc').focus({preventScroll:true});
 }
 // after an edit, go back to the row it started from
-function leaveEdit(id){resetComposer();openForm(false);setTimeout(()=>{const r=id&&document.querySelector(`.log tr[data-id="${CSS.escape(id)}"]`);if(r){r.scrollIntoView({block:'center'});r.querySelector('.d').focus({preventScroll:true})}},30)}
+function leaveEdit(id){resetComposer();openForm(false);if(!id)$('openLog').focus();setTimeout(()=>{const r=id&&document.querySelector(`.log tr[data-id="${CSS.escape(id)}"]`);if(r){r.scrollIntoView({block:'center'});r.querySelector('.d').focus({preventScroll:true})}},30)}
 $('cancelEdit').addEventListener('click',()=>leaveEdit(editLog?.id));
 $('delLog').addEventListener('click',async()=>{if(!canEditLog()||!editLog)return;const b=$('delLog');if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap again to delete';setTimeout(()=>{b.dataset.armed='';b.textContent='Delete'},3000);return}
   try{await db.doc('unplanned/'+editLog.id).delete();toast('Entry deleted. The reviewer can restore it from Activity.');leaveEdit()}catch(err){saveError(err)}});
@@ -1812,6 +2061,9 @@ function teardownSubs(){
   unsubs.forEach(u=>{try{u()}catch{}});
   unsubs=[];
   $('tdlg').close();$('tform').reset();editT=null;dragId=null;
+  $('findTicket').value='';
+  $('logOptions').setAttribute('aria-expanded','false');
+  $('matchCount').textContent='';matchIndex=-1;
   resetComposer();openForm(false);grants=null;
   for(const id of ['board','picBar','closedList','closedSum','logList','logSum','drillBox','reqList','pgrid'])$(id).replaceChildren();
   tip.hidden=true;drill=null;DR=[];
