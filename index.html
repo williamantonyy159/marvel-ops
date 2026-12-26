@@ -437,18 +437,31 @@ textarea.in{min-height:70px;resize:vertical}
 .cx{display:flex;margin-left:40px;font-size:12px;color:var(--mute);margin-top:6px;height:20px}
 .cx span{flex:1;display:flex;justify-content:center;white-space:nowrap}
 .cx span.td{color:var(--ink);font-weight:600}
-.ar{width:100%;border-collapse:separate;border-spacing:2px;table-layout:fixed;font-size:13px}
+/* Keep the production heat scale local to Pulse cells and their legends. */
+.hp,.ar,.ramp{
+  --h1:light-dark(#d7f9ee,#0b4651);--h2:light-dark(#36d9c6,#0d7f7b);
+  --h3:light-dark(#0d7f7b,#36d9c6);--h4:light-dark(#062a4a,#d7f9ee);
+  --hi1:light-dark(#062a4a,#d7f9ee);--hi2:light-dark(#062a4a,#fff);
+  --hi3:light-dark(#fff,#062a4a);--hi4:var(--hi3);
+}
+.ar{width:100%;border-collapse:separate;border-spacing:4px;table-layout:fixed;font-size:13px}
 .ar th{font-weight:400;color:var(--mute);padding:0 0 2px;font-size:12px}
 .ar tbody th{text-align:left;width:38px}.ar thead th:first-child{width:38px}
 .ar td{padding:0;height:34px}
-.ar td button{width:100%;height:100%;border:0;border-radius:3px;font-weight:600;padding:0}
-.ar td.z,.hp td.z,.ramp .z{background:color-mix(in srgb,var(--line) 75%,transparent);border-radius:3px}
+.ar td button,.hp td button{width:100%;height:100%;border:0;font-weight:600;padding:0}
+.ar td.z,.hp td.z,.ramp .z{background:light-dark(#e0ebec,#24282b)}
+:is(.ar,.hp) td.z,:is(.ar,.hp) td button{border-radius:10px}
+@media(max-width:520px){.ar{border-spacing:2px}.ar td.z,.ar td button{border-radius:6px}}
 .hp{width:100%;border-collapse:separate;border-spacing:4px;table-layout:fixed;font-size:14px;margin:0 -4px}
 .hp th{font-weight:400;color:var(--mute);font-size:12px;padding:0 0 4px;text-align:center;vertical-align:bottom;line-height:1.3}
+.hp .compactType{display:none}
+@container (max-width:348px){
+ .hp .fullType{display:none}
+ .hp .compactType{display:inline}
+}
 .hp th .dot{display:block;margin:0 auto 5px;width:8px;height:8px;border-radius:50%}
 .hp th:first-child{text-align:left;width:62px}.hp tbody th{font-size:14px;color:var(--ink);vertical-align:middle;padding:0}
-.hp td{height:50px;padding:0}.hp td.z{border-radius:3px}
-.hp td button{width:100%;height:100%;border:0;border-radius:3px;font-weight:600;padding:0}
+.hp td{height:50px;padding:0}
 .hp .tot{width:58px;text-align:right}.hp td.tot{font-weight:600;line-height:1.25}.hp td.tot small{display:block;font-weight:400;color:var(--mute);font-size:12px}
 .ar td button:hover,.hp td button:hover{outline:2px solid var(--ink);outline-offset:1px}
 .ramp{display:flex;gap:5px;align-items:center;justify-content:flex-end;font-size:12px;color:var(--mute);margin-top:10px}
@@ -662,7 +675,17 @@ main{padding-top:6px}
 .log tr.e:hover,.log tr.now{background:var(--sunk)}
 .log td.by{color:var(--ink)}
 .log .m{gap:4px 16px}
-#pgrid{gap:32px 48px}
+#pgrid{row-gap:32px}
+@media(min-width:1001px){#pgrid{column-gap:clamp(20px,3vw,48px)}}
+#pgrid>.w4{container-type:inline-size}
+@container (max-width:400px){
+ .hp{font-size:12px;border-spacing:2px;margin:0}
+ .hp th{font-size:11px;overflow-wrap:anywhere}
+ .hp th:first-child{width:54px}
+ .hp tbody th{font-size:13px}
+ .hp .tot{width:48px}
+ .hp td button{overflow-wrap:anywhere}
+}
 #pgrid>.panel{border-top:1px solid var(--line);padding-top:22px}
 .rep .big-n{letter-spacing:-.05em}
 #picBar .chip,#picBar .btn,.finder .btn{padding-inline:11px;font-size:14px;min-height:40px}
@@ -1727,7 +1750,7 @@ function peopleHeat(L,wd){
   const names=[...new Set([...INTERNAL,...L.map(l=>l.by).filter(Boolean)])];
   const rows=names.map(p=>{const E=L.filter(l=>l.by===p);return{p,E,m:sum(E),parts:typeParts(E)}}).sort((a,b)=>b.m-a.m),mx=Math.max(1,...rows.flatMap(r=>r.parts.map(x=>x.m))),tot=sum(L);
   return `<p class="lead"><b>${esc(rows[0].p)}</b> handled the most: ${H(rows[0].m)}, or ${pct(rows[0].m,tot)} of the total.</p>
-  <table class="hp"><thead><tr><th></th>${TYPES.map(t=>`<th scope="col" title="${t.n}"><i class="dot" style="background:var(${t.v})"></i>${t.s}</th>`).join('')}<th class="tot">Total</th></tr></thead><tbody>${rows.map(r=>`<tr><th scope="row">${r.E.length?`<button type="button" class="lk" data-dr="${dr('Handled by '+r.p,l=>l.by===r.p)}">${esc(r.p)}</button>`:esc(r.p)}</th>${r.parts.map(({t,m})=>{const n=r.E.filter(l=>l.type===t.n).length,nm=r.p+', '+t.n.toLowerCase();return m?`<td><button type="button" style="${heat(heatLv(m,mx))}" data-dr="${dr(nm,l=>l.by===r.p&&l.type===t.n)}" aria-label="${esc(nm)}, ${H(m)}" data-tip="${esc(nm+'\n'+plural(n,'request')+', '+H(m))}">${H(m)}</button></td>`:'<td class="z"></td>'}).join('')}<td class="tot">${H(r.m)}${available.get(r.p)?`<small>${pct(r.m,available.get(r.p))} of ${H(available.get(r.p))}</small>`:''}</td></tr>`).join('')}</tbody></table>${ramp('hours')}
+  <table class="hp"><thead><tr><th></th>${TYPES.map(t=>`<th scope="col" title="${t.n}" aria-label="${t.n}"><i class="dot" style="background:var(${t.v})"></i><span class="fullType">${t.s}</span><span class="compactType">${({'Patching':'Patch','Prod case':'Prod','Regulatory':'Reg.'})[t.s]||t.s}</span></th>`).join('')}<th class="tot">Total</th></tr></thead><tbody>${rows.map(r=>`<tr><th scope="row">${r.E.length?`<button type="button" class="lk" data-dr="${dr('Handled by '+r.p,l=>l.by===r.p)}">${esc(r.p)}</button>`:esc(r.p)}</th>${r.parts.map(({t,m})=>{const n=r.E.filter(l=>l.type===t.n).length,nm=r.p+', '+t.n.toLowerCase();return m?`<td><button type="button" style="${heat(heatLv(m,mx))}" data-dr="${dr(nm,l=>l.by===r.p&&l.type===t.n)}" aria-label="${esc(nm)}, ${H(m)}" data-tip="${esc(nm+'\n'+plural(n,'request')+', '+H(m))}">${H(m)}</button></td>`:'<td class="z"></td>'}).join('')}<td class="tot">${H(r.m)}${available.get(r.p)?`<small>${pct(r.m,available.get(r.p))} of ${H(available.get(r.p))}</small>`:''}</td></tr>`).join('')}</tbody></table>${ramp('hours')}
   <p class="unote">Percentages use each person’s available hours.</p>`}
 const reqKey=l=>(l.reqBy||'').trim().toLowerCase();
 // the same job logged twice often differs only by a policy or ticket number
