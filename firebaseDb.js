@@ -128,6 +128,17 @@
     }
 
     const requests = firestore.collection('accessRequests');
+    const undoConflict = () => Object.assign(new Error('Change no longer current'), {code: 'undo-conflict'});
+    function undoAction(user, kind, recordId, reverse) {
+      const expires = Date.now() + 10000;
+      let used = false;
+      return {kind, recordId, uid: user.uid, expires, async undo() {
+        if (used || Date.now() >= expires || fbAuth.currentUser?.uid !== user.uid) throw undoConflict();
+        used = true;
+        return firestore.runTransaction(reverse);
+      }};
+    }
+
     const db = {
       accessVersion: 2,
       watchAccess(user, next, error) {
@@ -172,14 +183,39 @@
           updatedAt: sdk.firestore.FieldValue.serverTimestamp()
         });
       },
-      setLeave(person, dates, minutes) {
-        const batch = firestore.batch();
-        for (const date of dates) {
-          const ref = firestore.collection('leave').doc(person + '_' + date);
-          if (minutes === 0) batch.delete(ref);
-          else batch.set(ref, {person, date, minutes});
+      async setLeave(person, dates, minutes) {
+        const user = fbAuth.currentUser;
+        const refs = dates.map(date => firestore.collection('leave').doc(person + '_' + date));
+        // Mark each affected day, including cleared days. Reapplying the same value
+        // must also invalidate older undo buttons. One small map per person/year.
+        const years = [...new Set(dates.map(date => date.slice(0, 4)))];
+        const stamps = years.map(year => firestore.collection('leaveVersions').doc(person + '_' + year));
+        function write(tx, values) {
+          refs.forEach((ref, i) => {
+            if (values[i]) tx.set(ref, {person, date: dates[i], minutes: values[i]});
+            else tx.delete(ref);
+          });
+          const token = firestore.collection('leaveVersions').doc().id;
+          stamps.forEach((ref, i) => {
+            const days = dates.filter(d => d.startsWith(years[i]));
+            tx.set(ref, Object.fromEntries(days.map(d => [d, token])), {merge: true});
+          });
+          return token;
         }
-        return batch.commit();
+        const saved = await firestore.runTransaction(async tx => {
+          const rows = await Promise.all(refs.map(ref => tx.get(ref)));
+          const before = rows.map(row => row.data()?.minutes || 0);
+          return {before, token: write(tx, dates.map(() => minutes))};
+        });
+        return undoAction(user, 'leave', person, async tx => {
+          const versions = await Promise.all(stamps.map(ref => tx.get(ref)));
+          const current = await Promise.all(refs.map(ref => tx.get(ref)));
+          for (const [i, date] of dates.entries()) {
+            const version = versions[years.indexOf(date.slice(0, 4))].data()?.[date];
+            if (version !== saved.token || (current[i].data()?.minutes || 0) !== minutes) throw undoConflict();
+          }
+          write(tx, saved.before);
+        });
       },
 
       collection(name) {
@@ -284,6 +320,23 @@
             if (initial.isEqual(latest)) throw err;
             if (operation === 'delete') throw conflict();
             return commit();
+          }).then(() => {
+            if (operation === 'create') return;
+            const before = initial.data();
+            return undoAction(user, kind, recordId, async tx => {
+              // Rules validate the private head and both snapshots without granting
+              // editors access to the Activity feed.
+              const current = await tx.get(ref);
+              if (current.exists !== (operation !== 'delete')) throw undoConflict();
+              const inverse = firestore.collection('activity').doc();
+              tx.set(ref, before);
+              tx.set(head, {eventId: inverse.id});
+              tx.set(inverse, {
+                kind, recordId, before: current.data() || null, after: before,
+                undoOf: event.id, uid: user.uid, email: user.email.toLowerCase(),
+                at: sdk.firestore.FieldValue.serverTimestamp()
+              });
+            });
           });
         }
         return {

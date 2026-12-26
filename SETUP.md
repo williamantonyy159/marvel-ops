@@ -112,6 +112,14 @@ Open `http://localhost:5173` and verify these checks:
 4. Confirm `<your-github-username>.github.io` is listed in Firebase Authentication under **Settings** and **Authorized domains**.
 5. Share the GitHub Pages URL with the team. Verify each account sees only its assigned tabs.
 
+## Undo
+
+Publish the new Firestore rules **before** releasing the updated page and Firebase adapter. Existing clients can continue to write. Reload older tabs to enable Undo and leave version tracking. No backfill is required.
+
+Undo is available for 10 seconds after a confirmed edit or deletion. The rules allow 5 extra seconds for transport. The new Activity event must reference the same editor’s latest event for that record via `undoOf` and exactly reverse both snapshots. Activity reads and long-term deletion recovery remain reviewer-only. Creation is excluded.
+
+Leave updates read each affected day in a transaction and merge a random version marker for each date into `leaveVersions/{person}_{YYYY}`. Clearing leave also changes the marker. Only leave editors can read individual version documents or write markers. Undo checks every marker and value before restoring the whole range in one transaction. This adds one version write per year touched, plus one version read per year on undo. Prior values live only in the current browser session.
+
 ## Shared leave and capacity
 
 Deploy the updated Firestore rules before publishing the matching page, Firebase adapter and exporter. Reload open sessions. No migration is required. An empty `leave` collection means everyone is available on working days. If the listener fails, the page flags base hours, disables leave editing and omits capacity from Excel.

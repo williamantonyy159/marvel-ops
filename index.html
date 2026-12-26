@@ -518,7 +518,7 @@ textarea.in{min-height:70px;resize:vertical}
   <div class="bar">
     <input class="in" type="search" id="activityFind" placeholder="Search loaded activity by person, ticket or log" aria-label="Search loaded activity">
     <select class="in" id="activityKind" aria-label="Work type"><option value="">All work</option><option value="tickets">Sprint board</option><option value="unplanned">Unplanned work</option></select>
-    <select class="in" id="activityAction" aria-label="Action"><option value="">All actions</option><option>Added</option><option>Edited</option><option>Deleted</option><option>Restored</option></select>
+    <select class="in" id="activityAction" aria-label="Action"><option value="">All actions</option><option>Added</option><option>Edited</option><option>Deleted</option><option>Restored</option><option>Undone</option></select>
     <button class="btn" id="activityRefresh">Refresh</button>
   </div>
   <p class="muted" role="status" id="activityCount"></p>
@@ -538,6 +538,15 @@ dialog h2 a{font-size:14px;color:var(--acc);font-weight:500}
 .toast{visibility:hidden;position:fixed;left:50%;bottom:24px;transform:translate(-50%,120px);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:6px;font-weight:500;transition:transform .2s ease-out,visibility .2s;z-index:20;max-width:calc(100vw - 32px)}
 .toast.on{visibility:visible;transform:translate(-50%,0)}
 .toast i{font-style:normal;font-weight:700}
+#undoTray{position:fixed;bottom:max(16px,env(safe-area-inset-bottom));right:16px;z-index:19;max-height:40dvh;overflow:auto;width:min(380px,calc(100vw - 32px));display:grid;gap:8px}
+.undoRow{position:relative;overflow:hidden;display:flex;align-items:center;gap:12px;padding:6px 8px 6px 16px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;box-shadow:0 3px 14px #0002;font-size:15px}
+.undoRow span{flex:1;overflow-wrap:anywhere}
+.undoRow button{font-weight:600;color:var(--h3);background:none;border:none;border-radius:6px;padding:0 12px;min-height:44px}
+.undoRow button:hover{background:var(--sunk)}
+.undoRow i{position:absolute;bottom:0;left:0;right:0;height:3px;background:var(--h3);transform-origin:left;animation:undoTime linear forwards}
+@keyframes undoTime{to{transform:scaleX(0)}}
+@media(prefers-reduced-motion:reduce){.undoRow i{display:none}}
+body:has(#undoTray:not(:empty)) .toast{bottom:auto;top:14px;width:max-content;pointer-events:none}
 /* Range controls share one moving selection, including the wrapped phone layout. */
 #rangeBar{gap:10px 14px;margin-bottom:18px}
 #rangeBar .seg{background:var(--sunk);border:0;border-radius:9px;gap:2px;padding:3px;overflow:visible}
@@ -854,6 +863,7 @@ main{padding-top:6px}
   <div class="muted" id="tMeta" style="font-size:13px"></div>
   <div class="acts" style="margin:0"><button class="btn pri" id="tSave" type="button">Save check-in</button><button class="btn ghost" type="button" id="tCancel">Cancel</button><span class="sp"></span><button class="btn danger" type="button" id="tDel">Delete</button></div>
 </form></dialog>
+<div id="undoTray" role="status" aria-live="polite" aria-relevant="additions"></div>
 <div class="toast" id="toast" role="status"></div>
 <div id="tip" hidden></div>
 
@@ -862,7 +872,7 @@ main{padding-top:6px}
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="vendor/xlsx.full.min.js"></script>
 <script src="config.js"></script>
-<script id="firebaseAdapter" src="firebaseDb.js?v=capacity1"></script>
+<script id="firebaseAdapter" src="firebaseDb.js?v=undo1"></script>
 <script src="exporter.js?v=capacity1"></script>
 <script src="holidays.js"></script>
 <script src="sprint.js"></script>
@@ -937,6 +947,56 @@ let view='board',pic='',editLog=null,editT=null,devOnly=false,shown=25;
 let rPreset='week',rFrom='',rTo='';
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem('mops.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('mops.'+k,JSON.stringify(v))}catch{}}};
 
+const undoTray=$('undoTray'),pendingUndo=new Map();
+function clearUndo(){
+  for(const item of pendingUndo.values())item.remove();
+}
+function offerUndo(change,message,leaveNotice=null){
+  if(!change?.undo){toast(esc(message));return}
+  if(change.uid!==auth?.currentUser()?.uid)return;
+  const id=change.kind==='leave'?leaveNotice:change.kind+'/'+change.recordId;
+  pendingUndo.get(id)?.remove();
+  const row=document.createElement('div'),label=document.createElement('span');
+  const previous=$('toast');
+  if(previous.textContent==='Change undone')previous.classList.remove('on');
+  const button=document.createElement('button'),timer=document.createElement('i');
+  row.className='undoRow';
+  label.textContent=message;
+  button.type='button';button.textContent='Undo';
+  button.setAttribute('aria-label','Undo: '+message);
+  timer.setAttribute('aria-hidden','true');
+  row.append(label,button,timer);
+  const left=Math.max(0,change.expires-Date.now());
+  timer.style.animationDuration=left+'ms';
+  const timeout=setTimeout(remove,left);
+  function remove(){
+    clearTimeout(timeout);
+    row.remove();
+    if(pendingUndo.get(id)===item)pendingUndo.delete(id);
+  }
+  const item={remove};
+  pendingUndo.set(id,item);
+  undoTray.prepend(row);
+  undoTray.scrollTop=0;
+  button.onclick=async()=>{
+    if(button.disabled)return;
+    if(Date.now()>=change.expires){remove();return}
+    clearTimeout(timeout);
+    button.disabled=true;button.textContent='Undoing…';timer.remove();
+    try{
+      await change.undo();
+      if(!row.isConnected)return;
+      if(leaveNotice&&leaveResult===leaveNotice)leaveMessage('Previous leave restored.');
+      if(change.kind==='tickets'){resetSprint();if(view==='pulse')render()}
+      if(view==='activity'&&reviewQueue)loadActivity();
+      toast('Change undone');
+    }catch(err){
+      if(!row.isConnected)return;
+      const conflict=err.code==='undo-conflict'||window.FirebaseDb.isPermissionDenied(err);
+      toast(conflict?'Cannot undo. The record, time window or access changed.':'Undo failed. Check your connection.');
+    }finally{remove()}
+  };
+}
 function toast(h){const t=$('toast');t.innerHTML=h;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),2600)}
 
 /* tooltip */
@@ -1515,9 +1575,10 @@ $('leaveForm').addEventListener('submit',async e=>{
   button.disabled=true;button.textContent='Saving…';
   leaveMessage('Waiting for Firestore to confirm changes for '+label+'…');
   try{
-    await db.setLeave(person,changed,minutes);
+    const change=await db.setLeave(person,changed,minutes);
     if(request!==leaveRequest)return;
     leaveMessage(label+' · '+(minutes?H(minutes)+' leave per working day saved.':'Leave cleared.')+' '+plural(changed.length,'working day')+' updated.',false,dates);
+    if(change)offerUndo(change,label+' · Leave '+(minutes?'updated':'cleared'),leaveResult);
   }catch(err){
     if(request!==leaveRequest)return;
     const denied=String(err?.code||'').endsWith('permission-denied');
@@ -1834,7 +1895,7 @@ $('board').addEventListener('dragover',e=>{const c=e.target.closest('.col');if(!
 $('board').addEventListener('drop',async e=>{if(!canEditBoard())return;const c=e.target.closest('.col');if(!c||!dragId)return;e.preventDefault();c.classList.remove('over');const t=tickets.find(x=>x.id===dragId);const s=c.dataset.s;dragId=null;if(!t||t.status===s)return;
   const prev={status:t.status,updatedOn:t.updatedOn,statusSince:t.statusSince};
   Object.assign(t,{status:s,updatedOn:today(),statusSince:today()});renderBoard();band();
-  try{await db.doc('tickets/'+t.id).update({status:s,updatedOn:today(),statusSince:today()});toast(`#${esc(t.no)} moved to <i>${esc(slabel(s))}</i>`)}catch(err){Object.assign(t,prev);renderBoard();band();saveError(err)}});
+  try{const change=await db.doc('tickets/'+t.id).update({status:s,updatedOn:today(),statusSince:today()});offerUndo(change,`#${t.no} moved to ${slabel(s)}`)}catch(err){Object.assign(t,prev);renderBoard();band();saveError(err)}});
 
 function openT(id){
   tip.hidden=true;
@@ -1867,16 +1928,18 @@ $('tSave').addEventListener('click',async()=>{
   if(!editT||editT.status!==status)d.statusSince=today();
   const btn=$('tSave');btn.disabled=true;
   try{
-    if(editT){await db.doc('tickets/'+editT.id).update(d)}
+    let change;
+    if(editT){change=await db.doc('tickets/'+editT.id).update(d)}
     else{if(tickets.some(x=>x.id===no)){toast(`#${esc(no)} is already on the board`);return}await db.doc('tickets/'+no).set({...d,createdOn:today()})}
-    $('tdlg').close();toast(`#${esc(no)} checked in · <i>fresh</i>`);
+    $('tdlg').close();
+    if(change)offerUndo(change,`#${no} checked in`);else toast(`#${esc(no)} checked in · <i>fresh</i>`);
   }catch(err){
     if(!editT&&window.FirebaseDb.isPermissionDenied(err))toast('Check your access. For a deleted ticket number, ask the reviewer to restore it from Activity.');
     else saveError(err);
   }finally{btn.disabled=false}
 });
 $('tDel').addEventListener('click',async()=>{if(!canEditBoard()||!editT)return;const b=$('tDel');if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap again to delete';setTimeout(()=>{b.dataset.armed='';b.textContent='Delete'},3000);return}
-  try{await db.doc('tickets/'+editT.id).delete();$('tdlg').close();toast('Ticket deleted. The reviewer can restore it from Activity.')}catch(err){saveError(err)}});
+  try{const id=editT.id,change=await db.doc('tickets/'+id).delete();$('tdlg').close();offerUndo(change,'Ticket #'+id+' deleted')}catch(err){saveError(err)}});
 
 /* column chart (stacked by type) */
 function buckets(from,to,weekly){const out=[];const d=pd(from),e=pd(to);if(weekly)d.setDate(d.getDate()-(d.getDay()+6)%7);while(d<=e){const s=ymd(d);const n=new Date(d);n.setDate(n.getDate()+(weekly?7:1));const end=ymd(new Date(n-864e5));out.push({s,end,lab:weekly?pd(s).toLocaleDateString('en-GB',{day:'numeric',month:'short'}):pd(s).toLocaleDateString('en-GB',{weekday:'short',day:'numeric'}),wk:!weekly&&(d.getDay()===0||d.getDay()===6)});d.setTime(n)}return out}
@@ -1936,7 +1999,7 @@ for(const i of['l_fty','l_fst'])$(i).addEventListener('change',()=>{shown=25;ren
 $('l_q').addEventListener('input',()=>{shown=25;renderLog()});$('l_fby').addEventListener('change',()=>{shown=25;renderLog()});
 $('logMore').addEventListener('click',e=>{if(e.target.id==='moreBtn'){shown+=25;renderLog()}if(e.target.id==='lessBtn'){shown=25;renderLog();$('logList').scrollIntoView({block:'start'})}});
 $('logList').addEventListener('click',e=>{if(e.target.closest('a'))return;const en=e.target.closest('.e');if(!en)return;const l=logs.find(x=>x.id===en.dataset.id);if(l)editEntry(l)});
-$('band').addEventListener('click',async e=>{if(!canEditLog())return;const k=e.target.closest('[data-ok]');if(k){try{await db.doc('unplanned/'+k.dataset.ok).update({longOk:true});toast('Confirmed. It now counts in the totals')}catch(err){saveError(err)}return}const b=e.target.closest('.wl');if(!b)return;const l=logs.find(x=>x.id===b.dataset.log);if(!l)return;if(view!=='unplanned')location.hash='unplanned';setTimeout(()=>editEntry(l),60)});
+$('band').addEventListener('click',async e=>{if(!canEditLog())return;const k=e.target.closest('[data-ok]');if(k){try{const change=await db.doc('unplanned/'+k.dataset.ok).update({longOk:true});offerUndo(change,'Entry included in totals')}catch(err){saveError(err)}return}const b=e.target.closest('.wl');if(!b)return;const l=logs.find(x=>x.id===b.dataset.log);if(!l)return;if(view!=='unplanned')location.hash='unplanned';setTimeout(()=>editEntry(l),60)});
 function editEntry(l){
   if(!canEditLog()||$('logBtn').disabled)return;
   if(editLog?.id===l.id){openForm(true);$('l_desc').focus();return}
@@ -1960,7 +2023,7 @@ function leaveEdit(id){
   setTimeout(()=>{const r=id&&document.querySelector(`.log tr[data-id="${CSS.escape(id)}"]`);if(r){r.scrollIntoView({block:'center'});r.querySelector('.d').focus({preventScroll:true})}},30)}
 $('cancelEdit').addEventListener('click',()=>leaveEdit(editLog?.id));
 $('delLog').addEventListener('click',async()=>{if(!canEditLog()||!editLog)return;const b=$('delLog');if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap again to delete';setTimeout(()=>{b.dataset.armed='';b.textContent='Delete'},3000);return}
-  try{await db.doc('unplanned/'+editLog.id).delete();toast('Entry deleted. The reviewer can restore it from Activity.');leaveEdit()}catch(err){saveError(err)}});
+  try{const {id,desc}=editLog,change=await db.doc('unplanned/'+id).delete();offerUndo(change,'Deleted · '+desc.slice(0,60));leaveEdit()}catch(err){saveError(err)}});
 $('logf').addEventListener('submit',async e=>{
   e.preventDefault();
   if(!canEditLog())return;
@@ -1973,7 +2036,7 @@ $('logf').addEventListener('submit',async e=>{
   const rememberUid=!editLog&&$('rememberBy').checked?auth.currentUser()?.uid:null;
   const btn=$('logBtn');btn.disabled=true;
   try{
-    if(editLog){await db.doc('unplanned/'+editLog.id).update(d);const id=editLog.id;toast('Entry updated');leaveEdit(id)}
+    if(editLog){const id=editLog.id,change=await db.doc('unplanned/'+id).update(d);offerUndo(change,'Updated · '+desc.slice(0,48)+' · '+H(minutes));leaveEdit(id)}
     else{const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);await db.doc('unplanned/'+id).set({...d,ts:Date.now()});
       if(rememberUid&&rememberUid===auth.currentUser()?.uid)LS.set('by.'+rememberUid,by);
       toast(`<i>+${H(minutes)}</i> logged for ${esc(by)}`);
@@ -2124,6 +2187,7 @@ function canReport(){return reviewQueue!==null&&canBoard&&canLog&&grants?.pulse}
 $('loadSprint').addEventListener('click',async()=>{
   if(!canReport()||sprint?.loading)return;
   const state=sprint={loading:true,changes:[]};
+  const undone=new Set();
   renderSprint();
   try{
     let cursor=null;
@@ -2131,6 +2195,8 @@ $('loadSprint').addEventListener('click',async()=>{
       const page=await db.activityPage(cursor,200);
       if(state!==sprint||!canReport())return;
       for(const event of page.events){
+        if(event.undoOf){undone.add(event.undoOf);continue}
+        if(undone.has(event.id))continue;
         const move=SprintReport.transition(event,norm);
         if(move)state.changes.push(move);
       }
@@ -2252,7 +2318,7 @@ function activityValue(v){
 }
 function activityItem(e,latest){
   const before=e.before||{},after=e.after||{},item=e.after||e.before;
-  const action=e.restoredFrom?'Restored':!e.before?'Added':!e.after?'Deleted':'Edited';
+  const action=e.undoOf?'Undone':e.restoredFrom?'Restored':!e.before?'Added':!e.after?'Deleted':'Edited';
   const title=e.kind==='tickets'?`Ticket #${item.no||e.recordId} · ${item.title||''}`:`Unplanned work · ${item.date||''} · ${item.desc||e.recordId}`;
   const recovery=action!=='Deleted'?'':latest?
     `<button type="button" class="btn pri" data-restore="${esc(e.id)}">Restore ${e.kind==='tickets'?'ticket':'work log'}</button>`:
@@ -2344,6 +2410,7 @@ function loadFreshAdapter(){
 }
 
 function teardownSubs(){
+  clearUndo();
   clearReminders();
   resetSprint();
   leave=[];leaveState='loading';
