@@ -836,7 +836,7 @@ main{padding-top:6px}
 #singleKeys{accent-color:var(--h3)}
 @media(max-width:420px){body>header .wrap{column-gap:6px}header .hbtn{padding-inline:7px}}
 </style>
-<dialog id="shortcutDialog" aria-labelledby="shortcutHeading">
+<dialog id="shortcutDialog" closedby="any" aria-labelledby="shortcutHeading">
   <div class="formTitle"><h2 id="shortcutHeading">Keyboard shortcuts</h2><button id="closeKeys" class="btn ghost" type="button" aria-label="Close shortcuts" autofocus>×</button></div>
   <div id="keyList"></div>
   <label><input id="singleKeys" type="checkbox">Enable single-key shortcuts on this device</label>
@@ -2666,6 +2666,19 @@ function showShortcuts(){
 }
 $('shortcutButton').onclick=showShortcuts;
 $('closeKeys').onclick=()=>shortcutDialog.close();
+// Older browsers target the dialog for both backdrop and padding clicks.
+if(!('closedBy' in shortcutDialog)){
+  const outside=e=>{
+    const r=shortcutDialog.getBoundingClientRect();
+    return e.target===shortcutDialog&&(e.clientX<r.left||e.clientX>=r.right||e.clientY<r.top||e.clientY>=r.bottom);
+  };
+  let startedOutside=false;
+  shortcutDialog.addEventListener('pointerdown',e=>{startedOutside=outside(e)});
+  shortcutDialog.addEventListener('click',e=>{
+    if(startedOutside&&outside(e))shortcutDialog.close();
+    startedOutside=false;
+  });
+}
 
 function useShortcut(e){
   if(e.defaultPrevented||e.isComposing||e.keyCode===229||authState!=='signed_in'||shortcutDialog.open)return;
