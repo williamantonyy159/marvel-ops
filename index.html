@@ -125,6 +125,11 @@ header .sp{flex:1}
   <span class="sp"></span>
   <a id="boardLink" href="#board" target="_blank" rel="noopener" hidden style="font-weight:500">Open sprint board</a>
   <span id="conn">Connecting…</span>
+  <button type="button" class="hbtn" id="shortcutButton" title="Keyboard shortcuts" aria-label="Keyboard shortcuts" aria-haspopup="dialog" aria-controls="shortcutDialog" hidden>
+    <svg width="21" height="18" viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+      <rect x="1" y="3" width="22" height="14" rx="3"/><path stroke-linecap="round" d="M5 7h.1M8.5 7h.1M12 7h.1M15.5 7h.1M19 7h.1M5 10h.1M8.5 10h.1M12 10h.1M15.5 10h.1M19 10h.1M8 13h8"/>
+    </svg>
+  </button>
   <button type="button" class="hbtn" id="signOutBtn" hidden>Sign out</button>
 </div></header>
 
@@ -812,6 +817,23 @@ main{padding-top:6px}
  header h1{font-size:18px}
 }
 </style>
+<style>
+#shortcutButton{display:grid;place-items:center;padding:6px 9px}
+#shortcutDialog{width:min(440px,calc(100% - 24px));padding:18px 22px;max-height:90dvh}
+#shortcutDialog .formTitle{margin-bottom:12px}
+#closeKeys{font-size:22px;padding:0 10px;min-height:36px}
+#keyList>div{display:flex;gap:5px;align-items:center;padding:6px 0;font-size:15px}
+#keyList span{margin-right:auto}
+#keyList kbd{font:500 13px/22px 'IBM Plex Sans',system-ui,sans-serif;min-width:26px;text-align:center;background:var(--sunk);border:1px solid var(--line);border-radius:5px;padding-inline:6px}
+#shortcutDialog label{display:flex;align-items:center;gap:8px;margin-top:10px;padding-top:16px;border-top:1px solid var(--line);font-size:14px}
+#singleKeys{accent-color:var(--h3)}
+@media(max-width:420px){body>header .wrap{column-gap:6px}header .hbtn{padding-inline:7px}}
+</style>
+<dialog id="shortcutDialog" aria-labelledby="shortcutHeading">
+  <div class="formTitle"><h2 id="shortcutHeading">Keyboard shortcuts</h2><button id="closeKeys" class="btn ghost" type="button" aria-label="Close shortcuts" autofocus>×</button></div>
+  <div id="keyList"></div>
+  <label><input id="singleKeys" type="checkbox">Enable single-key shortcuts on this device</label>
+</dialog>
 <dialog id="tdlg"><form id="tform" method="dialog">
   <h2><span id="tHead">Ticket</span> <a id="tLink" target="_blank" rel="noopener" hidden>Open in Redmine</a></h2>
   <div class="row2" style="margin:0"><div><label class="lab" for="t_no">Ticket #</label><input class="in" id="t_no" inputmode="numeric"></div>
@@ -1000,7 +1022,7 @@ description.addEventListener('blur',closeMatches);
 options.addEventListener('mousedown',e=>e.preventDefault());
 options.addEventListener('click',e=>acceptMatch(e.target.closest('[role=option]')));
 description.addEventListener('keydown',e=>{
-  if(e.isComposing)return;
+  if(e.isComposing||e.ctrlKey||e.metaKey||e.altKey)return;
   const arrow=e.key==='ArrowDown'||e.key==='ArrowUp';
   if(arrow&&options.hidden)showMatches();
   if(options.hidden)return;
@@ -1083,7 +1105,7 @@ function foldComposer(){
 }
 $('foldLog').addEventListener('click',foldComposer);
 $('logf').addEventListener('keydown',e=>{
-  if(e.key==='Escape'&&!e.isComposing&&!e.defaultPrevented)foldComposer();
+  if(e.key==='Escape'&&!e.isComposing&&!e.defaultPrevented){e.preventDefault();foldComposer()}
 });
 function formErr(miss){for(const k of['desc','by','type','min'])$('e_'+k).hidden=!miss.includes(k);$('l_desc').setAttribute('aria-invalid',miss.includes('desc'));$('l_minc').setAttribute('aria-invalid',miss.includes('min'))}
 $('openLog').addEventListener('click',()=>{if(!canEditLog())return;openForm(true);$('l_desc').focus()});
@@ -1148,7 +1170,7 @@ function render(){
   $('tabActivity').hidden=$('tabAccess').hidden=!reviewQueue;
   $('v-activity').hidden=!reviewQueue||view!=='activity';
   if($('v-activity').hidden&&activity){activity=null;$('activityRows').replaceChildren()}
-  $('signOutBtn').hidden=authState!=='signed_in';
+  $('shortcutButton').hidden=$('signOutBtn').hidden=authState!=='signed_in';
   if(authState!=='signed_in'){
     $('tabBoard').hidden=$('tabUnpl').hidden=$('tabPulse').hidden=$('boardLink').hidden=true;
     for(const v of['board','unplanned','pulse'])$('v-'+v).hidden=true;
@@ -2206,7 +2228,7 @@ function renderPulse(){
   <section class="panel"><h2>Delayed sprint tickets</h2>${delayedTable(L)}</section>`;
   $('pgrid').querySelector('.cc button.c:not(:disabled)')?.setAttribute('tabindex','0');
 }
-$('pgrid').addEventListener('keydown',e=>{if(!e.target.matches('.cc button.c')||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;const c=[...document.querySelectorAll('.cc button.c:not(:disabled)')],i=c.indexOf(e.target),n=c[e.key==='Home'?0:e.key==='End'?c.length-1:Math.max(0,Math.min(c.length-1,i+(e.key==='ArrowLeft'?-1:1)))];e.preventDefault();e.target.tabIndex=-1;n.tabIndex=0;n.focus()});
+$('pgrid').addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||!e.target.matches('.cc button.c')||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;const c=[...document.querySelectorAll('.cc button.c:not(:disabled)')],i=c.indexOf(e.target),n=c[e.key==='Home'?0:e.key==='End'?c.length-1:Math.max(0,Math.min(c.length-1,i+(e.key==='ArrowLeft'?-1:1)))];e.preventDefault();e.target.tabIndex=-1;n.tabIndex=0;n.focus()});
 $('pgrid').addEventListener('click',e=>{const d=e.target.closest('.tk');if(d)openT(d.dataset.id)});
 
 /* Reviewer history. Keep the cursor and results scoped to this sign-in. */
@@ -2329,6 +2351,7 @@ function teardownSubs(){
   $('activityFind').value=$('activityKind').value=$('activityAction').value='';
   unsubs.forEach(u=>{try{u()}catch{}});
   unsubs=[];
+  $('shortcutDialog').close();
   $('tdlg').close();$('tform').reset();editT=null;dragId=null;
   $('findTicket').value='';
   $('logOptions').setAttribute('aria-expanded','false');
@@ -2598,6 +2621,100 @@ async function boot(){
   }
   auth.onAuthStateChanged(startSession);
 }
+// Use the same permission checks, routes and save buttons as pointer input.
+const shortcutDialog=$('shortcutDialog'),keyToggle=$('singleKeys');
+const keyTabs=[...document.querySelectorAll('nav a[data-v]')];
+const searchByView={board:'findTicket',unplanned:'l_q',activity:'activityFind'};
+keyToggle.checked=LS.get('singleKeys',true)!==false;
+keyToggle.onchange=()=>LS.set('singleKeys',keyToggle.checked);
+function showShortcuts(){
+  if(authState!=='signed_in'||shortcutDialog.open||$('tdlg').open)return;
+  const ok=allowedViews(),list=$('keyList');
+  list.replaceChildren();
+  function row(label,...keys){
+    const line=document.createElement('div'),name=document.createElement('span');
+    name.textContent=label;
+    line.append(name);
+    for(const key of keys){
+      const cap=document.createElement('kbd');
+      cap.textContent=key;
+      line.append(cap);
+    }
+    list.append(line);
+  }
+  if(canEditBoard())row('New sprint ticket','N');
+  if(canEditLog())row('Focus Log work','L');
+  if(ok.some(v=>searchByView[v]))row('Search the current view','/');
+  if(canEditBoard()||canEditLog())row('Save entry or ticket',/Mac|iPhone|iPad/.test(navigator.platform)?'⌘':'Ctrl','Enter');
+  row('Close dialog or collapse form','Esc');
+  if(ok.includes('unplanned')){
+    row('Previous period','Alt','←');
+    row('Next period','Alt','→');
+  }
+  row('Show shortcuts','?');
+  keyTabs.forEach((link,i)=>{
+    if(ok.includes(link.dataset.v))row(link.getAttribute('aria-label')||link.textContent.trim(),String(i+1));
+  });
+  shortcutDialog.showModal();
+}
+$('shortcutButton').onclick=showShortcuts;
+$('closeKeys').onclick=()=>shortcutDialog.close();
+
+function useShortcut(e){
+  if(e.defaultPrevented||e.isComposing||e.keyCode===229||authState!=='signed_in'||shortcutDialog.open)return;
+  const ticket=$('tdlg').open,field=e.target;
+  function run(action){
+    e.preventDefault();
+    if(!e.repeat)action();
+  }
+  if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey){
+    if(ticket&&canEditBoard())run(()=>$('tSave').click());
+    else if(!ticket&&view==='unplanned'&&canEditLog()&&$('logf').contains(field)&&$('logf').classList.contains('open')){
+      run(()=>{closeMatches();$('logBtn').click()});
+    }
+    return;
+  }
+  if(ticket||e.ctrlKey||e.metaKey)return;
+  if(e.key==='Escape'&&!e.altKey&&!e.shiftKey){
+    if(!editor.hidden)run(cancelDates);
+    else if(field.matches?.('input[type=search]')&&!field.value)run(()=>field.blur());
+    return;
+  }
+  if(field.isContentEditable||field.closest?.('input,textarea,select,[role="textbox"],[role="combobox"]'))return;
+  if(e.altKey){
+    if(!e.shiftKey&&!$('rangeBar').hidden&&editor.hidden&&['ArrowLeft','ArrowRight'].includes(e.key)){
+      run(()=>$(e.key==='ArrowLeft'?'prevPeriod':'nextPeriod').click());
+    }
+    return;
+  }
+  if(!keyToggle.checked)return;
+  if(e.key==='?'){run(showShortcuts);return}
+  if(e.shiftKey||!editor.hidden)return;
+  const key=e.key.toLowerCase();
+  if(key==='n'&&canEditBoard())run(()=>openT(null));
+  else if(key==='l'&&canEditLog())run(()=>{
+    function focusLog(){
+      if(view!=='unplanned'||!canEditLog())return;
+      openForm(true);
+      description.focus();
+    }
+    if(view==='unplanned')focusLog();
+    else{
+      window.addEventListener('hashchange',focusLog,{once:true});
+      location.hash='unplanned';
+    }
+  });
+  else if(key==='/'&&searchByView[view]&&allowedViews().includes(view)){
+    run(()=>{const search=$(searchByView[view]);search.focus();search.select()});
+  }else if(/^[1-5]$/.test(key)){
+    const link=keyTabs[Number(key)-1];
+    if(!link.hidden&&allowedViews().includes(link.dataset.v))run(()=>{
+      link.focus();
+      location.hash=link.dataset.v;
+    });
+  }
+}
+document.addEventListener('keydown',useShortcut);
 boot();
 }
 </script>

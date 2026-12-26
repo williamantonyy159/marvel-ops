@@ -8,7 +8,13 @@ const {window:w} = new JSDOM(html, {url:'https://example.test/#unplanned', runSc
 const el = id => w.document.getElementById(id);
 const selected = () => w.document.querySelector('input[name=l_by]:checked')?.value;
 w.CSS = {escape:String}; // Test record IDs contain digits only.
-w.HTMLDialogElement.prototype.close = () => {};
+w.HTMLDialogElement.prototype.close = function(){this.open=false};
+w.HTMLDialogElement.prototype.showModal = function(){this.open=true};
+function shortcut(key,target=w.document.body,modifiers={}){
+  const event=new w.KeyboardEvent('keydown',{key,bubbles:true,cancelable:true,...modifiers});
+  target.dispatchEvent(event);
+  return event.defaultPrevented;
+}
 w.HTMLElement.prototype.scrollIntoView = () => {};
 w.localStorage.setItem('mops.by', '"Pengky"');
 w.MARVEL_OPS_CONFIG = {firebaseConfig:{apiKey:'demo', projectId:'demo'}};
@@ -62,7 +68,7 @@ async function submit(remember){
   el('l_type_0').click();
   el('l_min_30').click();
   el('rememberBy').checked=remember;
-  el('logf').requestSubmit();
+  assert.ok(shortcut('Enter',el('l_desc'),{ctrlKey:true}));
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(saved.by,'Rani');
   assert.ok(el('openLog').hidden);
@@ -75,6 +81,24 @@ async function run(){
   w.eval([...w.document.scripts].at(-1).textContent);
   login('a','William Example');
   assert.equal(selected(),'William');
+  assert.ok(shortcut('?'));
+  assert.ok(el('shortcutDialog').open);
+  assert.doesNotMatch(el('keyList').textContent,/New sprint ticket|Activity|Access/);
+  assert.match(el('keyList').textContent,/Focus Log work/);
+  assert.ok(!shortcut('l'));
+  el('closeKeys').click();
+  assert.ok(!shortcut('n'));
+  assert.ok(!shortcut('4'));
+  assert.ok(shortcut('/'));
+  assert.equal(w.document.activeElement,el('l_q'));
+  for(const key of ['1','n','l','?','/'])assert.ok(!shortcut(key,el('l_q')));
+  assert.ok(!shortcut('l',w.document.body,{isComposing:true}));
+  assert.ok(!shortcut('l',w.document.body,{ctrlKey:true}));
+  el('singleKeys').click();
+  assert.ok(!shortcut('l'));
+  el('singleKeys').click();
+  assert.ok(shortcut('l'));
+  assert.equal(w.document.activeElement,el('l_desc'));
   const kind=w.document.querySelector('[data-kind="Data patching"]');
   kind.click();
   assert.equal(el('l_fty').value,'Data patching');
@@ -246,6 +270,14 @@ async function run(){
   available(0);
   assert.doesNotMatch(el('capacityRows').textContent,/NaN|Infinity/);
   login('viewer',null,'none','view');
+  assert.ok(!shortcut('n'));
+  assert.ok(!shortcut('l'));
+  assert.ok(!shortcut('1'));
+  assert.ok(!shortcut('Enter',el('l_desc'),{ctrlKey:true}));
+  el('shortcutButton').click();
+  assert.doesNotMatch(el('keyList').textContent,/New sprint ticket|Focus Log work|Save entry|Sprint board/);
+  el('closeKeys').click();
+  console.log('PASS: keyboard shortcuts, input protection and permission-aware help');
   assert.ok(el('leaveForm').hidden);
   available(0);
   db.watchAccess=(_,fn)=>{fn(null);return ()=>{}};
