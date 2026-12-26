@@ -125,9 +125,10 @@ header .sp{flex:1}
   <span class="sp"></span>
   <a id="boardLink" href="#board" target="_blank" rel="noopener" hidden style="font-weight:500">Open sprint board</a>
   <span id="conn">Connecting…</span>
-  <button type="button" class="hbtn" id="shortcutButton" title="Keyboard shortcuts" aria-label="Keyboard shortcuts" aria-haspopup="dialog" aria-controls="shortcutDialog" hidden>
-    <svg width="21" height="18" viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-      <rect x="1" y="3" width="22" height="14" rx="3"/><path stroke-linecap="round" d="M5 7h.1M8.5 7h.1M12 7h.1M15.5 7h.1M19 7h.1M5 10h.1M8.5 10h.1M12 10h.1M15.5 10h.1M19 10h.1M8 13h8"/>
+  <button type="button" id="shortcutButton" data-tip="Keyboard shortcuts" aria-label="Keyboard shortcuts" aria-haspopup="dialog" aria-controls="shortcutDialog" hidden>
+    <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+      <circle cx="10" cy="10" r="8.3"/>
+      <path d="M7.65 7.65a2.37 2.37 0 0 1 4.73.2c0 1.95-2.38 1.95-2.38 3.6M10 14h.01"/>
     </svg>
   </button>
   <button type="button" class="hbtn" id="signOutBtn" hidden>Sign out</button>
@@ -818,7 +819,13 @@ main{padding-top:6px}
 }
 </style>
 <style>
-#shortcutButton{display:grid;place-items:center;padding:6px 9px}
+#shortcutButton{
+  display:grid;place-items:center;width:40px;height:40px;padding:0;flex:none;
+  border:0;border-radius:50%;background:none;color:var(--mute);transition:color .15s;
+}
+#shortcutButton:is(:hover,:focus-visible){color:var(--ink)}
+#shortcutButton:focus-visible{outline-color:var(--h3)}
+@media(pointer:coarse){#shortcutButton{width:44px;height:44px}}
 #shortcutDialog{width:min(440px,calc(100% - 24px));padding:18px 22px;max-height:90dvh}
 #shortcutDialog .formTitle{margin-bottom:12px}
 #closeKeys{font-size:22px;padding:0 10px;min-height:36px}
