@@ -700,12 +700,20 @@ main{padding-top:6px}
 .card .no{font-size:13px;color:var(--mute);font-weight:500}
 .card .tt{font-size:15px;font-weight:500;margin:6px 0 14px;-webkit-line-clamp:3}
 .card.found,.card:focus-visible{outline:2px solid var(--h3);outline-offset:2px;background:var(--sunk)}
-@media(min-width:1110px){
- #unplBody:has(.composer.open:not([hidden])){display:grid;grid-template-columns:380px minmax(0,1fr);gap:20px}
+@media(min-width:1001px){
+ #unplBody:has(.composer.open:not([hidden])){display:grid;grid-template-columns:clamp(340px,32vw,380px) minmax(0,1fr);gap:24px}
  .composer.open~div .lbar select.in{padding-inline:4px;font-size:14px}
+ #v-unplanned .composer.open~div .lbar{grid-template-columns:minmax(120px,1fr) 18% 21% 25%}
 }
+@media(min-width:1001px) and (min-height:650px){
+ #unplBody .composer.open{position:sticky;top:12px;max-height:calc(100dvh - 24px);overflow-y:auto;scrollbar-width:thin;scroll-padding-bottom:88px}
+ #logf .acts{position:sticky;bottom:-18px;background:var(--panel);border-top:1px solid var(--line);padding:12px 0; margin-bottom:-18px;z-index:1}
+ #logf .acts .btn{font-size:14px;min-height:42px;padding-inline:10px}
+ #logf:not(.editing) #logBtn{width:100%}
+ #logf:not(.editing) .acts .sp{display:none}
+}
+@media(max-width:1000px){#unplBody .composer{margin-bottom:16px}}
 @media(max-width:1109px){
- #unplBody .composer{margin-bottom:16px}
  body>header .wrap{gap:0 14px}
  nav{gap:0 16px}
 }
@@ -923,6 +931,10 @@ function resetComposer(entry=null){
 }
 function markEditing(){document.querySelectorAll('.log tr.e').forEach(r=>r.classList.toggle('now',r.dataset.id===editLog?.id))}
 let draftChanged=false;
+const splitLog=window.matchMedia?.('(min-width:1001px)');
+splitLog?.addEventListener?.('change',()=>{
+  if(!editLog&&!draftChanged&&!$('logf').contains(document.activeElement))openForm(splitLog.matches);
+});
 $('logf').addEventListener('input',()=>{draftChanged=true});
 function openForm(on){
   $('logf').classList.toggle('open',on);
@@ -1677,7 +1689,11 @@ function editEntry(l){
   $('logf').scrollIntoView({block:'start'});$('l_desc').focus({preventScroll:true});
 }
 // after an edit, go back to the row it started from
-function leaveEdit(id){resetComposer();openForm(false);if(!id)$('openLog').focus();setTimeout(()=>{const r=id&&document.querySelector(`.log tr[data-id="${CSS.escape(id)}"]`);if(r){r.scrollIntoView({block:'center'});r.querySelector('.d').focus({preventScroll:true})}},30)}
+function leaveEdit(id){
+  resetComposer();
+  openForm(!!splitLog?.matches);
+  if(!id)($('openLog').hidden?$('l_desc'):$('openLog')).focus();
+  setTimeout(()=>{const r=id&&document.querySelector(`.log tr[data-id="${CSS.escape(id)}"]`);if(r){r.scrollIntoView({block:'center'});r.querySelector('.d').focus({preventScroll:true})}},30)}
 $('cancelEdit').addEventListener('click',()=>leaveEdit(editLog?.id));
 $('delLog').addEventListener('click',async()=>{if(!canEditLog()||!editLog)return;const b=$('delLog');if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap again to delete';setTimeout(()=>{b.dataset.armed='';b.textContent='Delete'},3000);return}
   try{await db.doc('unplanned/'+editLog.id).delete();toast('Entry deleted. The reviewer can restore it from Activity.');leaveEdit()}catch(err){saveError(err)}});
@@ -1696,7 +1712,15 @@ $('logf').addEventListener('submit',async e=>{
     if(editLog){await db.doc('unplanned/'+editLog.id).update(d);const id=editLog.id;toast('Entry updated');leaveEdit(id)}
     else{const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);await db.doc('unplanned/'+id).set({...d,ts:Date.now()});
       if(rememberUid&&rememberUid===auth.currentUser()?.uid)LS.set('by.'+rememberUid,by);
-      toast(`<i>+${H(minutes)}</i> logged for ${esc(by)}`);leaveEdit()}
+      toast(`<i>+${H(minutes)}</i> logged for ${esc(by)}`);
+      resetComposer();
+      const expanded=$('logf').classList.contains('open');
+      openForm(expanded);
+      if(expanded&&view==='unplanned'&&canEditLog()){
+        $('logf').scrollTop=0;
+        $('l_desc').focus();
+      }
+    }
   }catch(err){saveError(err)}finally{btn.disabled=false}
 });
 const TSVH=['Date','Ticket no.','Ticket link','Type','Description','Handled by','Minutes spent','Hours spent','Story points','Urgent','Request time','Requested by','Status','Delayed ticket no.','Delayed ticket link','Root cause / notes','App fix could remove it?'];
@@ -2074,7 +2098,7 @@ function teardownSubs(){
   $('findTicket').value='';
   $('logOptions').setAttribute('aria-expanded','false');
   $('matchCount').textContent='';matchIndex=-1;
-  resetComposer();openForm(false);grants=null;
+  resetComposer();openForm(!!splitLog?.matches);grants=null;
   for(const id of ['board','picBar','closedList','closedSum','logList','logSum','drillBox','reqList','pgrid'])$(id).replaceChildren();
   tip.hidden=true;drill=null;DR=[];
   tickets=[];logs=[];canBoard=null;canLog=null;boardReady=false;logReady=false;
@@ -2313,7 +2337,7 @@ $('signOutBtn').addEventListener('click',()=>{
 async function boot(){
   {const rg=LS.get('range',null);if(rg&&typeof rg==='object'){rPreset=rg.p||'week';rFrom=rg.f||'';rTo=rg.t||''}}
   devOnly=LS.get('devOnly',false);
-  resetComposer();
+  resetComposer();openForm(!!splitLog?.matches);
   if(!isConfigured()){
     authState='unconfigured';
     render();

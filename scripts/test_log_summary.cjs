@@ -56,7 +56,7 @@ function login(uid,displayName,board='view',unplanned='edit'){
   onAuth(user);
 }
 async function submit(remember){
-  el('openLog').click();
+  if(!el('openLog').hidden)el('openLog').click();
   el('l_desc').value='Example';
   el('l_by_Rani').click();
   el('l_type_0').click();
@@ -65,6 +65,10 @@ async function submit(remember){
   el('logf').requestSubmit();
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(saved.by,'Rani');
+  assert.ok(el('openLog').hidden);
+  assert.ok(el('logf').classList.contains('open'));
+  assert.equal(el('l_desc').value,'');
+  assert.equal(w.document.activeElement,el('l_desc'));
 }
 async function run(){
   w.SprintReport=require('../sprint.js');
