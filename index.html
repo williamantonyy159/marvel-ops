@@ -644,6 +644,21 @@ nav a{font-size:15px}
 #rangeBar{margin-bottom:20px}
 #rangeBar .seg button[aria-pressed=true]{font-weight:600}
 #rangeBar input{border-radius:6px}
+.periodNav{display:flex;align-items:stretch;border:1px solid var(--line);border-radius:8px;grid-column:1/-1}
+.periodNav button{background:none;border:none;min-height:42px;min-width:42px;display:flex;justify-content:center;align-items:center;gap:8px;font-size:14px;padding:4px 8px;border-radius:6px}
+.periodNav button:enabled:hover,#chooseDates[aria-expanded=true]{background:var(--sunk);color:var(--h3)}
+.periodNav button:disabled{opacity:.35;cursor:default}
+#chooseDates{flex:1;min-width:164px;font-weight:500}
+#chooseDates::before{content:"";width:16px;height:16px;flex:none;background:currentColor;mask:var(--i-cal) center/contain no-repeat}
+#prevPeriod::before,#nextPeriod::before{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(135deg)}
+#nextPeriod::before{transform:rotate(-45deg)}
+#rangeEditor{flex-basis:100%;grid-column:1/-1;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-top:6px}
+@media(max-width:700px){
+ #rangeEditor{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #rangeEditor .btn{grid-column:auto}
+ #rangeBar>#copySum,#rangeBar>#copyManagement{order:1}
+}
+@media(min-width:701px) and (max-width:900px){#rangeBar .seg{flex-basis:100%}}
 .workTotal{display:grid;grid-template-columns:minmax(150px,1fr) minmax(0,3.8fr);gap:28px;align-items:center}
 .hours{display:flex;flex-direction:column;line-height:1.2;gap:4px;color:var(--mute);font-size:15px}
 .hours strong{font-size:clamp(34px,3.5vw,54px);letter-spacing:-.055em;line-height:1.05;color:var(--ink);overflow-wrap:anywhere}
@@ -1128,7 +1143,8 @@ function syncNav(){
   navMotion=start.width?slideIndicator(navLine,start):null;
 }
 function render(){
-  applyPreset();syncRange();DR=[];$('capacityPlan').hidden=true;$('rangeBar').hidden=true;
+  applyPreset();syncRange();DR=[];$('capacityPlan').hidden=true;
+  if(authState!=='signed_in'||!canLog){$('rangeBar').hidden=true;closeEditor()}
   $('tabActivity').hidden=$('tabAccess').hidden=!reviewQueue;
   $('v-activity').hidden=!reviewQueue||view!=='activity';
   if($('v-activity').hidden&&activity){activity=null;$('activityRows').replaceChildren()}
@@ -1205,7 +1221,7 @@ function presetRange(k){const t=pd(today()),d=new Date(t);const mon=x=>{x.setDat
   const first=logs.map(l=>l.date).filter(Boolean).sort()[0]||today();
   const start=k==='all'&&view==='pulse'&&sprint?.time?sprint.changes.reduce((s,c)=>c.date<s?c.date:s,first):first;
   return[start,today()]}
-function applyPreset(){if(rPreset!=='custom')[rFrom,rTo]=presetRange(rPreset);if(!rFrom||!rTo)[rFrom,rTo]=presetRange('week');if(rFrom>rTo)[rFrom,rTo]=[rTo,rFrom]}
+function applyPreset(){if(!['custom','weeks','months','blocks'].includes(rPreset))[rFrom,rTo]=presetRange(rPreset);if(!rFrom||!rTo)[rFrom,rTo]=presetRange('week');if(rFrom>rTo)[rFrom,rTo]=[rTo,rFrom]}
 const HOL=window.HOLIDAYS||{},HOLY=window.HOLIDAY_YEARS||[];
 const isWork=s=>{const w=pd(s).getDay();return w>0&&w<6&&!HOL[s]};
 // Working days: Monday to Friday, without the public holidays in holidays.js
@@ -1221,19 +1237,112 @@ function dspan(a,b){const f=(s,o)=>pd(s).toLocaleDateString('en-GB',o),y=b.slice
 // the same stretch one period earlier, so a half-finished week is compared with half a week
 function prevRange(){
   if(rPreset==='all')return null;
+  if(rPreset==='months'){const d=pd(rFrom);return [ymd(new Date(d.getFullYear(),d.getMonth()-1,1)),shift(rFrom,-1)]}
   if(rPreset==='month'){const d=pd(rFrom),y=d.getFullYear(),m=d.getMonth(),last=new Date(y,m,0).getDate();return[ymd(new Date(y,m-1,1)),ymd(new Date(y,m-1,Math.min(last,+rTo.slice(8))))]}
   const n=rPreset==='week'||rPreset==='lastweek'?7:Math.round((pd(rTo)-pd(rFrom))/864e5)+1;return[shift(rFrom,-n),shift(rTo,-n)]}
 const inRange=(from,to)=>logs.filter(l=>l.date>=from&&l.date<=to);
 // entries longer than a working day are usually elapsed time; leave them out of totals until someone confirms them
 const longQ=l=>(+l.minutes||0)>DAY&&!l.longOk;
 const counted=L=>L.filter(l=>!longQ(l));
-$('rangeBar').innerHTML=`<div class="seg" role="group" aria-label="Date presets">${PRESETS.map(([k,l])=>`<button type="button" data-preset="${k}">${l}</button>`).join('')}</div><label>From <input type="date" class="rfrom"></label><label>To <input type="date" class="rto"></label><span class="sp"></span><button class="btn" type="button" id="copySum">Copy summary</button><button class="btn" type="button" id="copyManagement" hidden>Copy management summary</button>`;
+$('rangeBar').innerHTML=`<div class="seg" role="group" aria-label="Date presets">${PRESETS.map(([k,l])=>`<button type="button" data-preset="${k}">${l}</button>`).join('')}</div>
+<div class="periodNav" role="group" aria-label="Period navigation">
+  <button type="button" id="prevPeriod"></button>
+  <button type="button" id="chooseDates" aria-expanded="false" aria-controls="rangeEditor"><span id="periodLabel" aria-live="polite" aria-atomic="true"></span></button>
+  <button type="button" id="nextPeriod"></button>
+</div><span class="sp"></span><button class="btn" type="button" id="copySum">Copy summary</button><button class="btn" type="button" id="copyManagement" hidden>Copy management summary</button>
+<form id="rangeEditor" hidden>
+  <label>From <input type="date" class="rfrom" required min="1000-01-01" max="9999-12-31"></label>
+  <label>To <input type="date" class="rto" required min="1000-01-01" max="9999-12-31"></label>
+  <button type="submit" class="btn pri">Apply dates</button>
+  <button type="button" class="btn" id="cancelDates">Cancel</button>
+</form>`;
 const presetGroup=$('rangeBar').querySelector('.seg');
 const presetButtons=[...presetGroup.querySelectorAll('button')];
 const selection=document.createElement('span');
 let presetMotion=null;
 selection.className='selection';
 selection.setAttribute('aria-hidden','true');
+// Stepped calendar periods are fixed dates. Returning to a live preset restores its rolling behavior.
+function adjacentPeriod(direction){
+  if(rPreset==='all')return null;
+  if(['week','lastweek','weeks'].includes(rPreset)){
+    const from=shift(rFrom,7*direction);
+    for(const preset of ['week','lastweek']){
+      const [start,end]=presetRange(preset);
+      if(from===start)return [preset,start,end];
+    }
+    return ['weeks',from,shift(from,6)];
+  }
+  if(rPreset==='month'||rPreset==='months'){
+    const date=pd(rFrom),year=date.getFullYear(),month=date.getMonth()+direction;
+    const from=ymd(new Date(year,month,1));
+    if(from===presetRange('month')[0])return ['month',from,today()];
+    return ['months',from,ymd(new Date(year,month+1,0))];
+  }
+  const days=Math.round((pd(rTo)-pd(rFrom))/864e5)+1;
+  const from=shift(rFrom,direction*days),to=shift(rTo,direction*days);
+  const rolling=rPreset==='30d'||rPreset==='blocks';
+  return [rolling?(to===today()?'30d':'blocks'):'custom',from,to];
+}
+const periodLabel=$('periodLabel'),editor=$('rangeEditor');
+const dateStart=editor.querySelector('.rfrom'),dateEnd=editor.querySelector('.rto');
+function rangeText(from,to){
+  const span=dspan(from,to);
+  return from.slice(0,4)===to.slice(0,4)&&to.slice(0,4)===today().slice(0,4)?span+' '+to.slice(0,4):span;
+}
+function syncNavigation(){
+  const label=rangeText(rFrom,rTo);
+  if(periodLabel.textContent!==label)periodLabel.textContent=label;
+  $('chooseDates').setAttribute('aria-label','Choose dates, '+label);
+  for(const [button,dir] of [[$('prevPeriod'),-1],[$('nextPeriod'),1]]){
+    const target=adjacentPeriod(dir);
+    const valid=target&&/^\d{4}-/.test(target[1])&&/^\d{4}-/.test(target[2]);
+    button.disabled=!valid;
+    const name=dir<0?'Previous period':'Next period';
+    button.title=valid?name+' · '+rangeText(target[1],target[2]):name;
+    button.setAttribute('aria-label',button.title);
+  }
+}
+function closeEditor(){
+  editor.hidden=true;
+  $('chooseDates').setAttribute('aria-expanded','false');
+}
+function stepPeriod(dir){
+  const next=adjacentPeriod(dir);
+  if(!next)return;
+  const start=selection.getBoundingClientRect();
+  [rPreset,rFrom,rTo]=next;
+  saveRange();
+  presetMotion=slideIndicator(selection,start);
+  if(periodLabel.animate&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches){
+    periodLabel.getAnimations().forEach(a=>a.cancel());
+    periodLabel.animate([{transform:'translateX('+(dir*8)+'px)',opacity:.45},{transform:'none',opacity:1}],{duration:180,easing:'ease-out'});
+  }
+}
+$('prevPeriod').onclick=()=>stepPeriod(-1);
+$('nextPeriod').onclick=()=>stepPeriod(1);
+$('chooseDates').onclick=()=>{
+  if(!editor.hidden){closeEditor();return}
+  dateStart.value=rFrom;dateEnd.value=rTo;
+  dateEnd.setCustomValidity('');
+  editor.hidden=false;
+  $('chooseDates').setAttribute('aria-expanded','true');
+  dateStart.focus();
+};
+function cancelDates(){closeEditor();$('chooseDates').focus()}
+$('cancelDates').onclick=cancelDates;
+editor.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();cancelDates()}};
+editor.oninput=()=>dateEnd.setCustomValidity('');
+editor.onsubmit=e=>{
+  e.preventDefault();
+  if(dateStart.value>dateEnd.value){
+    dateEnd.setCustomValidity('Choose an end date on or after the start date.');
+    dateEnd.reportValidity();return;
+  }
+  rPreset='custom';rFrom=dateStart.value;rTo=dateEnd.value;
+  saveRange();
+  $('chooseDates').focus();
+};
 function syncRange(){
   const selected=presetButtons.find(b=>b.dataset.preset===rPreset);
   for(const button of presetButtons)button.setAttribute('aria-pressed',button===selected);
@@ -1243,11 +1352,16 @@ function syncRange(){
     if(selected)selected.append(selection);
     else selection.remove();
   }
-  const from=$('rangeBar').querySelector('.rfrom'),to=$('rangeBar').querySelector('.rto');
-  from.value=rFrom;to.value=rTo;from.max=rTo;to.min=rFrom;
+  syncNavigation();
 }
-function saveRange(){LS.set('range',{p:rPreset,f:rFrom,t:rTo});shown=25;render()}
+function saveRange(){
+  closeEditor();
+  shown=25;
+  render();
+  LS.set('range',{p:rPreset,f:rFrom,t:rTo});
+}
 function selectPreset(button){
+  closeEditor();
   if(button.dataset.preset===rPreset)return;
   // Measure the current, possibly mid-flight position before updating the report.
   const start=selection.getBoundingClientRect();
@@ -1278,7 +1392,7 @@ presetGroup.addEventListener('keydown',e=>{
   presetButtons[next].focus();
   selectPreset(presetButtons[next]);
 });
-document.addEventListener('change',e=>{const el=e.target;if(!el.matches?.('.rfrom,.rto')||!el.value)return;rPreset='custom';if(el.classList.contains('rfrom'))rFrom=el.value;else rTo=el.value;if(rFrom>rTo)[rFrom,rTo]=[rTo,rFrom];saveRange()});
+addEventListener('hashchange',closeEditor);
 
 /* top band */
 function boardHealth(list){const c={fresh:[],due:[],wait:[],blocked:[],done:[]};list.forEach(t=>{const h=health(t);if(c[h])c[h].push(t)});return c}

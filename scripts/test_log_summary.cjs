@@ -156,12 +156,41 @@ async function run(){
   el('copyManagement').click();
   assert.equal(copied,null);
   const from='2027-01-04',to='2027-01-10';
-  function range(selector,date){
-    const input=w.document.querySelector(selector);
-    input.value=date;
-    input.dispatchEvent(new w.Event('change',{bubbles:true}));
+  function range(start,end){
+    el('chooseDates').click();
+    w.document.querySelector('.rfrom').value=start;
+    w.document.querySelector('.rto').value=end;
+    el('rangeEditor').requestSubmit();
   }
-  range('.rfrom',from);range('.rto',to);range('.rfrom',from);
+  const preset=k=>w.document.querySelector('[data-preset="'+k+'"]').click();
+  const savedPeriod=()=>JSON.parse(w.localStorage.getItem('mops.range'));
+  preset('week');
+  el('prevPeriod').click();
+  assert.equal(savedPeriod().p,'lastweek');
+  el('prevPeriod').click();
+  assert.equal(savedPeriod().p,'weeks');
+  el('nextPeriod').click();el('nextPeriod').click();
+  assert.equal(savedPeriod().p,'week');
+  preset('month');
+  el('prevPeriod').click();
+  assert.equal(savedPeriod().f.slice(-2),'01');
+  el('nextPeriod').click();
+  assert.equal(savedPeriod().p,'month');
+  preset('30d');
+  const current=savedPeriod();
+  el('prevPeriod').click();
+  assert.equal(Date.parse(current.f)-Date.parse(savedPeriod().f),30*86400000);
+  el('nextPeriod').click();
+  assert.deepEqual(savedPeriod(),current);
+  preset('all');
+  assert.ok(el('prevPeriod').disabled&&el('nextPeriod').disabled);
+  range('2028-02-28','2028-02-29');
+  el('nextPeriod').click();
+  assert.deepEqual(savedPeriod(),{p:'custom',f:'2028-03-01',t:'2028-03-02'});
+  el('prevPeriod').click();
+  assert.equal(savedPeriod().t,'2028-02-29');
+  console.log('PASS: week, month, rolling 30 days, all time and leap-day navigation');
+  range(from,to);
   const available=hours=>assert.ok(el('capacityTitle').textContent.includes('· '+hours+'h available'),el('capacityTitle').textContent);
   async function apply(person,minutes,end=to,start=from){
     el('leavePerson').value=person;
@@ -193,7 +222,7 @@ async function run(){
   await apply('Pengky',0,'2027-01-11','2027-01-11');
   assert.match(el('leaveResult').textContent,/cleared/);
   available(24);
-  range('.rfrom',from);range('.rto',to);
+  range(from,to);
   console.log('PASS: holiday, denial, outside range, show saved dates, duplicate and clear');
   await apply('Rani',480);
   assert.deepEqual([...days.values()].map(l=>l.date),[from,'2027-01-05','2027-01-07','2027-01-08']);
@@ -240,7 +269,7 @@ async function run(){
   assert.equal(el('sprintData').querySelector('a').textContent,'#1');
   el('trendMonth').click();
   assert.equal(w.document.querySelector('.trendRows span').textContent,'2027-01');
-  range('.rto','2027-01-07');
+  range(from,'2027-01-07');
   assert.match(el('sprintData').textContent,/No recorded completions/);
   assert.equal(pages,2);
   db.activityPage=async()=>{throw new Error('offline')};
