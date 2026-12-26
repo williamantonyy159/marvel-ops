@@ -103,10 +103,20 @@ service cloud.firestore {
         && (existsAfter(path) ? getAfter(path).data == e.after : e.after == null);
     }
 
+    // Ten seconds in the UI, plus five seconds for the commit round trip.
+    function validUndo(e, head) {
+      let source = get(/databases/$(database)/documents/activity/$(e.undoOf)).data;
+      return !('restoredFrom' in e) && get(head).data.eventId == e.undoOf
+        && source.uid == request.auth.uid && source.kind == e.kind && source.recordId == e.recordId
+        && !('undoOf' in source) && !('restoredFrom' in source)
+        && request.time <= source.at + duration.value(15, 's')
+        && source.before != null && source.before == e.after && source.after == e.before;
+    }
+
     function validOrigin(e) {
       let head = /databases/$(database)/documents/$(e.kind)/$(e.recordId)/audit/head;
       // A deleted ID remains reserved. Only the latest deletion can be restored.
-      return 'restoredFrom' in e
+      return 'undoOf' in e ? validUndo(e, head) : 'restoredFrom' in e
         ? (isReviewer() && e.before == null && e.after != null
           && get(head).data.eventId == e.restoredFrom
           && exactSnapshot(e, get(/databases/$(database)/documents/activity/$(e.restoredFrom)).data))
@@ -121,7 +131,7 @@ service cloud.firestore {
     match /activity/{eventId} {
       allow read: if isReviewer();
       allow create: if workEditor(request.resource.data.kind)
-        && request.resource.data.keys().hasOnly(['kind','recordId','uid','email','at','before','after','restoredFrom'])
+        && request.resource.data.keys().hasOnly(['kind','recordId','uid','email','at','before','after','restoredFrom','undoOf'])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.email == signedInEmail()
         && request.resource.data.at == request.time
@@ -139,6 +149,13 @@ service cloud.firestore {
     match /tickets/{ticketId} {
       allow read: if can('board', ['view', 'edit']);
       allow write: if can('board', ['edit']) && recorded('tickets', ticketId);
+    }
+
+    match /leaveVersions/{id} {
+      allow get: if can('unplanned', ['edit']);
+      allow create, update: if can('unplanned', ['edit'])
+        && id.matches('(Pengky|William|Rani)_[0-9]{4}')
+        && request.resource.data.size() <= 366;
     }
 
     match /leave/{id} {
