@@ -101,7 +101,7 @@ Open `http://localhost:5173` and verify these checks:
 
 1. Create a GitHub repository (for example, `marvel-ops`).
 2. Commit and push the runtime files:
-   - `index.html`, `app.js`, `diagnostics.js`, `reads.js` and `reports.js`
+   - `index.html`, `app.js`, `operations.js`, `operations-core.js`, `diagnostics.js`, `reads.js` and `reports.js`
    - `daily.css` and `favicon.svg`
    - `workspace.js` and `workspace.css`
    - `productivity.js` and `productivity.css`
@@ -207,7 +207,7 @@ Deploy the sprint-aware backup and restore scripts and verify the new Firestore 
 
 Run `npm ci --ignore-scripts`, `npm test`, `npm run test:engineering` and `npm run test:browser`. The browser test uses Chrome or Chromium. Set CHROME_PATH for a different executable location. Run the emulator with `bash scripts/test_emulator.sh /path/to/cloud-firestore-emulator-v1.23.0.jar`. The script verifies the artifact checksum.
 
-Push a candidate to an engineering/ branch to exercise all checks before advancing main. On main the regression workflow verifies the current head and uploads the tested static files. The deploy job checks the Pages source and requests migration from legacy publishing. If the repository token cannot change that setting, a warning appears and the job verifies the branch deployment. In legacy mode direct main pushes can publish before tests finish. The gate is enforced only with the Actions source. The visual preview requires integration with app.js and the packaging list before any future release.
+Push a candidate to an engineering/ branch to exercise all checks before advancing main. On main the regression workflow verifies the current head and uploads the tested static files. The deploy job reads the existing Pages source. In legacy mode it verifies the published revision. Changing the source remains a manual decision. In legacy mode direct main pushes can publish before tests finish. The gate is enforced only with the Actions source. The visual preview requires integration with app.js and the packaging list before any future release.
 
 The production browser check runs after a successful release workflow and every six hours. It loads deployed static assets, substitutes sample accounts and records, and blocks external service calls. Check Actions for failures and boot/paint samples. It does not test live authentication, Firestore or individual sessions. To inspect an affected tab, use `MarvelDiagnostics.snapshot()` in its console. The last 50 events live in memory and are discarded on reload. They record categories and timings only. There is no third-party telemetry or change to device notification settings.
 

@@ -7,7 +7,22 @@
   }));
   const rows=[{by:'William',desc:'Invoice check',date:today,minutes:30,type:'Other',status:'Done'}];
   const noop=()=>{};
+  const notes=[],listeners=new Set();
+  window.testWrites=[];
   const db={
+    doc(path){return {async update(patch,version){window.testWrites.push([path,patch,version])}}},
+    async presence(){},
+    watchBoardWork(kind,id,fn){
+      const update=()=>fn(notes.filter(r=>kind==='inbox'?r.mention===id:kind==='ticket'&&r.ticket===id));
+      listeners.add(update);update();return ()=>listeners.delete(update);
+    },
+    async boardWork(){return notes},
+    async addNote(n){notes.push({...n,id:String(notes.length+1),at:Date.now()});listeners.forEach(f=>f())},
+    async changeTask(old,patch){Object.assign(old,patch);listeners.forEach(f=>f())},
+    async allTickets(){return tickets},
+    async planningInputs(){return {logs:rows,leave:[]}},
+    async readSprint(){return [{ticket:'1',estimate:120,actual:null}]},
+
     watchAccess(user,next){next(null);return noop},
     watchQueue(next){next([]);return noop},
     watchMembers(next){next({version:0,entries:{}});return noop},
@@ -17,7 +32,7 @@
       next({docs:(name==='leave'?[]:rows).map((row,i)=>({id:String(i),data:()=>row}))});
       return noop;
     }}},
-    restoreActivity:noop,setLeave:noop,listSprints:async()=>[],activityPage:async()=>({events:[]})
+    restoreActivity:noop,setLeave:noop,listSprints:async()=>[{id:'1',start:today,end:today,name:'Test sprint',version:1}],activityPage:async()=>({events:[]})
   };
   window.MARVEL_OPS_CONFIG={firebaseConfig:{apiKey:'test',projectId:'demo'}};
   window.firebase={};

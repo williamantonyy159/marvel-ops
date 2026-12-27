@@ -18,12 +18,22 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
+      - uses: actions/cache/restore@v4
+        with:
+          path: .performance
+          key: ops-perf-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ops-perf-v1-
       - name: Check deployed assets and interactions with synthetic data
         run: |
           set -o pipefail
-          npm run test:browser -- --production | tee -a "$GITHUB_STEP_SUMMARY"
+          npm run test:browser -- --production | tee "$RUNNER_TEMP/results.log"
+          node scripts/performance.mjs "$RUNNER_TEMP/results.log" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/cache/save@v4
+        with:
+          path: .performance
+          key: ops-perf-v1-${{ github.run_id }}-${{ github.run_attempt }}

@@ -47,6 +47,20 @@ try {
     assert.equal(await q('.card').count(),1);
     await q('.card').first().click();
     await q('#tdlg[open]').waitFor();
+    await q('#teamTicket').click();
+    await q('#noteText').fill('Follow up <img onerror=alert(1)>');
+    await q('#mention').selectOption('William');
+    await q('#postNote').click();
+    await q('#noteRows').getByText(/Follow up/).waitFor();
+    assert.equal(await q('#noteRows img').count(),0);
+    await q('#subtask').fill('Check receipt');
+    await q('#addTask').click();
+    await q('[data-op=toggle]').click();
+    await q('#noteRows').getByText(/Done · Check/).waitFor();
+    await q('#depends').selectOption('1');
+    await q('#addEdge').click();
+    await q('#noteRows').getByText(/#1 Invoice/).waitFor();
+    await q('#opsClose').click();
     await context.setOffline(true);
     await q('#t_update').fill('Recover this draft');
     await q('#tSave').click();
@@ -55,6 +69,51 @@ try {
     await page.keyboard.press('Escape');
     await q('#tdlg').waitFor({state:'hidden'});
     await q('#clearBoard').click();
+    await q('#opsButton').click();
+    await q('#viewName').fill('My filter');
+    await q('#saveView').click();
+    await q('[data-op=filter]').waitFor();
+    await q('#weekly').click();
+    await q('#opsBody pre').getByText(/Weekly management report/).waitFor();
+    await q('#opsBack').click();
+    await q('#sprintsOps').click();
+    await q('[data-op=plan]').first().click();
+    await q('#opsBody pre').getByText(/Sprint review/).waitFor();
+    await q('#opsBack').click();
+    await page.addScriptTag({path:'node_modules/axe-core/axe.min.js'});
+    const violations=await page.evaluate(async()=>{
+      const result=await axe.run(document.getElementById('opsDialog'),{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa']}});
+      return result.violations.map(v=>[v.id,v.nodes.map(n=>n.target)]);
+    });
+    assert.deepEqual(violations,[]);
+    await q('#risks').click();
+    await q('#slaLimit').fill('2');
+    await q('#slaChange').click();
+    await q('#opsBody pre').getByText(/threshold 2 working days/).waitFor();
+    await q('#opsBack').click();
+    await q('#autoBrief').check();
+    await q('[data-op=prepared]').waitFor();
+    await q('#autoBrief').uncheck();
+    await q('#syncRM').click();
+    await q('#rmFile').setInputFiles({name:'sample.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({issues:[{id:1,subject:'Revised invoice'}]}))});
+    await q('#compareRM').click();
+    await q('[data-op=import]').waitFor();
+    page.once('dialog',d=>d.accept());
+    await q('[data-op=import]').click();
+    await q('#rmList').getByText(/Updated/).waitFor();
+    await q('#opsClose').click();
+    await q('#opsButton').click();
+    await q('#changeLogs').click();
+    await q('[data-entry]').first().check();
+    await q('#bulkLogStatus').selectOption('In progress');
+    page.once('dialog',d=>d.accept());
+    await q('#writeLogs').click();
+    await q('#opsStatus').getByText(/Updated 1 of 1/).waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.testWrites),[
+      ['tickets/1',{title:'Revised invoice'},null],['unplanned/0',{status:'In progress'},null]
+    ]);
+
+    await q('#opsClose').click();
     await page.keyboard.press('Control+k');
     await q('#globalQuery').fill('Invoice');
     await q('#globalScope').selectOption('active');
@@ -72,7 +131,7 @@ try {
     assert.ok(stats.some(e=>e.kind==='boot'));
     assert.deepEqual(stats.filter(e=>['script','promise','listener','asset','access'].includes(e.kind)),[]);
     assert.deepEqual(errors,[]);
-    console.log('PASS',width,'px. Board, filter, dialog, keyboard, search, work log, Pulse.',JSON.stringify(stats.filter(e=>e.kind==='boot'||e.kind==='paint')));
+    console.log('PASS',width,'px. Board, collaboration, filters, reports, imports, offline drafts, keyboard, search, work log, Pulse and accessibility.',JSON.stringify(stats.filter(e=>e.kind==='boot'||e.kind==='paint')));
     await context.close();
   }
 } finally {await browser.close()}

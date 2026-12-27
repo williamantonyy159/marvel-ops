@@ -588,6 +588,7 @@ function render(){
   }
 }
 function renderView(){
+  ops?.sync();
   syncNotice();
   workspace?.sync();
   toolsUI?.sync();
@@ -1149,6 +1150,7 @@ function renderReminders(){
     if(t.blocked)return !t.updatedOn||wdays(t.updatedOn)>=2;
     return health(t)==='due';
   }).sort((a,b)=>Number(!!b.blocked)-Number(!!a.blocked)||(a.updatedOn||'').localeCompare(b.updatedOn||'')):[];
+  const urgent=due.filter(t=>t.blocked||!t.updatedOn||wdays(t.updatedOn)>=4);
   const notify=due.length>0&&isWork(day)&&!paused;
   const box=$('checkIns');
   box.hidden=view!=='board'&&!notify;
@@ -1170,7 +1172,7 @@ function renderReminders(){
     'Select your name to enable reminders.';
   $('reminderRows').innerHTML=due.map(t=>`<button type="button" data-ticket="${esc(t.id)}">
     <span><b>#${esc(t.no)}</b> ${esc(t.title)}</span>
-    <small>${t.blocked?'Blocked · ':''}${esc(slabel(t.status))} · ${t.updatedOn?plural(wdays(t.updatedOn),'working day')+' since check-in':'No check-in'}</small>
+    <small>${urgent.includes(t)?'Priority · ':''}${t.blocked?'Blocked · ':''}${esc(slabel(t.status))} · ${t.updatedOn?plural(wdays(t.updatedOn),'working day')+' since check-in':'No check-in'}</small>
   </button>`).join('');
   if(!notify){
     state.alert?.close();state.alert=null;
@@ -1181,7 +1183,7 @@ function renderReminders(){
   if(state.opened!==day){box.open=true;state.opened=day}
   if(!state.desktop||window.Notification?.permission!=='granted'||state.sent===day||LS.get(state.key+'.sent','')===day)return;
   try{
-    const alert=new Notification('Marvel Ops',{body:plural(due.length,'ticket')+' due for check-in',tag:'marvel-check-ins'});
+    const alert=new Notification('Marvel Ops',{body:plural(due.length,'ticket')+' due for check-in'+(urgent.length?' · '+urgent.length+' priority':''),tag:'marvel-check-ins'});
     state.alert=alert;
     state.sent=day;
     LS.set(state.key+'.sent',day);
@@ -1558,6 +1560,7 @@ function openT(id,latest){
   $('tDel').hidden=!editable||!t;$('tSave').textContent=t?'Save check-in':'Add ticket';
   toolsUI?.bind("ticket");
   workspace?.setTicket(t);
+  ops?.ticket(t);
   $('tdlg').showModal();
 }
 $('t_blocked').addEventListener('change',()=>{$('kWrap').hidden=!$('t_blocked').checked});
@@ -1720,10 +1723,22 @@ function filteredLogs(source=logs){
   const st={open:l=>l.status==='In progress',urgent:l=>l.urgent,long:longQ,nofix:l=>!l.appFix}[fs];
   return source.filter(l=>l.date>=rFrom&&l.date<=rTo&&(!drill||drill.test(l))&&(!fb||l.by===fb)&&(!ft||l.type===ft)&&(!st||st(l))&&(!q||[l.desc,l.ticket,l.reqBy,l.type,l.notes].join(' ').toLowerCase().includes(q)));
 }
+let sheetLoader;
+function prepareWorkbook(){
+  if(window.XLSX||!window.MarvelExporter?.buildTicketsWorkbook)return Promise.resolve();
+  return sheetLoader??=new Promise(resolve=>{
+    const script=document.createElement('script');
+    script.onload=resolve;
+    script.onerror=()=>{sheetLoader=null;resolve()};
+    script.src='vendor/xlsx.full.min.js';
+    document.head.append(script);
+  });
+}
 $('exportLog').addEventListener('click',async()=>{
   if(!window.MarvelExporter){toast('Export helper failed to load');return}
-  const all=await completeLogs();
-  if(!all)return;
+  const session=dateSession,range=session?.window;
+  const [all]=await Promise.all([completeLogs(),prepareWorkbook()]);
+  if(!all||session!==dateSession||range!==dateSession?.window||!canLog)return;
   const L=filteredLogs(all);
   const res=window.MarvelExporter.exportUnplannedExcel({
     filtered:L,all,from:rFrom,to:rTo,isFiltered:L.length!==all.length,
@@ -1746,8 +1761,9 @@ async function completeBoard(){
 async function exportTickets(){
   if(!window.MarvelExporter){toast('Export helper failed to load');return}
   const owner=pic,development=devOnly,onlyBlocked=blockedOnly,onlyStage=stageFilter;
-  const board=await completeBoard();
-  if(!board||view!=='board')return;
+  const session=boardSession;
+  const [board]=await Promise.all([completeBoard(),prepareWorkbook()]);
+  if(!board||view!=='board'||session!==boardSession||!canBoard)return;
   const list=board.filter(t=>!owner||t.pic===owner);
   const rank={blocked:0,due:1,fresh:2,wait:3,done:4};
   const stages=STAGES.filter(s=>!development||s.kind==='dev');
@@ -2095,6 +2111,7 @@ function loadFreshAdapter(){
 }
 
 function teardownSubs(){
+  ops?.reset();
   toolsUI?.reset();
   plannerUI?.reset();
   workspace?.reset();
@@ -2478,14 +2495,19 @@ $('band').addEventListener('click',async e=>{
   }
   if(!e.target.closest('#authResetBtn'))return;
   const emailEl=$('auth_email');
-  authEmail=emailEl?emailEl.value.trim():authEmail;
+  if(!emailEl?.reportValidity())return;
+  const button=$('authResetBtn');
+  if(button.disabled)return;
+  button.disabled=true;
+  authEmail=emailEl.value.trim();
   authError='';authInfo='';
   try{
     await auth.sendPasswordReset(authEmail);
-    authInfo=`Password reset email sent to ${authEmail}. Check your inbox.`;
   }catch(err){
-    authError=err?.message||'Could not send reset email.';
+    if(err.code!=='auth/user-not-found')authError='Could not request a reset. Check the address or try again later.';
   }
+  if(authState!=='signed_out')return;
+  if(!authError)authInfo='If this address uses a password, check your inbox and spam folder for a reset link. For a Google account, use Sign in with Google.';
   render();
 });
 $('signOutBtn').addEventListener('click',()=>{
@@ -2574,6 +2596,7 @@ if(!('closedBy' in shortcutDialog)){
 }
 
 function useShortcut(e){
+  if($('opsDialog').open)return;
   if(e.defaultPrevented||e.isComposing||e.keyCode===229||authState!=='signed_in'||shortcutDialog.open||$('memberDialog').open)return;
   const ticket=$('tdlg').open,field=e.target;
   function run(action){
@@ -2663,6 +2686,19 @@ const workspace=window.MarvelWorkspace?.({
     renderBoard();
     $('findTicket').focus({preventScroll:true});
     $('picBar').scrollIntoView({block:'start'});
+  }
+});
+const ops=window.MarvelOperations?.({
+  $,esc,LS,openT,shift,today,wdays,H,capacity,isWork,longQ,resolveWork,completeBoard,offerUndo,toast,
+  state:()=>({db,auth,user:auth?.currentUser(),board:!!canBoard,log:!!canLog&&logReady,
+    edit:canEditBoard(),logEdit:canEditLog()&&logReady,pulse:!!grants?.pulse,reviewer:!!reviewQueue,
+    tickets,logs,editT,people:PEOPLE,from:rFrom,to:rTo,rm:RM,ticketRow,
+    me:canBoard?(linkedMember||PEOPLE.find(p=>p.n===mineName())?.id):null}),
+  filters:()=>({pic,stageFilter,devOnly,blockedOnly}),
+  apply:v=>{
+    if(!canBoard)return;
+    resetBoardFilters();pic=v.pic;stageFilter=v.stageFilter;devOnly=!!v.devOnly;blockedOnly=!!v.blockedOnly;
+    setSprintView('board');location.hash='board';renderBoard();
   }
 });
 document.addEventListener('keydown',useShortcut);
