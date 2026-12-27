@@ -490,6 +490,10 @@ textarea.in{min-height:70px;resize:vertical}
       <button type="button" class="lk" id="duplicateLog" hidden>Duplicate previous</button></div>
       <input class="in big" id="l_desc" maxlength="10000" placeholder="Describe the request" aria-describedby="e_desc" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="descOptions" autocomplete="off">
       <div id="descOptions" role="listbox" aria-label="Past descriptions" hidden></div><p class="err" id="e_desc" hidden>Say what the request was.</p></div>
+    <details id="recentTemplates" hidden><summary>Recent templates</summary>
+      <p class="muted">Reuse the description, requester and work type. Enter time separately.</p>
+      <div id="templateRows"></div>
+    </details>
     <button type="button" id="moreHistory" class="lk" hidden>Load older suggestions</button>
     <fieldset class="fs"><legend>Handled by</legend><div class="chips" id="byChips"></div><p class="err" id="e_by" hidden>Choose who handled it.</p>
       <label id="rememberByLabel" class="muted" hidden><input type="checkbox" id="rememberBy"> Use as default on this device</label>
@@ -1440,11 +1444,38 @@ function syncDuplicate(){
   const previous=previousLog();
   $('moreHistory').hidden=!canEditLog()||!dateSession||dateSession.done||rPreset==='all';
   duplicate.hidden=!previous;
+  const templates=$('recentTemplates'),rows=$('templateRows');
+  templates.hidden=!previous;
+  if(!previous){templates.open=false;rows.replaceChildren()}
+  else if(templates.open)renderTemplates();
   duplicate.title=previous?'Reuse '+previous.by+'’s last entry: '+previous.desc:'';
 }
 $('byChips').addEventListener('change',syncDuplicate);
-duplicate.addEventListener('click',()=>{
-  const previous=previousLog();
+function renderTemplates(){
+  const selected=previousLog(),rows=$('templateRows');
+  rows.replaceChildren();
+  if(!selected)return;
+  const seen=new Set();
+  const recent=suggestionRows().filter(l=>l.by===selected.by&&l.desc).sort((a,b)=>loggedAt(b)-loggedAt(a));
+  for(const l of recent){
+    const key=JSON.stringify([l.desc.trim().toLowerCase(),l.type,l.reqBy]);
+    if(seen.has(key))continue;
+    seen.add(key);
+    const b=document.createElement('button');
+    b.type='button';b.className='workRow';
+    b.textContent=[l.desc,l.reqBy,l.type].filter(Boolean).join(' · ');
+    b.onclick=()=>reuseLog(l);
+    rows.append(b);
+    if(seen.size===5)break;
+  }
+}
+$('recentTemplates').ontoggle=()=>{if($('recentTemplates').open)renderTemplates()};
+duplicate.addEventListener('click',()=>reuseLog(previousLog()));
+function reuseLog(previous){
+  if(!previous||previousLog()?.by!==previous.by)return;
+  if($('logDraft').querySelector('[data-recover]')&&!$('logDraft').hidden){
+    toast('Restore or discard your saved draft first.');return;
+  }
   if(!previous||$('logBtn').disabled)return;
   if(hasEntryDetails&&!confirm('Replace the current draft with “'+previous.desc+'”?'))return;
   resetComposer();
@@ -1457,8 +1488,9 @@ duplicate.addEventListener('click',()=>{
   toolsUI?.save('log');
   syncDuplicate();
   description.focus();
+  $('recentTemplates').open=false;
   description.select();
-});
+}
 function resetComposer(entry=null){
   $('logConflict').hidden=true;
   closeMatches();

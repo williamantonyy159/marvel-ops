@@ -120,3 +120,4 @@ body[data-view=pulse] .cap .sbar {height:24px}
 #timerDock .btn {padding-inline:10px}
 body:has(#timerDock:not([hidden])) main{padding-bottom:100px}
 body:has(#timerDock:not([hidden])) #undoTray {bottom:84px}
+#recentTemplates summary{cursor:pointer;color:var(--h3);font-size:14px;font-weight:500}

@@ -130,6 +130,12 @@ async function run(){
   assert.ok(el('duplicateLog').hidden);
   el('l_by_Pengky').click();
   assert.ok(!el('duplicateLog').hidden);
+  el('recentTemplates').open=true;
+  el('recentTemplates').dispatchEvent(new w.Event('toggle'));
+  assert.equal(el('templateRows').children.length,1);
+  el('templateRows').firstChild.click();
+  assert.equal(el('l_desc').value,'Example');
+  assert.equal(el('l_minc').value,'');
   el('duplicateLog').click();
   assert.equal(el('l_desc').value,'Example');
   assert.equal(selected(),'Pengky');
