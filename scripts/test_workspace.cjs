@@ -179,9 +179,13 @@ async function testProductivity(){
   el('l_urg').click();
   type('l_notes','<img src=x>');
   el('clockToggle').click();
+  route('board');
+  assert.ok(!el('timerDock').hidden);
+  assert.equal(el('dockToggle').textContent,'Pause');
   time+=61000;
   login('view','view');
-  assert.ok(el('bulkOpen').hidden&&el('workClock').hidden);
+  assert.ok(el('bulkOpen').hidden&&el('workClock').hidden&&el('timerDock').hidden);
+  route('unplanned');
   assert.ok(el('logDraft').hidden);
   login('edit','edit');
   assert.ok(!el('resumeLog').hidden);

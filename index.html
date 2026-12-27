@@ -1061,6 +1061,11 @@ main{padding-top:6px}
   <div class="muted" id="tMeta" style="font-size:13px"></div>
   <div class="acts" style="margin:0"><button class="btn pri" id="tSave" type="button">Save check-in</button><button class="btn ghost" type="button" id="tCancel">Cancel</button><span class="sp"></span><button class="btn danger" type="button" id="tDel">Delete</button></div>
 </form></dialog>
+<aside id="timerDock" hidden aria-label="Work timer">
+  <span id="dockElapsed"></span>
+  <button class="btn" id="dockToggle" type="button">Start timer</button>
+  <button class="lk" id="dockReview" type="button" hidden>Review time</button>
+</aside>
 <div id="undoTray" role="status" aria-live="polite" aria-relevant="additions"></div>
 <div class="toast" id="toast" role="status"></div>
 <div id="tip" hidden></div>
@@ -1490,6 +1495,7 @@ new MutationObserver(placeClock).observe($('workClock'),{attributes:true,attribu
 function openForm(on){
   $('logf').classList.toggle('open',on);
   placeClock();
+  toolsUI?.drawClock();
   $('openLog').setAttribute('aria-expanded',on);
   $('openLog').hidden=on||!canEditLog();
   $('openLog').textContent=editLog?'Resume edit':draftChanged?'Resume draft':'Log work';
@@ -3659,7 +3665,7 @@ const plannerUI=window.SprintPlanner?.mount({
 const toolsUI=window.MarvelProductivity?.({
   $,esc,LS,today,openT,openForm,getMin,offerUndo,person,ARCH,toast,
   state:()=>({uid:auth?.currentUser()?.uid,project:CFG.firebaseConfig?.projectId,db,
-    board:canBoard,log:canEditLog(),ticket:canEditBoard(),editLog,editT,tickets,people:PEOPLE}),
+    view,board:canBoard,log:canEditLog(),ticket:canEditBoard(),editLog,editT,tickets,people:PEOPLE}),
   restored:kind=>{
     if(kind==='log'){
       draftChanged=hasEntryDetails=true;

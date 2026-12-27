@@ -178,6 +178,12 @@ window.MarvelProductivity=function({$,esc,LS,today,openT,openForm,getMin,offerUn
     $('elapsed').textContent=[Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60]
       .map(n=>String(n).padStart(2,'0')).join(':');
     $('clockToggle').textContent=running?'Pause':clock.ms?'Resume':'Start';
+    const active=running||clock.ms>0;
+    const inline=state().view==='unplanned'&&($('logf').classList.contains('open')||active||!$('resumeLog').hidden);
+    $('timerDock').hidden=!state().log||inline;
+    $('dockElapsed').textContent=active?$('elapsed').textContent:'';
+    $('dockToggle').textContent=active?$('clockToggle').textContent:'Start timer';
+    $('dockReview').hidden=!active;
     $('clockReset').hidden=!running&&!clock.ms;
     $('clockUse').hidden=running||!clock.ms;
     $('clockUse').textContent='Use '+Math.ceil(clock.ms/60000)+' min';
@@ -195,6 +201,23 @@ window.MarvelProductivity=function({$,esc,LS,today,openT,openForm,getMin,offerUn
   $('clockToggle').onclick=()=>{
     if(!state().log||!clock)return;
     setClock(clock.start==null?{ms:clock.ms,start:Date.now()}:{ms:elapsed(),start:null});
+  };
+  $('dockToggle').onclick=()=>$('clockToggle').click();
+  $('dockReview').onclick=()=>{
+    if(!state().log||!clock)return;
+    if(clock.start!=null)$('clockToggle').click();
+    const uid=state().uid;
+    function review(){
+      if(!state().log||uid!==state().uid||state().view!=='unplanned')return;
+      openForm(true);
+      $('workClock').scrollIntoView({block:'center'});
+      ($('clockUse').disabled?$('clockToggle'):$('clockUse')).focus();
+    }
+    if(state().view==='unplanned')review();
+    else{
+      window.addEventListener('hashchange',review,{once:true});
+      location.hash='unplanned';
+    }
   };
   $('clockReset').onclick=()=>{
     if(state().log&&confirm('Reset the timer without logging this time?'))setClock(null);
@@ -349,6 +372,7 @@ window.MarvelProductivity=function({$,esc,LS,today,openT,openForm,getMin,offerUn
     $('boardTools').hidden=!board;
     $('bulkOpen').hidden=!ticket;
     $('workClock').hidden=!log;
+    $('timerDock').hidden=true;
     if(!uid)return;
     if(activePrefix!==prefix()){activePrefix=prefix();expireDrafts()}
     if(board)density(LS.get('compact.'+uid,false));
@@ -378,7 +402,8 @@ window.MarvelProductivity=function({$,esc,LS,today,openT,openForm,getMin,offerUn
       $(kind+'Draft').hidden=true;
       $(kind+'Draft').replaceChildren();
     }
-    $('boardTools').hidden=$('workClock').hidden=true;
+    $('boardTools').hidden=$('timerDock').hidden=$('workClock').hidden=true;
+    $('dockElapsed').textContent='';
     density(false);
   }
   return {quick:openChanges,sync,reset,save,bind,capture,clear,drawClock};
