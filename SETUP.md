@@ -102,6 +102,8 @@ Open `http://localhost:5173` and verify these checks:
 1. Create a GitHub repository (for example, `marvel-ops`).
 2. Commit and push the runtime files:
    - `index.html`
+   - `workspace.js` and `workspace.css`
+   - `sprint.js` and `holidays.js`
    - `firebaseDb.js`
    - `exporter.js`
    - `config.js`

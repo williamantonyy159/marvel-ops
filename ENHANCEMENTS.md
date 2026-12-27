@@ -11,6 +11,24 @@
 | Later | Automated reminders | Implemented. Board editors receive in-app check-in reminders and can opt into desktop alerts while the app is open. |
 | Later | Weekly management summary | Implemented on demand. In Pulse choose This week or Last week and select Copy management summary. |
 
+## Board insights
+
+Choose a panel above the Sprint board. Select the same panel again to collapse it. All three panels use the full active board independent of the person and stage filters below.
+
+- **My workspace** suggests the linked roster entry or an unambiguous account name. Choose another active person to save that preference for this account on this device. Blocked tickets and due check-ins appear first. With log access, today’s entries appear even when the report covers a past period. Unconfirmed entries over eight hours stay visible and are excluded from the total.
+- **Bottlenecks** shows tickets in the same stage for at least three working days. The stage entry day, weekends and configured holidays are excluded. Check-ins leave stage age unchanged. Missing or invalid start dates are counted separately.
+- **Workload** compares open ticket counts across owners, including teammates with no assignments. A ticket can be both blocked and due. Select an owner to show their tickets across stages, then open a ticket to change its owner if you have edit permission. Ticket counts do not measure effort or availability.
+
+## Search all work
+
+Select Search in the header or use Ctrl+K or Command+K. Choose a scope, type one or more terms and press Enter. Each term must match somewhere in the record. Ticket numbers can include a leading #. Expand a log for its details or open a ticket in the usual editor. Log results are read-only.
+
+Active board search uses live data. Other scopes can read the full ticket or work log collection on the first search. The search dialog reuses those snapshots until closed. Reopen it to refresh. Search only offers scopes available to this account.
+
+## Ticket timeline
+
+Reviewers can expand **Ticket timeline** inside an active or archived ticket. Events appear newest first with Jakarta timestamps and recorded changes. Collapse and reopen to refresh. The query selects only that ticket’s Activity events. Existing Firestore reviewer permissions apply. Changes made before Activity tracking began cannot be reconstructed.
+
 ## Logging work
 
 For a new request, the form matches the first name in the verified account's display name or the first part of its email address against the internal roster. Conflicting or missing matches leave the choice blank. Choose another person for a single request or check **Use this person as my default on this device** before saving. The preference is stored in this browser per Firebase user ID. Editing a record uses its original handler. Activity always attributes the change to the signed-in editor.

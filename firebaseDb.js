@@ -307,6 +307,15 @@
         };
       },
 
+      async ticketHistory(id) {
+        // Two equalities use Firestore index merging. Sort only this ticket's events.
+        const snap = await firestore.collection('activity').where('kind','==','tickets')
+          .where('recordId','==',id).get({source:'server'});
+        return snap.docs.map(doc => ({...doc.data(), id:doc.id})).sort((a,b) =>
+          b.at.seconds-a.at.seconds || b.at.nanoseconds-a.at.nanoseconds ||
+          (a.id===b.id ? 0 : a.id<b.id ? 1 : -1));
+      },
+
       async restoreActivity(eventId) {
         const user = fbAuth.currentUser;
         const history = firestore.collection('activity');

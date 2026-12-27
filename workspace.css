@@ -1,0 +1,47 @@
+#globalButton {display:inline-flex;align-items:center;gap:7px}
+#insights {margin-bottom:16px;border-bottom:1px solid var(--line)}
+#insightMenu {gap:5px;margin-bottom:10px}
+#insightMenu .chip {border-color:transparent;font-size:14px;padding:0 12px}
+#insightMenu .chip[aria-pressed=false] {background:transparent;color:var(--mute)}
+#insightMenu .chip[aria-pressed=false]:hover {background:var(--sunk);color:var(--ink)}
+#insightPanel {padding:16px;margin-bottom:16px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+#insightPanel h3 {font-size:16px;margin:16px 0 8px}
+#insightPanel p {margin:6px 0;font-size:14px}
+#myChoice {display:flex;gap:12px;align-items:center;margin-bottom:16px;font-weight:500}
+#myChoice select {width:auto;max-width:75%}
+#insightBody {max-height:55dvh;overflow:auto;overflow-wrap:anywhere}
+.workGrid {overflow:auto}
+.workGrid table {min-width:520px}
+.loadBar {display:inline-block;width:clamp(40px,10vw,140px);height:7px;border-radius:6px;overflow:hidden;background:var(--sunk);margin-right:10px;vertical-align:middle}
+.loadBar i {display:block;background:var(--h3);height:100%}
+.workRow,.workLog {display:block;width:100%;font-size:15px;border:0;border-top:1px solid var(--line);padding:11px 8px;background:transparent;text-align:left;overflow-wrap:anywhere}
+.workRow:hover,.workLog:hover {background:var(--sunk)}
+.workRow:focus-visible,.workLog summary:focus-visible {outline-offset:-2px}
+.workRow small,.workLog small,#timelineRows small {display:block;color:var(--mute);font-size:13px;margin-top:3px}
+.workRow .workBlocked {color:var(--bad)}
+.todayEntry b {color:var(--h3);margin-right:8px}
+#globalSearch {width:min(660px,calc(100vw - 24px));max-height:90dvh}
+#globalForm {gap:10px}
+.globalLine {display:flex;gap:8px}
+#globalQuery {flex:1;font-size:16px}
+#globalScope {width:fit-content;max-width:100%}
+#globalStatus,#timeline {font-size:14px}
+#globalResults {overflow:auto;max-height:48dvh}
+#globalResults:empty {display:none}
+.workLog summary,#timeline summary {cursor:pointer}
+.workLog div,#timelineRows li {white-space:pre-wrap;overflow-wrap:anywhere}
+.workLog div {margin-top:8px}
+#timeline summary {font-weight:600;color:var(--h3);padding:8px 0}
+#timelineRows {max-height:36dvh;overflow:auto}
+#timelineRows ol {list-style:none;padding-left:12px;margin:0}
+#timelineRows li {position:relative;border-left:2px solid var(--line);padding:0 10px 16px 16px}
+#timelineRows li:before {content:'';position:absolute;top:6px;left:-5px;background:var(--h3);width:8px;height:8px;border-radius:50%}
+#timelineRows small {margin:0 0 6px}
+@media(max-width:750px){
+  #globalButton span {display:none}
+  #globalButton {min-height:40px;width:36px;justify-content:center;padding:0}
+  #insightMenu {display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:2px}
+  #insightMenu .chip {justify-content:center;font-size:13px;line-height:1.2;padding:4px}
+  #insightPanel {padding:10px}
+  #globalForm {padding:14px}
+}

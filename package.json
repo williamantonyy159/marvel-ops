@@ -2,7 +2,7 @@
   "name": "marvel-ops-checks",
   "private": true,
   "scripts": {
-    "test": "node scripts/test_app.mjs && node scripts/test_sprint.cjs && node scripts/test_reminders.cjs && node scripts/test_log_summary.cjs && node --test scripts/backup/backup.test.mjs",
+    "test": "node scripts/test_app.mjs && node scripts/test_sprint.cjs && node scripts/test_workspace.cjs && node scripts/test_reminders.cjs && node scripts/test_log_summary.cjs && node --test scripts/backup/backup.test.mjs",
     "test:firestore": "node scripts/test_ranges.mjs && node scripts/test_access.mjs"
   },
   "devDependencies": {

@@ -74,6 +74,7 @@ label[for=l_st_1]::before{--ic:var(--i-cdash)}
 .editConflict{border-left:3px solid var(--warn-ink);padding:6px 12px;margin:12px 0;font-size:14px;color:var(--ink)}
 .editConflict .lk{margin-left:4px}
 </style>
+<link rel="stylesheet" href="workspace.css?v=1">
 </head>
 <body>
 
@@ -152,6 +153,7 @@ header .sp{flex:1}
   <span class="sp"></span>
   <a id="boardLink" href="#board" target="_blank" rel="noopener" hidden style="font-weight:500">Open sprint board</a>
   <span id="conn">Connecting…</span>
+  <button class="hbtn" id="globalButton" type="button" aria-haspopup="dialog" aria-label="Search all work" title="Search all work (Ctrl or Command + K)" hidden><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M13 13l5 5"/></svg><span>Search</span></button>
   <button type="button" id="shortcutButton" data-tip="Keyboard shortcuts" aria-label="Keyboard shortcuts" aria-haspopup="dialog" aria-controls="shortcutDialog" hidden>
     <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
       <circle cx="10" cy="10" r="8.3"/>
@@ -292,6 +294,17 @@ details.closed summary{min-height:40px;display:flex;align-items:center;cursor:po
 
 
 <section class="view" id="v-board">
+  <section id="insights" aria-label="Board insights" hidden>
+    <div class="bar" id="insightMenu">
+      <button type="button" class="chip" data-insight="mine" aria-controls="insightPanel" aria-pressed="false">My workspace</button>
+      <button type="button" class="chip" data-insight="stages" aria-controls="insightPanel" aria-pressed="false">Bottlenecks</button>
+      <button type="button" class="chip" data-insight="team" aria-controls="insightPanel" aria-pressed="false">Workload</button>
+    </div>
+    <div id="insightPanel" hidden>
+      <label id="myChoice" hidden>Viewing <select class="in" id="myPerson"></select></label>
+      <div id="insightBody"></div>
+    </div>
+  </section>
   <div class="bar" id="picBar"></div>
   <div class="finder"><input class="in" type="search" id="findTicket" placeholder="Find by ticket number or title" aria-label="Find a ticket on this board">
     <button type="button" class="btn" id="nextMatch" disabled>Next match</button>
@@ -898,6 +911,18 @@ main{padding-top:6px}
     <div class="acts"><button class="btn pri" id="memberSave">Save member</button><button class="btn" type="button" id="memberCancel">Cancel</button></div>
   </form>
 </dialog>
+<dialog id="globalSearch" aria-labelledby="globalTitle">
+  <form id="globalForm">
+    <div class="formTitle"><h2 id="globalTitle">Search all work</h2><button type="button" class="btn ghost" id="globalClose">Close</button></div>
+    <div class="globalLine">
+      <input type="search" class="in" id="globalQuery" placeholder="Number, title, name or keyword" aria-label="Search terms" required autofocus>
+      <button type="submit" class="btn pri" id="globalGo">Search</button>
+    </div>
+    <select class="in" id="globalScope" aria-label="Search in"></select>
+    <div class="muted" role="status" id="globalStatus"></div>
+    <div id="globalResults"></div>
+  </form>
+</dialog>
 <dialog id="tdlg"><form id="tform" method="dialog">
   <h2><span id="tHead">Ticket</span> <a id="tLink" target="_blank" rel="noopener" hidden>Open in Redmine</a></h2>
   <div class="row2" style="margin:0"><div><label class="lab" for="t_no">Ticket #</label><input class="in" id="t_no" maxlength="32" inputmode="numeric"></div>
@@ -908,6 +933,10 @@ main{padding-top:6px}
     <div class="qup" id="qup" style="margin-top:6px"></div></div>
   <label class="sw"><input type="checkbox" id="t_blocked"> Blocked</label>
   <div id="kWrap"><label class="lab" for="t_kendala">Kendala (what's blocking it)</label><input class="in" id="t_kendala" maxlength="10000"></div>
+  <details id="timeline" hidden>
+    <summary>Ticket timeline</summary>
+    <div id="timelineRows"></div>
+  </details>
   <div id="ticketConflict" class="editConflict" role="alert" hidden><span></span> <button type="button" class="lk">Load latest</button></div>
   <div class="muted" id="tMeta" style="font-size:13px"></div>
   <div class="acts" style="margin:0"><button class="btn pri" id="tSave" type="button">Save check-in</button><button class="btn ghost" type="button" id="tCancel">Cancel</button><span class="sp"></span><button class="btn danger" type="button" id="tDel">Delete</button></div>
@@ -921,10 +950,11 @@ main{padding-top:6px}
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="vendor/xlsx.full.min.js"></script>
 <script src="config.js"></script>
-<script id="firebaseAdapter" src="firebaseDb.js?v=p0v1"></script>
+<script id="firebaseAdapter" src="firebaseDb.js?v=workspace1"></script>
 <script src="exporter.js?v=members1"></script>
 <script src="holidays.js"></script>
 <script src="sprint.js?v=p0v1"></script>
+<script src="workspace.js?v=1"></script>
 <script>
 {
 const CFG=window.MARVEL_OPS_CONFIG||{};
@@ -1427,6 +1457,7 @@ function syncNav(){
   navMotion=start.width?slideIndicator(navLine,start):null;
 }
 function render(){
+  workspace?.sync();
   if(view!=='board'||!canBoard)stopArchive();
   if(sprint&&!canReport())resetSprint();
   if(view!=='pulse'||!canBoard||!canLog||!logReady)stopDelayed();
@@ -2044,7 +2075,7 @@ let reminderDay=today();
 function checkNewDay(){
   if(reminderDay===today())return;
   reminderDay=today();
-  if(canEditBoard())render();
+  if(canBoard)render();
 }
 setInterval(checkNewDay,60000);
 document.addEventListener('visibilitychange',checkNewDay);
@@ -2094,6 +2125,7 @@ function renderBoard(){
     return `<section class="col k-${s.kind}" data-s="${esc(s.k)}"><header><h3>${esc(s.l||s.k)}<b>${cs.length}</b></h3><small>${esc(s.sub)}</small></header><div class="cards">${cs.length?cs.map(x=>card(x.t,x.h)).join(''):`<div class="empty">${canEditBoard()?'Drop a card here':'No tickets'}</div>`}</div></section>`}).join('');
   findOnBoard();
   renderArchive();
+  workspace?.renderPanel();
 }
 function stopArchive(){
   archive?.stop?.();
@@ -2203,6 +2235,7 @@ function openT(id,latest){
   $('tCancel').textContent=editable?'Cancel':'Close';
   if(!editable)$('tMeta').textContent='View only';
   $('tDel').hidden=!editable||!t;$('tSave').textContent=t?'Save check-in':'Add ticket';
+  workspace?.setTicket(t);
   $('tdlg').showModal();
 }
 $('t_blocked').addEventListener('change',()=>{$('kWrap').hidden=!$('t_blocked').checked});
@@ -2740,6 +2773,7 @@ function loadFreshAdapter(){
 }
 
 function teardownSubs(){
+  workspace?.reset();
   boardSession=null;archiveLimit=25;archiveFilter='';
   stopArchive();stopDelayed();
   $('archivePanel').open=false;
@@ -3157,6 +3191,7 @@ function showShortcuts(){
     }
     list.append(line);
   }
+  if(!$('globalButton').hidden)row('Search all work',/Mac|iPhone|iPad/.test(navigator.platform)?'⌘':'Ctrl','K');
   if(canEditBoard())row('New sprint ticket','N');
   if(canEditLog())row('Focus Log work','L');
   if(ok.some(v=>searchByView[v]))row('Search the current view','/');
@@ -3194,6 +3229,11 @@ function useShortcut(e){
   function run(action){
     e.preventDefault();
     if(!e.repeat)action();
+  }
+  if($('globalSearch').open)return;
+  if(!ticket&&!$('globalButton').hidden&&(e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='k'){
+    run(()=>$('globalButton').click());
+    return;
   }
   if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey){
     if(ticket&&canEditBoard())run(()=>$('tSave').click());
@@ -3242,6 +3282,18 @@ function useShortcut(e){
     });
   }
 }
+const workspace=window.MarvelWorkspace?.({
+  state:()=>({db,view,canBoard,canLog,logReady,reviewer:!!reviewQueue,people:PEOPLE,tickets,
+    user:auth?.currentUser(),linkedMember,editT,logs,windowKey:dateSession?.window?.key}),
+  $,esc,LS,rosterMatch,health,wdays,today,stage,slabel,isClosed,openT,activityTime,
+  resolveWork,ticketRow,completeBoard,completeLogs,H,sum,longQ,
+  showOwner:name=>{
+    pic=name;devOnly=false;
+    renderBoard();
+    $('findTicket').focus({preventScroll:true});
+    $('picBar').scrollIntoView({block:'start'});
+  }
+});
 document.addEventListener('keydown',useShortcut);
 boot();
 }

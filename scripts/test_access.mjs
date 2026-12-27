@@ -200,9 +200,15 @@ try {
   await assertFails(setDoc(doc(applicant,'leave/duplicate'),leave));
   await assertFails(setDoc(doc(applicant,'leave/William_2027-01-04'),{...leave,reason:'private'}));
   await assertFails(guestApi.activityPage());
+  await assertFails(guestApi.ticketHistory("101"));
   await guestApi.doc('tickets/101').update({status:'SIT'});
   await guestApi.doc('tickets/101').delete();
   const recent=(await ownerApi.activityPage()).events;
+  const history=await ownerApi.ticketHistory('101');
+  assert.ok(history.length>=3);
+  assert.deepEqual(history.map(e=>e.id),recent.filter(e=>e.kind==='tickets'&&e.recordId==='101').map(e=>e.id));
+  assert.deepEqual(await ownerApi.ticketHistory('unknown'),[]);
+  console.log('PASS: ticket timeline scope, ordering and reviewer-only access');
   assert.equal(recent[0].after,null);
   assert.equal(recent[0].before.status,'SIT');
   assert.equal(recent[0].email,pending.email);
@@ -296,6 +302,7 @@ try {
   await forgeUndo(applicant,expired,expired.before);
   assert.equal((await getDoc(doc(owner,'unplanned/undo'))).exists(),false);
   await assertFails(guestApi.activityPage());
+  await assertFails(guestApi.ticketHistory("101"));
   // A snapshot opened before another user's save must never replace it, even
   // when an inverse has put all the original business data back.
   const legacyPath='unplanned/legacy';
