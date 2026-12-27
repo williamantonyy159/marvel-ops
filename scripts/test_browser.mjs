@@ -124,6 +124,15 @@ try {
     await q('#logList tr.e').first().waitFor();
     await q('#tabPulse').click();
     await q('#pgrid .panel').first().waitFor();
+    await q('#tabBoard').click();
+    await q('.card').first().click();
+    await q('#t_update').fill('Session expiry check');
+    await q('#teamTicket').click();
+    await page.evaluate(()=>window.testEndSession());
+    await q('#googleSignInBtn').waitFor();
+    assert.equal(await q('dialog[open]').count(),0);
+    assert.equal(await q('#opsBody').innerText(),'');
+    assert.ok(await q('#opsButton').isHidden());
     // A document can finish loading while a late asset (e.g. favicon) is
     // still being fetched through the route. Drain handlers before closing.
     await page.unrouteAll({behavior:'wait'});

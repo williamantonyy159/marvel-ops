@@ -9,8 +9,7 @@ window.MarvelOperations=function({$,esc:e,LS,state,openT,filters,apply,shift,tod
   const pref=k=>'ops.'+state().user.uid+'.'+k;
   const modal=$('opsDialog'),body=$('opsBody'),notice=$('opsStatus');
   let page='',token,activeTicket,inbox=[],scope='',stopInbox,stopPresence,stopNotes,heartbeat,editingUntil=0;
-  let notes=[],editors=[],reply='',bulk=[],mapping=[],planList=[],viewFilters=[],report='';
-  const current=()=>state().user&&state().board;
+  let editorUid=null,notes=[],editors=[],reply='',bulk=[],mapping=[],planList=[],viewFilters=[],report='';
   function say(s){notice.textContent=s}
   function clear(){
     busy=false;token={};page='';stopNotes?.();stopNotes=null;notes=[];bulk=[];mapping=[];planList=[];reply='';report='';
@@ -35,7 +34,8 @@ window.MarvelOperations=function({$,esc:e,LS,state,openT,filters,apply,shift,tod
   }
   function stopTicket(){
     stopPresence?.();stopPresence=null;clearInterval(heartbeat);
-    if(editingUntil&&current()&&state().edit)state().db.presence(null).catch(()=>{});
+    if(editingUntil&&state().user?.uid===editorUid&&state().edit)state().db.presence(null).catch(()=>{});
+    editorUid=null;
     editingUntil=0;editors=[];activeTicket=null;
     $('editingNotice').textContent=$('duplicateTitle').textContent='';
   }
@@ -65,10 +65,10 @@ window.MarvelOperations=function({$,esc:e,LS,state,openT,filters,apply,shift,tod
     const now=Date.now(),s=state();
     const others=editors.filter(x=>x.id!==s.user?.uid&&now-x.at<90000);
     $('editingNotice').textContent=others.length?'Also editing · '+others.map(x=>x.author).join(', '):'';
-    if(publish&&s.edit&&activeTicket&&editingUntil>now)s.db.presence(activeTicket.id,author()).catch(()=>{});
+    if(publish&&s.user?.uid===editorUid&&s.edit&&activeTicket&&editingUntil>now)s.db.presence(activeTicket.id,author()).catch(()=>{});
   }
   function ticket(t){
-    stopTicket();activeTicket=t;
+    stopTicket();activeTicket=t;editorUid=state().user?.uid;
     $('teamTicket').hidden=!t;
     if(!t||!state().db.watchBoardWork)return;
     stopPresence=state().db.watchBoardWork('presence',t.id,rows=>{

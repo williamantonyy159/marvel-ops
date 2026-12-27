@@ -1,5 +1,5 @@
 (() => {
-  const account={uid:'synthetic',displayName:'William',email:'review@example.invalid',emailVerified:true};
+  let account={uid:'synthetic',displayName:'William',email:'review@example.invalid',emailVerified:true};
   const today=new Date().toLocaleDateString('sv-SE');
   const tickets=['Invoice','Receipt','Review'].map((title,i)=>({
     id:String(i+1),no:String(i+1),title,pic:'William',status:'SIT',
@@ -36,5 +36,5 @@
   };
   window.MARVEL_OPS_CONFIG={firebaseConfig:{apiKey:'test',projectId:'demo'}};
   window.firebase={};
-  window.FirebaseDb.createFirebaseAdapter=()=>({auth:{currentUser:()=>account,onAuthStateChanged:fn=>fn(account)},db});
+  window.FirebaseDb.createFirebaseAdapter=()=>({auth:{currentUser:()=>account,onAuthStateChanged:fn=>{window.testEndSession=()=>{account=null;fn(null)};fn(account)}},db});
 })();

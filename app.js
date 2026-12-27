@@ -2693,7 +2693,7 @@ const ops=window.MarvelOperations?.({
   state:()=>({db,auth,user:auth?.currentUser(),board:!!canBoard,log:!!canLog&&logReady,
     edit:canEditBoard(),logEdit:canEditLog()&&logReady,pulse:!!grants?.pulse,reviewer:!!reviewQueue,
     tickets,logs,editT,people:PEOPLE,from:rFrom,to:rTo,rm:RM,ticketRow,
-    me:canBoard?(linkedMember||PEOPLE.find(p=>p.n===mineName())?.id):null}),
+    me:canBoard&&auth?.currentUser()?(linkedMember||PEOPLE.find(p=>p.n===mineName())?.id):null}),
   filters:()=>({pic,stageFilter,devOnly,blockedOnly}),
   apply:v=>{
     if(!canBoard)return;
