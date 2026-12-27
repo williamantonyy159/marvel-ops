@@ -127,6 +127,7 @@
       };
     }
 
+    const ticketRow = doc => ({...normalizeDocData(doc.data()), id:doc.id});
     const requests = firestore.collection('accessRequests');
     const undoConflict = () => Object.assign(new Error('Change no longer current'), {code: 'undo-conflict'});
     function undoAction(user, kind, recordId, reverse) {
@@ -249,6 +250,23 @@
         const snap = await firestore.collection('unplanned').get({source:'server'});
         return snap.docs.map(d=>({ ...normalizeDocData(d.data()), id:d.id }));
       },
+      watchTickets(archiveStages, archived, limit, next, error) {
+        let query = firestore.collection('tickets').where('status', archived ? 'in' : 'not-in', archiveStages);
+        if (limit) query = query.limit(limit);
+        return listen(query, snap => next(snap.docs.map(ticketRow)), error);
+      },
+      watchTicketNumbers(numbers, next, error) {
+        const query = firestore.collection('tickets').where('no', 'in', numbers);
+        return listen(query, snap => next(snap.docs.map(ticketRow)), error);
+      },
+      async allTickets() {
+        const snap = await firestore.collection('tickets').get({source:'server'});
+        return snap.docs.map(ticketRow);
+      },
+      async ticketById(id) {
+        const snap = await firestore.collection('tickets').doc(id).get({source:'server'});
+        return snap.exists ? ticketRow(snap) : null;
+      },
       collection(name, bounds) {
         let ref = firestore.collection(name);
         if (bounds) ref = ref.where('date','>=',bounds[0]).where('date','<=',bounds[1]);
@@ -274,8 +292,12 @@
         };
       },
 
-      async activityPage(cursor = null, size = 30) {
-        let query = firestore.collection('activity').orderBy('at', 'desc');
+      async activityPage(cursor = null, size = 30, kind = null, since = null) {
+        let query = firestore.collection('activity');
+        if (kind) query = query.where('kind', '==', kind);
+        // Include the checkpoint timestamp so concurrent events sharing it are replayed.
+        if (since != null) query = query.where('at', '>=', since);
+        query = query.orderBy('at', 'desc');
         if (cursor) query = query.startAfter(cursor);
         const snap = await query.limit(size + 1).get({ source: 'server' });
         const rows = snap.docs.slice(0, size);

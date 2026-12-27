@@ -25,11 +25,15 @@ After **Apply**, check the message below the form for confirmation, skipped date
 
 Each internal teammate starts with 8h per weekday excluding Indonesian public holidays. Personal leave reduces available hours without changing logged effort, check-in deadlines or the average effort per working day. When no hours are available, utilization is left blank. Excel's Summary tab compares filtered effort with available hours for the selected dates.
 
+## Finding archived tickets
+
+Expand **Archive** to load 25 tickets. The count shows **25+** when more are available. Select **Show more tickets** to expand the list or search by ticket number (with or without #) or title. Search includes all archived tickets for the selected person. Tab to a result and press Enter or Space to open it. The main board finder searches visible cards. Closing Archive stops live archive reads.
+
 ## Sprint performance
 
 In **Pulse**, choose a range such as **Last 30 days**, then select **Load report** under **Sprint performance**. Switch between Monday-based weeks and calendar months. The first and last buckets include only selected dates. Expand the delivered tickets list to check the totals against Redmine.
 
-Only the reviewer can read Activity. Each load or refresh pages through the full Activity collection, including work log events. Only ticket stage changes are retained in memory for this session. Date and grouping changes reuse the same history. Refresh after edits. Existing Firestore permissions apply without a migration.
+Only the reviewer can read Activity. The first report reads ticket history across all dates so earlier starts and completions count correctly. **Refresh history** reads changes since the previous successful load, including events at the same timestamp. The report keeps stage changes and current ticket numbers and titles in memory. It uses the latest recorded ticket snapshot to account for deletions, restorations and Undo. Refresh after edits. Changing dates or grouping reuses the loaded history. Signing out or reloading clears it.
 
 - Each ticket still on the board or in its archive counts once at its first recorded transition to Complete or Closed. Review is a separate stage. Reopening, restoring or closing an already completed ticket adds no delivery. The assignee comes from the completion snapshot.
 - Cycle time runs from the earliest known On Development entry to delivery. Durations count working days including the entry date and excluding the exit date, skipping weekends and configured public holidays. Unknown starts are excluded from averages. Activity cannot reconstruct all earlier work.
@@ -50,4 +54,4 @@ The combined summary requires Pulse and Sprint board access. It uses the selecte
 
 ## Local verification
 
-Install jsdom with `npm install --no-save --package-lock=false jsdom@26` and run `node scripts/test_log_summary.cjs`. The test uses synthetic records and a mock Firebase adapter. Run `node scripts/test_sprint.cjs` for the standalone analytics checks and `node scripts/test_reminders.cjs` for reminder scenarios with simulated dates and notifications.
+Run `npm ci --ignore-scripts` and `npm test` with Node 24. See SETUP.md for the separate Firestore emulator tests. Both suites run on pull requests.

@@ -1,10 +1,3 @@
-/**
- * Automated verification for firebaseDb.js and exporter.js against the real
- * exported datasets (data/tickets.json and data/unplanned.json) and real
- * SheetJS (.xlsx) binary generation.
- *
- * Run with: node scripts/test_app.mjs
- */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,8 +12,17 @@ const XLSX = require(path.join(ROOT, 'vendor/xlsx.full.min.js'));
 const FirebaseDb = require(path.join(ROOT, 'firebaseDb.js'));
 const Exporter = require(path.join(ROOT, 'exporter.js'));
 
-const ticketsData = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/tickets.json'), 'utf8'));
-const unplannedData = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/unplanned.json'), 'utf8'));
+// A clean checkout must exercise real workbook generation without private snapshots.
+const fixture = name => JSON.parse(fs.readFileSync(path.join(ROOT,'data',name+'.json'),'utf8'));
+const snapshots = process.argv.includes('--snapshots');
+const ticketsData = snapshots ? fixture('tickets') : Array.from({length:32}, (_, i) => ({
+  id:String(40000+i), no:String(40000+i), title:'Test '+i, pic:'William',
+  blocked:i%3===0, status:i%2?'Complete':'SIT'
+}));
+const unplannedData = snapshots ? fixture('unplanned') : Array.from({length:238}, (_, i) => ({
+  id:'entry'+i, date:'2026-12-20', ticket:String(44566+i), desc:'Test '+i,
+  type:'Other', by:'William', minutes:120, sp:0.5, urgent:false, status:'Done'
+}));
 
 function createMockFirebaseSdk(initialCollections, deniedCollections = new Set()) {
   const store = new Map();

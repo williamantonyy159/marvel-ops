@@ -1,0 +1,13 @@
+{
+  "name": "marvel-ops-checks",
+  "private": true,
+  "scripts": {
+    "test": "node scripts/test_app.mjs && node scripts/test_sprint.cjs && node scripts/test_reminders.cjs && node scripts/test_log_summary.cjs && node --test scripts/backup/backup.test.mjs",
+    "test:firestore": "node scripts/test_ranges.mjs && node scripts/test_access.mjs"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "5.0.2",
+    "firebase": "12.19.0",
+    "jsdom": "26.1.0"
+  }
+}

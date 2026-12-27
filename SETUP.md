@@ -48,7 +48,9 @@ Deleted IDs are reserved. Restore the original ticket before editing it instead 
 
 ### Testing the rules locally
 
-Use Java 25 (for Firestore emulator 1.23.0) and a disposable checkout with Node. Install test tools locally with `npm install --no-save --package-lock=false firebase@12 @firebase/rules-unit-testing@5 firebase-tools`. Run `npx firebase setup:emulators:firestore`, then launch the downloaded emulator JAR with `java -jar <path-to-jar> --host 127.0.0.1 --port 8181 --project_id demo-marvel-access`. In another terminal run `node scripts/test_access.mjs`. The suite substitutes synthetic identities and clears only the local demo database.
+Use Node 24 and Java 25. Run `npm ci --ignore-scripts` and `npm test` from the repository root. Download [Firestore emulator 1.23.0](https://storage.googleapis.com/firebase-preview-drop/emulator/cloud-firestore-emulator-v1.23.0.jar) and run `bash scripts/test_emulator.sh /path/to/cloud-firestore-emulator-v1.23.0.jar` on Linux. The script checks the JAR checksum, launches a dedicated process on localhost port 8181, runs both database suites and stops the emulator. The suites clear only the synthetic demo-marvel-ranges and demo-marvel-access databases. If you already have a dedicated emulator on that port, run `npm run test:firestore` directly.
+
+The Marvel Ops regression workflow runs these checks on pull requests with read-only repository access. It uses synthetic users and records and needs no production credentials. To repeat the original workbook checks locally with the private export files, run `node scripts/test_app.mjs --snapshots`.
 
 ## 3. Configure sign-in for the original team
 
@@ -136,7 +138,7 @@ Deploy the updated Firestore rules before publishing the matching page, Firebase
 
 Each `leave/{person}_{YYYY-MM-DD}` document contains only `person`, `date` and `minutes` (240 or 480). The person field is a permanent member key. The values 240 and 480 represent half and full days scaled by the scheduled hours on that date. Read and write permissions follow Unplanned work. Clearing leave deletes the selected records. Leave changes do not appear in the ticket and work log Activity feed.
 
-Run the Firestore rules tests above. For the synthetic UI and workbook tests, install jsdom with `npm install --no-save --package-lock=false jsdom@26` and run `node scripts/test_log_summary.cjs`.
+Run the Firestore rules tests above. The synthetic UI and workbook tests are included in `npm test`.
 
 ## GitHub Actions and Firestore Rules
 
@@ -168,7 +170,9 @@ New writes use an allowlist. Ordinary updates validate changed fields, keeping u
 
 Each signed-in session with work log access watches the earliest dated entry for comparison coverage, logs from the start of the preceding comparison through the selected end date, and leave for the chart dates. Bounds include both endpoints. All time loads all records. Switching periods replaces the listeners and rejects late results. Older autocomplete and duplicate suggestions load on demand in pages of 100 and stay in memory until the account or access changes. Copy all and Excel request a complete server snapshot outside All time. The workbook retains filtered results and the full log sheet when filters apply.
 
-Closed tickets display 25 at a time. The board still subscribes to all tickets so search, Excel, and sprint reporting can include historical and legacy records. Activity uses server-side cursors. Reports are calculated directly from source records. No separate summary collection or new scheduled service is needed at the current volume.
+The board watches tickets whose status is outside the archive stages, including the legacy stage mappings. Firestore excludes missing and null status values from these queries. Check legacy imports for missing statuses before release. New tickets require a known status. The header counts active tickets. Opening Archive starts a separate listener limited to the first 26 records. Show more expands that live window by 25 and can reread earlier rows. Searching or selecting a person while the archive is open watches the full archive for complete substring and roster matches. Closing it or leaving the board detaches that listener.
+
+Excel, Copy for Sheets and Copy management summary load a complete server snapshot on demand. A failed read cancels the operation. Pulse requests missing ticket details for up to eight delayed ticket numbers only when the user has board access.
 
 With the Firestore emulator on 127.0.0.1 port 8181, run `node scripts/test_ranges.mjs`. It clears only the isolated demo-marvel-ranges database. The synthetic fixture has 247 logs and seven leave days. A one-week query returned 14 documents versus 254 unbounded. This measures a single window before comparison, permission, metadata and reconnect reads. The console reports elapsed time per query pair. Emulator timing does not predict production latency or billing.
 
@@ -177,3 +181,11 @@ With the Firestore emulator on 127.0.0.1 port 8181, run `node scripts/test_range
 - Operational records, notes, requester names, member periods and leave remain until an authorized change. Limit personal data in free text. Avoid credentials and sensitive customer information.
 - Deleting a ticket or log removes its live row. Reviewer-only Activity retains the before-image, editor UID and email, revisions and recovery links without automatic expiry. Preserve referenced activity and audit heads together. Removing an account does not erase prior activity. Review any erasure request against live records, historical snapshots, exports and backups.
 - Encrypted private Drive backups keep 190 days plus the nearest eligible older snapshot across scheduling gaps. Cleanup runs only on scheduled uploads after verification. Manual runs do not prune. The schedule is best effort. Monitor failures, Drive space and gaps and repeat an isolated restore after schema changes. See scripts/backup/README.md for the recovery procedure.
+
+## Pulse ticket history index
+
+Release `index.html`, `firebaseDb.js` and `sprint.js` together. Check **Firestore Database → Indexes → Composite** in the target Firebase project. If absent, create a collection-scope index for `activity` with `kind` ascending followed by `at` descending. Wait for Enabled. No data migration or rule changes are required.
+
+The first report reads all ticket events. Subsequent refreshes use the latest server timestamp inclusively, deduplicating by event ID. The checkpoint advances after all pages arrive. If the composite index is building, a failed precondition on page one retries without the kind filter and keeps the time boundary. Checkpoints live only in the current authorized session. Reload after any out-of-band database restore or historical backfill.
+
+As a reviewer, compare deliveries and cycle times for the same dates before and after a refresh. Verify that the Activity tab still includes work logs. The emulator checks query results but does not enforce production composite indexes.

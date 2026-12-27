@@ -31,3 +31,55 @@ for(const patch of [{kind:'unplanned'},{restoredFrom:'x'},{after:null},{after:{s
   assert.equal(transition({...event,...patch},s=>s),null);
 }
 console.log('PASS: cycles, attribution, repeats, missing dates, exclusions and trend boundaries');
+
+async function testRefresh(){
+  const {refresh}=require('../sprint.js');
+  const start={status:'On Development',statusSince:'2027-01-01',no:'5'};
+  const end={...start,status:'Complete',statusSince:'2027-01-08',pic:'Rani'};
+  const events=[];
+  const add=(id,at,before,after,extra={})=>events.unshift({
+    kind:'tickets',recordId:'5',id,at,before,after,...extra
+  });
+  const readTimes=[];
+  const read=async(cursor,size,kind,since)=>{
+    readTimes.push(since);
+    const matching=events.filter(e=>e.at>=since&&e.kind===kind);
+    const offset=cursor||0;
+    return {events:matching.slice(offset,offset+1),cursor:offset+1<matching.length?offset+1:null};
+  };
+  const load=(prev,reader=read,current=()=>true)=>refresh(prev,reader,s=>s,current);
+  const report=state=>analyze([...state.moves.values()],state.byId,'2027-01-01','2027-01-31',()=>5);
+  add('a',1,null,start);
+  add('b',2,start,end);
+  let checkpoint=await load();
+  assert.equal(report(checkpoint).deliveries.length,1);
+  assert.deepEqual(readTimes.splice(0),[null,null]);
+  add('c',2,end,{...end,title:'New title'});
+  checkpoint=await load(checkpoint);
+  assert.deepEqual(readTimes.splice(0),[2,2]);
+  assert.equal(checkpoint.byId.get('5').title,'New title');
+  assert.deepEqual(checkpoint,await load());
+  add('d',3,end,null);
+  await assert.rejects(load(checkpoint,(...args)=>{
+    if(args[0])throw new Error('page failed');
+    return read(...args);
+  }),/page failed/);
+  assert.equal(checkpoint.since,2);
+  assert.equal(report(checkpoint).deliveries.length,1);
+  checkpoint=await load(checkpoint);
+  assert.equal(report(checkpoint).deliveries.length,0);
+  add('e',4,null,end,{restoredFrom:'d'});
+  checkpoint=await load(checkpoint);
+  assert.equal(report(checkpoint).deliveries.length,1);
+  assert.deepEqual(checkpoint,await load());
+  add('f',5,end,start);
+  checkpoint=await load(checkpoint);
+  add('g',6,start,end,{undoOf:'f'});
+  checkpoint=await load(checkpoint);
+  assert.ok(!checkpoint.moves.has('f'));
+  assert.deepEqual(checkpoint,await load());
+  assert.deepEqual(await load(checkpoint),checkpoint);
+  assert.equal(await load(checkpoint,read,()=>false),null);
+  console.log('PASS: incremental history matches fresh history across ties, failure, delete, restore, undo and cancellation');
+}
+testRefresh().catch(err=>{console.error(err);process.exitCode=1});

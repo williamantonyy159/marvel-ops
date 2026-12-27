@@ -15,3 +15,6 @@ __pycache__/
 *.pem
 drive-secret.json
 client_secret*.json
+
+# Local regression test dependencies
+node_modules/

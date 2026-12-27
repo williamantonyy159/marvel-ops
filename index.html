@@ -258,7 +258,7 @@ main{padding:20px 0 60px}
 .empty{color:var(--mute);font-size:14px;padding:18px 0}
 details.closed{margin-top:16px;border-top:1px solid var(--line);padding:6px 0}
 details.closed summary{min-height:40px;display:flex;align-items:center;cursor:pointer;font-weight:500}
-.crow{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:14px;align-items:center;cursor:pointer}
+.crow{width:100%;text-align:left;background:none;color:inherit;font:inherit;border:0;display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:14px;align-items:center;cursor:pointer}
 </style>
 <main><div class="wrap">
 <details id="checkIns" hidden>
@@ -299,7 +299,10 @@ details.closed summary{min-height:40px;display:flex;align-items:center;cursor:po
     <button type="button" class="btn" id="nextAttention">Next due or blocked</button>
   </div>
   <div class="board" id="board"></div>
-  <details class="closed"><summary id="closedSum">Closed</summary><div id="closedList"></div></details>
+  <details class="closed" id="archivePanel"><summary id="closedSum">Closed</summary>
+    <input class="in" type="search" id="archiveSearch" aria-label="Search archived tickets by number or title" placeholder="Search archive by number or title">
+    <span class="muted" role="status" id="archiveCount"></span>
+    <div id="closedList"></div></details>
 </section>
 
 <style>
@@ -918,10 +921,10 @@ main{padding-top:6px}
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="vendor/xlsx.full.min.js"></script>
 <script src="config.js"></script>
-<script id="firebaseAdapter" src="firebaseDb.js?v=ranges1"></script>
+<script id="firebaseAdapter" src="firebaseDb.js?v=p0v1"></script>
 <script src="exporter.js?v=members1"></script>
 <script src="holidays.js"></script>
-<script src="sprint.js"></script>
+<script src="sprint.js?v=p0v1"></script>
 <script>
 {
 const CFG=window.MARVEL_OPS_CONFIG||{};
@@ -943,6 +946,8 @@ const ARCH=['Review','Complete','Closed'];
 const SK=STAGES.map(s=>s.k);
 const LEGACY={'IT - Dev. Queue':'Dev Queue','IT - Grooming':'Dev Queue','Grooming':'Dev Queue','IT - On Development':'On Development','IT - SIT':'SIT','IT - UAT/Data Check Queue':'UAT Queue','IT - UAT/Data Check':'UAT','IT - Sign Off':'Sign Off','IT - Deploy Request':'Deploy Request','IT - Deployment':'Deploy Request','IT - Deploy Approval':'Deploy Approval','IT - Review':'Review','IT - Complete':'Complete'};
 const norm=s=>LEGACY[s]||s;
+const archiveStages=[...ARCH,...Object.keys(LEGACY).filter(k=>ARCH.includes(norm(k)))];
+const ticketRow=t=>resolveWork({...t,status:norm(t.status)},'pic');
 const stage=k=>STAGES.find(s=>s.k===k);
 const slabel=k=>stage(k)?.l||k;
 const TYPES=[{n:'Data patching',v:'--t1',s:'Patching'},{n:'Production case',v:'--t2',s:'Prod case'},{n:'Regulatory task',v:'--t3',s:'Regulatory'},{n:'Other',v:'--t4',s:'Other'}];
@@ -992,6 +997,7 @@ const canEditLog=()=>canLog===true&&grants?.unplanned==='edit';
 let drill=null,DR=[],warnOpen=false;
 let view='board',pic='',editLog=null,editT=null,devOnly=false,shown=25;
 let rPreset='week',rFrom='',rTo='';
+let archive=null,delayed=null,boardSession=null;
 let dateSession=null,firstLog='',archiveLimit=25,archiveFilter='';
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem('mops.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('mops.'+k,JSON.stringify(v))}catch{}}};
 
@@ -1035,7 +1041,7 @@ function offerUndo(change,message,leaveNotice=null){
       await change.undo();
       if(!row.isConnected)return;
       if(leaveNotice&&leaveResult===leaveNotice)leaveMessage('Previous leave restored.');
-      if(change.kind==='tickets'){resetSprint();if(view==='pulse')render()}
+      if(change.kind==='tickets'&&sprint){sprint={checkpoint:sprint.checkpoint};if(view==='pulse')render()}
       if(view==='activity'&&reviewQueue)loadActivity();
       toast('Change undone');
     }catch(err){
@@ -1340,10 +1346,13 @@ function minRead(){const m=getMin();$('minRead').textContent=m?`= ${H(m)}${m>DAY
 $('l_minc').addEventListener('input',()=>{if($('l_minc').value)document.querySelectorAll('input[name=l_min]').forEach(r=>r.checked=false);minRead()});
 $('minChips').addEventListener('change',()=>{$('l_minc').value='';minRead()});
 
-function showConflict(ticket){
+async function showConflict(ticket){
   const current=ticket?editT:editLog;
   if(!current)return;
-  const latest=(ticket?tickets:logs).find(x=>x.id===current.id);
+  let latest;
+  try{latest=ticket?await db.ticketById(current.id):logs.find(x=>x.id===current.id)}
+  catch{if(ticket&&editT===current)$('tMeta').textContent='Could not fetch the current ticket. Try again.';return}
+  if(ticket&&(editT!==current||!$('tdlg').open||!canBoard))return;
   const notice=$(ticket?'ticketConflict':'logConflict');
   const button=notice.querySelector('button');
   notice.querySelector('span').textContent=latest?'Someone updated this record. Your changes are still here.':'This record was deleted. You can still copy your changes.';
@@ -1351,13 +1360,16 @@ function showConflict(ticket){
   notice.hidden=false;
   notice.scrollIntoView({block:'nearest'});
 }
-function reloadConflict(ticket){
+async function reloadConflict(ticket){
   const current=ticket?editT:editLog;
   if(!current)return;
-  const latest=(ticket?tickets:logs).find(x=>x.id===current.id);
+  let latest;
+  try{latest=ticket?await db.ticketById(current.id):logs.find(x=>x.id===current.id)}
+  catch{if(ticket&&editT===current)$('tMeta').textContent='Could not fetch the current ticket. Try again.';return}
+  if(ticket&&(current!==editT||!$('tdlg').open||!canBoard))return;
   if(!latest){showConflict(ticket);return}
   if(!confirm('Discard your changes and load the latest version?'))return;
-  if(ticket){$('tdlg').close();openT(current.id)}
+  if(ticket){$('tdlg').close();openT(current.id,ticketRow(latest))}
   else{resetComposer();editEntry(latest)}
 }
 $('logConflict').querySelector('button').onclick=()=>reloadConflict(false);
@@ -1395,7 +1407,7 @@ function updateConn(){
   if(reviewQueue&&view==='access'){$('conn').textContent='Access review';return}
   if(accessStatus==='verify'){$('conn').textContent='Verify email';return}
   if(accessStatus==='pending'){$('conn').textContent='Awaiting approval';return}
-  if(view==='board'&&canBoard===true){$('conn').textContent=`${tickets.length} tickets · live${!canEditBoard()?' · View only':''}`;return}
+  if(view==='board'&&canBoard===true){$('conn').textContent=`${tickets.length} active tickets · live${!canEditBoard()?' · View only':''}`;return}
   if((view==='unplanned'||view==='pulse')&&canLog===true){$('conn').textContent=logReady?`${inRange(rFrom,rTo).length} entries · live${!canEditLog()?" · View only":""}`:'Loading entries…';return}
   if((MODE==='board'&&boardReady)||(MODE==='internal'&&logReady)||(MODE==='auto'&&boardReady&&logReady)){$('conn').textContent='No access';return}
   $('conn').textContent='Checking access…';
@@ -1415,6 +1427,9 @@ function syncNav(){
   navMotion=start.width?slideIndicator(navLine,start):null;
 }
 function render(){
+  if(view!=='board'||!canBoard)stopArchive();
+  if(sprint&&!canReport())resetSprint();
+  if(view!=='pulse'||!canBoard||!canLog||!logReady)stopDelayed();
   applyPreset();syncDates();syncRange();DR=[];$('capacityPlan').hidden=true;
   if(authState!=='signed_in'||!canLog){$('rangeBar').hidden=true;closeEditor()}
   $('tabActivity').hidden=$('tabAccess').hidden=!reviewQueue;
@@ -2078,10 +2093,56 @@ function renderBoard(){
     const cs=list.filter(t=>!isClosed(t)&&t.status===s.k).map(t=>({t,h:health(t)})).sort((a,b)=>rank[a.h]-rank[b.h]||((since(b.t.updatedOn)??99)-(since(a.t.updatedOn)??99)));
     return `<section class="col k-${s.kind}" data-s="${esc(s.k)}"><header><h3>${esc(s.l||s.k)}<b>${cs.length}</b></h3><small>${esc(s.sub)}</small></header><div class="cards">${cs.length?cs.map(x=>card(x.t,x.h)).join(''):`<div class="empty">${canEditBoard()?'Drop a card here':'No tickets'}</div>`}</div></section>`}).join('');
   findOnBoard();
+  renderArchive();
+}
+function stopArchive(){
+  archive?.stop?.();
+  archive=null;
+  $('closedList').replaceChildren();
+  $('archiveCount').textContent='';
+  $('closedSum').textContent='Archive: Review, Complete, Closed';
+}
+$('archivePanel').addEventListener('toggle',()=>renderArchive());
+function renderArchive(){
+  if(!$('archivePanel').open||!canBoard||view!=='board'){
+    archiveLimit=25;
+    stopArchive();
+    return;
+  }
   if(archiveFilter!==pic){archiveFilter=pic;archiveLimit=25}
-  const cl=list.filter(isClosed);
-  $('closedSum').textContent=`Archive: Review, Complete, Closed (${cl.length})`;
-  $('closedList').innerHTML=cl.slice(0,archiveLimit).map(t=>`<div class="crow" data-id="${esc(t.id)}">${av(t.pic)}<b>#${esc(t.no)}</b><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.title)}</span><span class="tag">${esc(t.status)}</span></div>`).join('')||'<p class="muted">Nothing archived. Set a ticket\'s stage to Review, Complete or Closed to move it here.</p>';
+
+  const q=$('archiveSearch').value.trim().replace(/^#/,'').toLowerCase();
+  // A global text search or resolved roster name can match outside the visible window.
+  const limit=q||pic?null:archiveLimit+1;
+  if(!archive||limit!==archive.limit){
+    const focusNext=archive?.focusNext;
+    stopArchive();
+    const state=archive={limit,focusNext};
+    $('archiveCount').textContent='Loading archive…';
+    state.stop=db.watchTickets(archiveStages,true,limit,rows=>{
+      if(archive!==state)return;
+      state.rows=rows;
+      renderArchive();
+      if(state.focusNext!=null){
+        ($('closedList').children[state.focusNext]||$('archiveSearch')).focus();
+        state.focusNext=null;
+      }
+    },()=>{
+      if(archive!==state)return;
+      state.rows=null;
+      $('closedSum').textContent='Archive: Review, Complete, Closed';
+      $('archiveCount').textContent='Archive unavailable.';
+      $('closedList').innerHTML='<button class="btn" type="button" id="retryArchive">Retry</button>';
+    });
+    return;
+  }
+  if(!archive.rows)return;
+  const archived=archive.rows.map(ticketRow).filter(t=>!pic||t.pic===pic);
+  const partial=limit!==null&&archive.rows.length===limit;
+  const cl=q?archived.filter(t=>String(t.no).includes(q)||(t.title||'').toLowerCase().includes(q)):archived;
+  $('archiveCount').textContent=q?cl.length===1?'1 match':cl.length+' matches':'';
+  $('closedSum').textContent=`Archive: Review, Complete, Closed (${partial?archiveLimit+'+':archived.length})`;
+  $('closedList').innerHTML=cl.slice(0,archiveLimit).map(t=>`<button type="button" class="crow" data-id="${esc(t.id)}">${av(t.pic)}<b>#${esc(t.no)}</b><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.title)}</span><span class="tag">${esc(t.status)}</span></button>`).join('')||(q?'':'<p class="muted">Nothing archived. Set a ticket\'s stage to Review, Complete or Closed to move it here.</p>');
   if(cl.length>archiveLimit)$('closedList').insertAdjacentHTML('beforeend','<button class="btn" type="button" id="moreClosed">Show more tickets</button>');
 }
 function card(t,h){const H_=HEALTH[h];const w=h==='wait';return `<article class="card" role="button" tabindex="0" data-health="${h}" style="--hc:${w?'var(--line)':H_.c}" draggable="${canEditBoard()}" data-id="${esc(t.id)}" data-tip="${esc((t.update?'Latest: '+t.update:'No update text yet')+'\nStage: '+slabel(t.status)+(t.updatedOn?'\nLast check-in: '+fd(t.updatedOn):''))}"><div class="no">#${esc(t.no)} ${t.blocked?'<span class="tag red">Blocked</span>':''}</div><div class="tt">${esc(t.title)}</div>${t.blocked&&t.kendala?`<div class="kd">${esc(t.kendala)}</div>`:''}<div class="ft">${av(t.pic)}<span>${esc(pname(t.pic))}</span><span class="sp"></span>${w?`<span class="wt muted" style="font-size:12px">${esc(hText(t,h))}</span>`:`<span class="hl"><i class="dot ${h}" style="background:${H_.c}"></i>${esc(hText(t,h))}</span>`}</div></article>`}
@@ -2093,7 +2154,23 @@ $('picBar').addEventListener('change',e=>{
 });
 $('picBar').addEventListener('click',e=>{if(e.target.closest('#devOnly')){devOnly=!devOnly;LS.set('devOnly',devOnly);renderBoard();return}const b=e.target.closest('[data-p]');if(b){pic=b.dataset.p;renderBoard();return}if(e.target.id==='newT')openT(null);if(e.target.id==='copyT')copyTickets();if(e.target.id==='exportT')exportTickets()});
 $('board').addEventListener('click',e=>{const c=e.target.closest('.card');if(c)openT(c.dataset.id)});
-$('closedList').addEventListener('click',e=>{if(e.target.id==='moreClosed'){archiveLimit+=25;renderBoard();return}const c=e.target.closest('.crow');if(c)openT(c.dataset.id)});
+$('archiveSearch').addEventListener('input',()=>{
+  archiveLimit=25;
+  renderArchive();
+});
+$('closedList').addEventListener('click',e=>{
+  if(e.target.id==='retryArchive'){stopArchive();renderArchive();return}
+  if(e.target.id==='moreClosed'){
+    const next=archiveLimit;
+    archiveLimit+=25;
+    if(archive.limit!==null)archive.focusNext=next;
+    renderArchive();
+    if(archive?.limit===null)$('closedList').children[next]?.focus();
+    return;
+  }
+  const row=e.target.closest('.crow');
+  if(row)openT(row.dataset.id);
+});
 let dragId=null,dragRevision=null;
 $('board').addEventListener('dragstart',e=>{if(!canEditBoard())return;const c=e.target.closest('.card');if(!c)return;tip.hidden=true;dragId=c.dataset.id;dragRevision=tickets.find(t=>t.id===dragId)?.revision??null;c.classList.add('drag');e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',dragId)});
 $('board').addEventListener('dragend',e=>{e.target.closest?.('.card')?.classList.remove('drag');document.querySelectorAll('.col.over').forEach(c=>c.classList.remove('over'))});
@@ -2103,9 +2180,12 @@ $('board').addEventListener('drop',async e=>{if(!canEditBoard())return;const c=e
   Object.assign(t,{status:s,updatedOn:today(),statusSince:today()});renderBoard();band();
   try{const change=await db.doc('tickets/'+t.id).update({status:s,closed:ARCH.includes(s),updatedOn:today(),statusSince:today()},dragRevision);offerUndo(change,`#${t.no} moved to ${slabel(s)}`)}catch(err){Object.assign(t,prev);renderBoard();band();saveError(err)}});
 
-function openT(id){
+function openT(id,latest){
   tip.hidden=true;
-  const t=id?tickets.find(x=>x.id===id):null;editT=t;
+  const archived=archive?.rows?.find(x=>x.id===id);
+  const t=latest||tickets.find(x=>x.id===id)||(archived?ticketRow(archived):null);
+  if(id&&!t)return;
+  editT=t;
   $('ticketConflict').hidden=true;
   $('tform').reset();
   $('tHead').textContent=t?'#'+t.no:'New ticket';
@@ -2144,7 +2224,8 @@ $('tSave').addEventListener('click',async()=>{
     $('tdlg').close();
     if(change)offerUndo(change,`#${no} checked in`);else toast(`#${esc(no)} checked in · <i>fresh</i>`);
   }catch(err){
-    if(!editT&&window.FirebaseDb.isPermissionDenied(err))toast('Check your access. For a deleted ticket number, ask the reviewer to restore it from Activity.');
+    if(!editT&&err.code==='edit-conflict')$('tMeta').textContent='Ticket number already exists. Check the board and archive.';
+    else if(!editT&&window.FirebaseDb.isPermissionDenied(err))toast('Check your access. For a deleted ticket number, ask the reviewer to restore it from Activity.');
     else saveError(err,editT?'ticket':null);
   }finally{btn.disabled=false}
 });
@@ -2288,11 +2369,25 @@ $('exportLog').addEventListener('click',async()=>{
   if(!res.exported){toast('Nothing to export for this filter');return}
   toast(`Exported ${res.rowCount} rows to <i>${esc(res.filename)}</i>${res.format==='csv'?' (CSV fallback)':''}`);
 });
-function exportTickets(){
+async function completeBoard(){
+  const session=boardSession;
+  if(!session||!canBoard)return null;
+  try{
+    const rows=await db.allTickets();
+    return session===boardSession&&canBoard?rows.map(ticketRow):null;
+  }catch{
+    if(session===boardSession)toast('Could not load the full board. Try again.');
+    return null;
+  }
+}
+async function exportTickets(){
   if(!window.MarvelExporter){toast('Export helper failed to load');return}
-  const list=tickets.filter(t=>!pic||t.pic===pic);
+  const owner=pic,development=devOnly;
+  const board=await completeBoard();
+  if(!board||view!=='board')return;
+  const list=board.filter(t=>!owner||t.pic===owner);
   const rank={blocked:0,due:1,fresh:2,wait:3,done:4};
-  const stages=STAGES.filter(s=>!devOnly||s.kind==='dev');
+  const stages=STAGES.filter(s=>!development||s.kind==='dev');
   const active=[];
   for(const s of stages){
     const cs=list.filter(t=>!isClosed(t)&&t.status===s.k).sort((a,b)=>rank[health(a)]-rank[health(b)]||((since(b.updatedOn)??99)-(since(a.updatedOn)??99)));
@@ -2307,7 +2402,10 @@ function exportTickets(){
   if(!res.exported){toast('Nothing to export for this filter');return}
   toast(`Exported ${res.rowCount} tickets to <i>${esc(res.filename)}</i>${res.format==='csv'?' (CSV fallback)':''}`);
 }
-async function copyTickets(){const rows=tickets.map(t=>['#'+t.no,t.title,t.pic,t.team||person(t.pic).team||'',slabel(t.status),t.blocked?'TRUE':'FALSE',t.kendala,t.update,t.updatedOn||'',HEALTH[health(t)]?.l||'Closed'].map(cell).join('\t'));
+async function copyTickets(){
+  const board=await completeBoard();
+  if(!board||view!=='board')return;
+  const rows=board.map(t=>['#'+t.no,t.title,t.pic,t.team||person(t.pic).team||'',slabel(t.status),t.blocked?'TRUE':'FALSE',t.kendala,t.update,t.updatedOn||'',HEALTH[health(t)]?.l||'Closed'].map(cell).join('\t'));
   try{await navigator.clipboard.writeText([['Ticket #','Title','PIC','Team','Stage','Blocked?','Kendala','Latest Update','Last check-in','Health'].join('\t'),...rows].join('\n'));toast(`Copied ${rows.length} tickets`)}catch{toast('Copy was blocked by the browser')}}
 
 /* pulse */
@@ -2351,10 +2449,28 @@ function arrivals(L){
   const rows=days.map((_,i)=>i).filter(i=>i<5||E.some(l=>dow(l)===i));
   return `<p class="lead">${work[pk]?`Most came between <b>${pad(pk+8)}:00 and ${pad(pk+9)}:00</b> (${work[pk]} of ${E.length}). `:''}${out||'None'} came outside working hours (08:00–18:00, Monday to Friday).${E.length<L.length?` ${L.length-E.length} had no time.`:''}</p>
   <table class="ar"><thead><tr><th></th>${slots.map((s,i)=>`<th scope="col">${i===0?'&lt;8':i===11?'18+':s}</th>`).join('')}</tr></thead><tbody>${rows.map(d=>`<tr><th scope="row">${days[d]}</th>${slots.map((_,s)=>{const c=g[d+'|'+s];if(!c)return '<td class="z"></td>';const lv=heatLv(c.length,mx),nm=full[d]+' '+long(s);return `<td><button type="button" style="${heat(lv)}" data-dr="${dr(nm,l=>!!l.reqTime&&dow(l)===d&&slot(l)===s)}" aria-label="${nm}, ${plural(c.length,'request')}" data-tip="${esc(nm+'\n'+plural(c.length,'request')+', '+H(sum(c)))}">${c.length}</button></td>`}).join('')}</tr>`).join('')}</tbody></table>${ramp('requests')}`}
+function stopDelayed(){
+  delayed?.stop?.();
+  delayed=null;
+}
 function delayedTable(L){
   const G=groupBy(L.filter(l=>l.delayed),l=>l.delayed);
+  const numbers=G.slice(0,8).map(r=>r.k).filter(no=>!tickets.some(t=>t.no===no||t.id===no));
+  const key=JSON.stringify(numbers);
+  if(delayed?.key!==key){
+    stopDelayed();
+    if(canBoard&&numbers.length){
+      const state=delayed={key,rows:[]};
+      state.stop=db.watchTicketNumbers(numbers,rows=>{
+        if(delayed!==state)return;
+        state.rows=rows;
+        render();
+      },()=>{if(delayed===state){state.rows=[];render()}});
+    }
+  }
+  const linked=tickets.concat(delayed?.rows.map(ticketRow)||[]);
   if(!G.length)return '<div class="nodata">No entry names a delayed ticket. Fill in “Sprint ticket it delayed” when logging.</div>';
-  return `<table class="tb"><thead><tr><th>Sprint ticket</th><th class="n">Interruptions</th><th class="n">Hours</th></tr></thead><tbody>${G.slice(0,8).map(r=>{const t=tickets.find(x=>x.no===r.k||x.id===r.k);return `<tr><td><button type="button" class="lk" data-dr="${dr('Delayed #'+r.k,l=>l.delayed===r.k)}">#${esc(r.k)}${t?' '+esc(t.title):''}</button>${t?`<div class="unote">${esc(slabel(t.status))}, ${esc(pname(t.pic))}</div>`:''}</td><td class="n sub">${r.E.length}</td><td class="n">${H(r.m)}</td></tr>`}).join('')}</tbody></table>${G.length>8?`<p class="unote">${G.length-8} more tickets, ${H(sum(G.slice(8).flatMap(r=>r.E)))}.</p>`:''}`}
+  return `<table class="tb"><thead><tr><th>Sprint ticket</th><th class="n">Interruptions</th><th class="n">Hours</th></tr></thead><tbody>${G.slice(0,8).map(r=>{const t=linked.find(x=>x.no===r.k||x.id===r.k);return `<tr><td><button type="button" class="lk" data-dr="${dr('Delayed #'+r.k,l=>l.delayed===r.k)}">#${esc(r.k)}${t?' '+esc(t.title):''}</button>${t?`<div class="unote">${esc(slabel(t.status))}, ${esc(pname(t.pic))}</div>`:''}</td><td class="n sub">${r.E.length}</td><td class="n">${H(r.m)}</td></tr>`}).join('')}</tbody></table>${G.length>8?`<p class="unote">${G.length-8} more tickets, ${H(sum(G.slice(8).flatMap(r=>r.E)))}.</p>`:''}`}
 function managementSummary(board,f,from,to){
   const c=boardHealth(board);
   const active=board.length-c.done.length;
@@ -2373,7 +2489,10 @@ function managementSummary(board,f,from,to){
 }
 $('copyManagement').addEventListener('click',async()=>{
   if(view!=='pulse'||!canBoard||!canLog)return;
-  const text=managementSummary(tickets,periodFacts(),rFrom,rTo);
+  const from=rFrom,to=rTo;
+  const board=await completeBoard();
+  if(!board||view!=='pulse'||!canLog||!logReady||from!==rFrom||to!==rTo)return;
+  const text=managementSummary(board,periodFacts(),from,to);
   try{await navigator.clipboard.writeText(text);toast('Management summary copied')}
   catch{toast('Copy was blocked by the browser')}
 });
@@ -2405,27 +2524,19 @@ function resetSprint(){
 function canReport(){return reviewQueue!==null&&canBoard&&canLog&&grants?.pulse}
 $('loadSprint').addEventListener('click',async()=>{
   if(!canReport()||sprint?.loading)return;
-  const state=sprint={loading:true,changes:[]};
-  const undone=new Set();
+  const previous=sprint?.checkpoint;
+  const state=sprint={loading:true,checkpoint:previous};
+  const current=()=>sprint===state&&canReport();
   renderSprint();
   try{
-    let cursor=null;
-    do{
-      const page=await db.activityPage(cursor,200);
-      if(state!==sprint||!canReport())return;
-      for(const event of page.events){
-        if(event.undoOf){undone.add(event.undoOf);continue}
-        if(undone.has(event.id))continue;
-        const move=SprintReport.transition(event,norm);
-        if(move)state.changes.push(move);
-      }
-      cursor=page.cursor;
-    }while(cursor);
-    state.changes.reverse();
+    const next=await SprintReport.refresh(previous,(...args)=>db.activityPage(...args),norm,current);
+    if(!current())return;
+    state.checkpoint=next;
+    state.changes=Array.from(next.moves.values());
     state.time=new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
   }catch{
-    if(state!==sprint)return;
-    state.error=true;state.changes=[];
+    if(!current())return;
+    state.error=true;
   }
   state.loading=false;
   if(view==='pulse')render();
@@ -2450,7 +2561,7 @@ function renderSprint(){
     return;
   }
   const elapsed=(start,end)=>workdaysFrom(start,shift(end,-1));
-  const byId=new Map(tickets.map(t=>[t.id,t]));
+  const byId=sprint.checkpoint.byId;
   const {deliveries,stages}=SprintReport.analyze(sprint.changes,byId,rFrom,rTo,elapsed);
   const series=SprintReport.series(deliveries,rFrom,rTo,monthly);
   const peak=series.reduce((n,b)=>Math.max(n,b.count),1);
@@ -2508,7 +2619,7 @@ function renderPulse(){
   renderSprint();
   if(!canLog){$('pgrid').innerHTML='';return}
   const L=counted(inRange(rFrom,rTo));
-  if(!L.length){$('pgrid').innerHTML=logReady?'<div class="empty" style="grid-column:1/-1">Nothing counted in this period. Choose a longer one above.</div>':'';return}
+  if(!L.length){stopDelayed();$('pgrid').innerHTML=logReady?'<div class="empty" style="grid-column:1/-1">Nothing counted in this period. Choose a longer one above.</div>':'';return}
   const weekly=(pd(rTo)-pd(rFrom))/864e5>35,u=weekly?'week':'day';
   const bs=buckets(rFrom,rTo,weekly).map(b=>({...b,m:sum(L.filter(l=>l.date>=b.s&&l.date<=b.end))})),pk=bs.reduce((a,b)=>b.m>a.m?b:a);
   const peak=`Busiest: <b>${weekly?'week of '+esc(pk.lab):esc(fd(pk.s))}</b>, ${H(pk.m)}${colCap(pk,weekly)?`, or ${pct(pk.m,colCap(pk,weekly))} of the team’s ${H(colCap(pk,weekly))} that ${u}`:''}.`;
@@ -2629,6 +2740,9 @@ function loadFreshAdapter(){
 }
 
 function teardownSubs(){
+  boardSession=null;archiveLimit=25;archiveFilter='';
+  stopArchive();stopDelayed();
+  $('archivePanel').open=false;
   clearUndo();
   clearReminders();
   resetSprint();
@@ -2654,6 +2768,8 @@ function teardownSubs(){
   $('logOptions').setAttribute('aria-expanded','false');
   $('matchCount').textContent='';matchIndex=-1;
   resetComposer();openForm(!!splitLog?.matches);grants=null;
+  $('archiveSearch').value='';
+  $('archiveCount').textContent='';
   for(const id of ['board','picBar','closedList','closedSum','logList','logSum','drillBox','reqList','pgrid'])$(id).replaceChildren();
   tip.hidden=true;drill=null;DR=[];
   tickets=[];logs=[];syncDuplicate();canBoard=null;canLog=null;boardReady=false;logReady=false;
@@ -2833,7 +2949,7 @@ function subscribeCollections(){
 
 function resetDates(){
   const old=dateSession;
-  dateSession=null;firstLog='';archiveLimit=25;
+  dateSession=null;firstLog='';
   old?.window?.stop.forEach(fn=>fn());
   $('moreHistory').hidden=true;
   $('moreHistory').disabled=false;
@@ -2922,12 +3038,17 @@ async function completeLogs(){
 
 function subscribeWork(){
   if(MODE!=='internal'&&grants.board!=='none'){
-    unsubs.push(db.collection('tickets').onSnapshot(s=>{
+    const session=boardSession={};
+    unsubs.push(db.watchTickets(archiveStages,false,null,rows=>{
+      if(session!==boardSession)return;
       canBoard=true;boardReady=true;
-      tickets=s.docs.map(d=>{const x={id:d.id,...d.data()};x.status=norm(x.status);return resolveWork(x,'pic')});
+      tickets=rows.map(ticketRow);
       route();
-    },err=>{
+    },()=>{
+      if(session!==boardSession)return;
+      boardSession=null;
       tickets=[];canBoard=false;boardReady=true;
+      stopArchive();stopDelayed();resetSprint();
       accessStatus='error';
       route();
     }));
@@ -3001,11 +3122,11 @@ async function boot(){
   const create=()=>window.FirebaseDb?.createFirebaseAdapter?.(window.firebase,CFG.firebaseConfig);
   try{
     let adapter=create();
-    if(!adapter?.db?.restoreActivity||!adapter?.db?.setLeave||!adapter?.db?.watchFirstLog){
+    if(!adapter?.db?.restoreActivity||!adapter?.db?.setLeave||!adapter?.db?.watchTickets){
       await loadFreshAdapter();
       adapter=create();
     }
-    if(!adapter?.db?.restoreActivity||!adapter?.db?.setLeave||!adapter?.db?.watchFirstLog)throw new Error('Incompatible Firebase adapter');
+    if(!adapter?.db?.restoreActivity||!adapter?.db?.setLeave||!adapter?.db?.watchTickets)throw new Error('Incompatible Firebase adapter');
     auth=adapter.auth;
     db=adapter.db;
   }catch{

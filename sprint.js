@@ -63,6 +63,46 @@ const SprintReport = (() => {
     }
     return rows;
   }
-  return {transition,analyze,series};
+  // The immutable audit stream is ordered newest first. Only commit a new checkpoint
+  // once every page has arrived. Replaying the boundary is idempotent by event ID.
+  async function refresh(previous, read, normalize, current) {
+    const since = previous?.since ?? null;
+    let cursor = null, kind = 'tickets', newest = since;
+    const delta = [];
+    do {
+      let page;
+      try {
+        page = await read(cursor, 200, kind, since);
+      } catch (error) {
+        if (cursor || error.code !== 'failed-precondition' || !current()) throw error;
+        kind = null; // Index building. Keep the timestamp constraint on every page.
+        page = await read(null, 200, kind, since);
+      }
+      if (!current()) return null;
+      for (const event of page.events) {
+        if (event.kind !== 'tickets') continue;
+        if (!delta.length) newest = event.at;
+        const {id, recordId, after, undoOf} = event;
+        delta.push({id, recordId, undoOf,
+          ticket: after && {no:after.no, title:after.title},
+          move: undoOf ? null : transition(event, normalize)});
+      }
+      cursor = page.cursor;
+    } while (cursor);
+
+    const moves = new Map(previous?.moves);
+    const byId = new Map(previous?.byId);
+    const undone = new Set(delta.map(e=>e.undoOf).filter(Boolean));
+    for (const e of delta.reverse()) {
+      if (e.ticket) byId.set(e.recordId, e.ticket);
+      else byId.delete(e.recordId);
+      if (e.undoOf) moves.delete(e.undoOf);
+      // Reinsert overlaps in server order, including ties across page boundaries.
+      moves.delete(e.id);
+      if (e.move && !undone.has(e.id)) moves.set(e.id, e.move);
+    }
+    return {since:newest, moves, byId};
+  }
+  return {transition,analyze,series,refresh};
 })();
 if (typeof module !== 'undefined') module.exports = SprintReport;

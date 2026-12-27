@@ -26,7 +26,19 @@ const days = new Map();
 let publishLeave;
 w.confirm=()=>true;
 w.HOLIDAYS={'2027-01-06':'Test holiday'};
+const archiveReads=[];
+let fullReads=0;
+const boardRows=()=>([{no:'1',status:'Complete',statusSince:el('l_date').value},{no:'2',status:'SIT',blocked:true},
+        ...Array.from({length:26},(_,i)=>({no:String(100+i),title:'Issue '+i,status:'Closed'}))]).map((t,i)=>({...t,id:String(i)}));
 const db = {
+  watchTickets(stages,archived,limit,fn,fail){
+    const rows=boardRows().filter(t=>stages.includes(t.status)===archived);
+    const listener={limit,fn,fail};
+    if(archived)archiveReads.push(listener);
+    fn(rows.slice(0,limit??rows.length));
+    return ()=>{listener.stopped=true};
+  },
+  async allTickets(){fullReads++;return boardRows()},
   setLeave(person,dates,minutes){
     for(const date of dates){
       const id=person+'_'+date;
@@ -49,9 +61,7 @@ const db = {
       publishLeave();
       return ()=>{};
     }};
-    const rows = name==='tickets'
-      ? [{no:'1',status:'Complete',statusSince:el('l_date').value},{no:'2',status:'SIT',blocked:true}]
-      : [{by:'Pengky',desc:'Example',type:'Other',minutes:60,date:el('l_date').value}];
+    const rows = [{by:'Pengky',desc:'Example',type:'Other',minutes:60,date:el('l_date').value}];
     return {onSnapshot(fn){
       fn({docs:rows.map((row,i)=>({id:String(i),data:()=>row}))});
       return ()=>{};
@@ -204,6 +214,61 @@ async function run(){
   el('findTicket').value='#2';
   el('findTicket').dispatchEvent(new w.Event('input'));
   assert.equal(el('board').querySelector('.found').dataset.health,'blocked');
+  assert.equal(archiveReads.length,0);
+  assert.equal(fullReads,0);
+  el('archivePanel').open=true;
+  el('archivePanel').dispatchEvent(new w.Event('toggle'));
+  assert.equal(archiveReads[0].limit,26);
+  assert.match(el('closedSum').textContent,/25\+/);
+  const searchArchive=value=>{
+    el('archiveSearch').value=value;
+    el('archiveSearch').dispatchEvent(new w.Event('input'));
+  };
+  assert.equal(el('closedList').querySelectorAll('.crow').length,25);
+  searchArchive('#125');
+  assert.equal(archiveReads[0].stopped,true);
+  assert.equal(archiveReads[1].limit,null);
+  archiveReads[0].fn([]);
+  assert.equal(el('archiveCount').textContent,'1 match');
+  el('closedList').querySelector('button.crow').click();
+  assert.equal(el('tHead').textContent,'#125');
+  el('tdlg').close();
+  searchArchive('ISSUE 25');
+  assert.equal(el('archiveCount').textContent,'1 match');
+  searchArchive('missing');
+  assert.equal(el('archiveCount').textContent,'0 matches');
+  searchArchive('');
+  el('moreClosed').click();
+  assert.equal(w.document.activeElement.dataset.id,'26');
+  assert.equal(archiveReads.at(-1).limit,51);
+  archiveReads.at(-1).fail();
+  el('retryArchive').click();
+  el('archivePanel').open=false;
+  el('archivePanel').dispatchEvent(new w.Event('toggle'));
+  assert.ok(archiveReads.at(-1).stopped);
+  assert.equal(el('closedList').children.length,0);
+  el('copyT').click();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.match(copied,/#125/);
+  assert.equal(fullReads,1);
+  let workbook;
+  w.MarvelExporter={exportTicketsExcel:opts=>{
+    workbook=opts;
+    return {exported:true,rowCount:28,filename:'test.xlsx'};
+  }};
+  el('exportT').click();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(workbook.archived.length,27);
+  assert.equal(workbook.active.length,1);
+  const fetchBoard=db.allTickets;
+  db.allTickets=async()=>{throw new Error('offline')};
+  workbook=null;
+  el('exportT').click();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(workbook,null);
+  db.allTickets=fetchBoard;
+  console.log('PASS: archive lifecycle, cross-page search, complete copy and fail-closed export');
+  assert.equal(el('findTicket').value,'#2');
   el('nextAttention').click();
   assert.equal(el('matchCount').textContent,'1 of 1');
   w.location.hash='pulse';
@@ -364,12 +429,14 @@ async function run(){
   db.watchAccess=(_,fn)=>{fn(null);return ()=>{}};
   db.watchQueue=fn=>{fn([]);return ()=>{}};
   let pages=0;
-  db.activityPage=async cursor=>{
+  const kinds=[];
+  db.activityPage=async (cursor,size,kind)=>{
+    kinds.push(kind);
     pages++;
-    return cursor?{events:[{kind:'tickets',recordId:'0',before:null,
+    return cursor?{events:[{id:'start',at:1,kind:'tickets',recordId:'0',before:null,
       after:{status:'On Development',statusSince:'2027-01-01'}}]}:
-      {cursor:'next',events:[{kind:'tickets',recordId:'0',before:{status:'On Development',statusSince:'2027-01-01'},
-        after:{status:'Closed',statusSince:'2027-01-08',pic:'Rani'}}]};
+      {cursor:'next',events:[{id:'end',at:2,kind:'tickets',recordId:'0',before:{status:'On Development',statusSince:'2027-01-01'},
+        after:{no:'1',status:'Closed',statusSince:'2027-01-08',pic:'Rani'}}]};
   };
   login('reviewer','Reviewer');
   assert.ok(!el('sprintReport').hidden);
@@ -385,6 +452,18 @@ async function run(){
   range(from,'2027-01-07');
   assert.match(el('sprintData').textContent,/No recorded completions/);
   assert.equal(pages,2);
+  assert.deepEqual(kinds,['tickets','tickets']);
+  const readPage=db.activityPage;
+  const bounds=[];
+  db.activityPage=async(cursor,size,kind,since)=>{
+    bounds.push(since);
+    if(kind)throw Object.assign(new Error('index building'),{code:'failed-precondition'});
+    return readPage(cursor,size,kind);
+  };
+  el('loadSprint').click();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(kinds.slice(2),[null,null]);
+  assert.deepEqual(bounds,[2,2,2]);
   db.activityPage=async()=>{throw new Error('offline')};
   el('loadSprint').click();
   await new Promise(resolve=>setImmediate(resolve));

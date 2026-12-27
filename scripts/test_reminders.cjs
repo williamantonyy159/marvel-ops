@@ -32,12 +32,11 @@ const db={
     fn({email:u.email,status:'approved',permissions:{board:u.role,unplanned:'none',pulse:false}});
     return ()=>{};
   },
-  collection(name){
-    assert.equal(name,'tickets');
-    return {onSnapshot(fn){
-      publish=()=>fn({docs:tickets.map((t,i)=>({id:String(i+1),data:()=>({...t,no:String(i+1)})}))});
-      publish();return ()=>{};
-    }};
+  watchTickets(stages,archived,limit,fn){
+    assert.equal(archived,false);
+    publish=()=>fn(tickets.map((t,i)=>({...t,id:String(i+1),no:String(i+1)}))
+      .filter(t=>!stages.includes(t.status)));
+    publish();return ()=>{};
   }
 };
 const auth={currentUser:()=>user,onAuthStateChanged:fn=>{signIn=fn}};
