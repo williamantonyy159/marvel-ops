@@ -236,7 +236,7 @@ window.MarvelProductivity=function({$,esc,LS,today,openT,openForm,getMin,offerUn
     const {ticket,tickets,people}=state();
     if(!ticket||session?.saving)return;
     const byId=new Map(tickets.map(t=>[t.id,t]));
-    const rows=[...$('board').querySelectorAll('.card')].map(c=>byId.get(c.dataset.id)).filter(Boolean);
+    const rows=[...$('ticketGrid').querySelectorAll('.card')].map(c=>byId.get(c.dataset.id)).filter(Boolean);
     if(!rows.length){toast('No visible tickets to edit');return}
     session={rows};
     for(const field of $('bulkForm').elements)field.disabled=false;
@@ -318,12 +318,12 @@ window.MarvelProductivity=function({$,esc,LS,today,openT,openForm,getMin,offerUn
   };
 
   function density(compact){
-    $('board').classList.toggle('compact',compact);
+    $('ticketGrid').classList.toggle('compact',compact);
     $('compactBoard').setAttribute('aria-pressed',String(compact));
   }
   $('compactBoard').onclick=()=>{
     if(!state().board)return;
-    const compact=!$('board').classList.contains('compact');
+    const compact=!$('ticketGrid').classList.contains('compact');
     LS.set('compact.'+state().uid,compact);
     density(compact);
   };

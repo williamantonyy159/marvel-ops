@@ -28,7 +28,7 @@ const logs=[
   {by:'William',date:'2027-01-11',desc:'Needs confirmation',minutes:600},
   {by:'Rani',date:'2025-02-01',desc:'Old invoice <img src=x>',minutes:45}
 ];
-let user,signIn,boardReads=0,logReads=0,historyReads=0;
+let refreshBoard,user,signIn,boardReads=0,logReads=0,historyReads=0;
 const auth={currentUser:()=>user,onAuthStateChanged:fn=>{signIn=fn}};
 const db={
   watchAccess(account,fn){
@@ -37,7 +37,7 @@ const db={
   },
   watchQueue(fn){fn([]);return ()=>{}},
   watchMembers(fn){fn({version:0,entries:{}});return ()=>{}},
-  watchTickets(stages,closed,limit,fn){fn(tickets.filter(t=>stages.includes(t.status)===closed));return ()=>{}},
+  watchTickets(stages,closed,limit,fn){if(!closed)refreshBoard=fn;fn(tickets.filter(t=>stages.includes(t.status)===closed));return ()=>{}},
   watchFirstLog(fn){fn('2025-02-01');return ()=>{}},
   collection(name,range){
     const rows=name==='leave'?[]:logs.filter(l=>!range||l.date>=range[0]&&l.date<=range[1]);
@@ -71,13 +71,18 @@ async function search(q){
   el('globalGo').click();
   await wait();
 }
+const phone={matches:true,addEventListener(){}};
+w.matchMedia=query=>query==='(max-width:700px)'?phone:{matches:false,addEventListener(){}};
 async function run(){
   w.localStorage.setItem('mops.range',JSON.stringify({p:'custom',f:'2025-02-01',t:'2025-02-02'}));
   w.eval(read('workspace.js'));
   w.eval(require('node:fs').readFileSync(__dirname+'/../productivity.js','utf8'));
   w.eval(require('node:fs').readFileSync(__dirname+'/../planner.js','utf8'));
   w.eval([...w.document.scripts].at(-1).textContent);
+  await testDailyViews();
+  w.localStorage.setItem('mops.range',JSON.stringify({p:'custom',f:'2025-02-01',t:'2025-02-02'}));
   login('edit','view');
+  el('insightsTab').click();
   click('[data-insight=mine]');
   assert.equal(el('myPerson').value,'William');
   assert.deepEqual([...el('insightBody').querySelectorAll('strong')].map(x=>x.textContent),['1','1','1','1.5h']);
@@ -93,7 +98,7 @@ async function run(){
   click('[data-insight=team]');
   assert.equal(one('[data-owner="Rani"]').closest('tr').cells[1].textContent,'2');
   click('[data-owner="Rani"]');
-  assert.equal(el('board').querySelectorAll('.card').length,2);
+  assert.equal(el('ticketGrid').querySelectorAll('.card').length,2);
   assert.equal(boardReads+logReads,0);
   shortcut();
   await search('invoice');
@@ -205,17 +210,17 @@ async function testProductivity(){
 
   route('board');
   el('compactBoard').click();
-  assert.ok(el('board').classList.contains('compact'));
+  assert.ok(el('ticketGrid').classList.contains('compact'));
   el('newT').click();
   type('t_no','888');
   type('t_title','Recovered ticket');
   el('t_pic_1').click();
   el('tCancel').click();
   login('view','view');
-  assert.ok(!el('board').classList.contains('compact'));
+  assert.ok(!el('ticketGrid').classList.contains('compact'));
   assert.ok(el('resumeTicket').hidden);
   login('edit','edit');
-  assert.ok(el('board').classList.contains('compact'));
+  assert.ok(el('ticketGrid').classList.contains('compact'));
   el('resumeTicket').click();
   assert.equal(el('t_no').value,'888');
   assert.equal(el('t_title').value,'Recovered ticket');
@@ -258,7 +263,7 @@ async function testProductivity(){
   assert.match(el('bulkReport').textContent,/Updated 2 of 3.*#2 changed/);
   assert.equal(el('undoTray').children.length,2);
   el('dismissBulk').click();
-  click('#picBar [data-p="William"]');
+  el("mobilePerson").value="William";el("mobilePerson").dispatchEvent(new w.Event("change"));
   el('bulkOpen').click();
   assert.equal(el('bulkList').children.length,1);
   el('bulkAll').click();
@@ -315,7 +320,12 @@ async function testPlanner(){
   login('edit','view');
   await expand();
   fill(el('planName'),'Release');
+  el('planTab').click();
   fill(el('planGoal'),'Ship billing');
+  click('[data-mode=board]');
+  assert.ok(el('planPane').hidden);
+  el('planTab').click();
+  assert.equal(el('planGoal').value,'Ship billing');
   fill(el('planStart'),'2027-01-11');
   fill(el('planEnd'),'2027-01-15');
   el('planPick').value='1';
@@ -353,4 +363,84 @@ async function testPlanner(){
   assert.ok(el('planner').hidden);
   assert.equal(el('planRows').children.length,0);
   console.log('PASS: sprint creation, leave forecast, saved hours, concurrent edits, archived commitments and permissions');
+}
+async function testDailyViews(){
+  const grid=el('ticketGrid'),finder=el('findTicket');
+  const route=hash=>{w.history.replaceState(null,'','/'+hash);w.dispatchEvent(new w.Event('hashchange'))};
+  const change=(id,value)=>{
+    el(id).value=value;
+    el(id).dispatchEvent(new w.Event('change',{bubbles:true}));
+  };
+  const cards=()=>[...grid.querySelectorAll('.card')];
+  route('#board');
+  login('edit','edit');
+  assert.equal(el('board'),null,'route must not scroll past the toolbar');
+  assert.ok(grid.classList.contains('priority'));
+  assert.equal(cards()[0].dataset.health,'blocked');
+  assert.equal(cards()[0].textContent.match(/Blocked/g).length,1);
+  assert.ok(!cards()[0].draggable);
+  click('.moveTicket');
+  assert.equal(w.document.activeElement,el('t_status'));
+  assert.equal(el('tdlg').getAttribute('aria-labelledby'),'tHead');
+  el('tCancel').click();
+  el('myTickets').click();
+  assert.equal(cards().length,1);
+  el('blockedOnly').click();
+  change('stageFilter','UAT');
+  assert.match(el('boardMessage').textContent,/No tickets match/);
+  assert.doesNotMatch(grid.textContent,/Drop/);
+  finder.value='invoice';
+  finder.dispatchEvent(new w.Event('input'));
+  assert.match(el('matchCount').textContent,/filters/);
+  el('searchOutside').click();
+  assert.equal(el('globalQuery').value,'invoice');
+  el('globalClose').click();
+  el('clearBoard').click();
+  assert.equal(cards().length,3);
+  el('layoutSwitch').click();
+  assert.ok(cards()[0].draggable);
+  el('nextMatch').click();
+  const match=one('.found').dataset.id;
+  grid.scrollLeft=343;
+  finder.focus();
+  finder.setSelectionRange(1,4);
+  refreshBoard(tickets.slice(0,3).map(t=>({...t,title:t.title+' changed'})));
+  assert.equal(one('.found').dataset.id,match);
+  assert.equal(grid.scrollLeft,343);
+  assert.equal(w.document.activeElement,finder);
+  assert.equal(finder.selectionStart,1);
+  assert.equal(finder.selectionEnd,4);
+  cards()[0].focus();
+  refreshBoard(tickets.slice(0,3).map(t=>t.id==='1'?{...t,status:'Deploy Approval'}:t));
+  assert.equal(w.document.activeElement.dataset.id,'1');
+  assert.match(el('boardMessage').textContent,/moved to Deploy Approval/);
+  el('insightsTab').click();
+  assert.ok(el('boardPane').hidden&&!el('reportsPane').hidden);
+  click('[data-mode=board]');
+  assert.equal(grid.scrollLeft,343);
+  route('#unplanned');
+  assert.equal(el('l_minc').labels[0].textContent,'Custom minutes');
+  change('quickPeriod','week');
+  assert.equal(one('[data-preset=week]').getAttribute('aria-pressed'),'true');
+  route('');
+  assert.ok(!el('v-unplanned').hidden);
+  route('#board');
+  route('');
+  assert.ok(!el('v-board').hidden);
+  login('view','none');
+  assert.equal(one('.moveTicket'),null);
+  assert.ok(el('newT').hidden&&!cards()[0].draggable);
+  cards()[0].click();
+  assert.ok(el('t_status').disabled&&el('tSave').hidden);
+  assert.ok(el('ticketFields').hidden&&!el('ticketRead').hidden);
+  assert.match(el('ticketRead').textContent,/<b>blocked<\/b>/);
+  assert.ok(!el('ticketRead').querySelector('b'));
+  el('tCancel').click();
+  refreshBoard([]);
+  assert.match(el('boardMessage').textContent,/No active tickets/);
+  route('#board');
+  login('none','edit');
+  assert.ok(el('v-board').hidden&&!el('v-unplanned').hidden);
+  phone.matches=false;
+  console.log('PASS: daily views, priority order, filters, scoped search, live focus, saved routes and reader controls');
 }

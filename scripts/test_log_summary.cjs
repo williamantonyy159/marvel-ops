@@ -216,7 +216,7 @@ async function run(){
   w.dispatchEvent(new w.Event('hashchange'));
   el('findTicket').value='#2';
   el('findTicket').dispatchEvent(new w.Event('input'));
-  assert.equal(el('board').querySelector('.found').dataset.health,'blocked');
+  assert.equal(el('ticketGrid').querySelector('.found').dataset.health,'blocked');
   assert.equal(archiveReads.length,0);
   assert.equal(fullReads,0);
   el('archivePanel').open=true;

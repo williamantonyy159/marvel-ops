@@ -122,7 +122,7 @@ window.MarvelWorkspace = function({
 
   function renderPanel(){
     const {view,canBoard}=state();
-    const visible=canBoard&&view==='board';
+    const visible=canBoard&&view==='board'&&!$('reportsPane').hidden;
     $('insights').hidden=!visible;
     panel.hidden=!visible||!mode;
     $('myChoice').hidden=mode!=='mine';

@@ -7,17 +7,17 @@
 #resumeLog {margin-left:auto}
 .localDraft {font-size:13px;background:var(--sunk);margin:8px 0;overflow-wrap:anywhere}
 .localDraft span {flex:1 1 155px}
-#board.compact {grid-auto-columns:minmax(166px,1fr);gap:6px}
-#board.compact .col {padding:3px}
-#board.compact .col header {padding:4px 1px 8px}
-#board.compact .col h3 {font-size:14px;gap:5px}
-#board.compact .col header small {display:none}
-#board.compact .cards {gap:5px}
-#board.compact .card {padding:6px 8px;font-size:13px}
-#board.compact .card .tt {font-size:14px;line-height:1.25;margin:3px 0 6px;-webkit-line-clamp:2}
-#board.compact .card .kd {font-size:12px;margin:2px 0 5px;overflow-wrap:anywhere}
-#board.compact .card .ft,#board.compact .card .no {font-size:12px;line-height:1.25}
-#board.compact .card .ft span {white-space:normal;overflow-wrap:anywhere}
+#ticketGrid.compact {grid-auto-columns:minmax(166px,1fr);gap:6px}
+#ticketGrid.compact .col {padding:3px}
+#ticketGrid.compact .col header {padding:4px 1px 8px}
+#ticketGrid.compact .col h3 {font-size:14px;gap:5px}
+#ticketGrid.compact .col header small {display:none}
+#ticketGrid.compact .cards {gap:5px}
+#ticketGrid.compact .card {padding:6px 8px;font-size:13px}
+#ticketGrid.compact .card .tt {font-size:14px;line-height:1.25;margin:3px 0 6px;-webkit-line-clamp:2}
+#ticketGrid.compact .card .kd {font-size:12px;margin:2px 0 5px;overflow-wrap:anywhere}
+#ticketGrid.compact .card .ft,#ticketGrid.compact .card .no {font-size:12px;line-height:1.25}
+#ticketGrid.compact .card .ft span {white-space:normal;overflow-wrap:anywhere}
 #bulkDialog {width:min(640px,calc(100vw - 24px));max-height:92dvh}
 #bulkList {max-height:32dvh;overflow:auto;border-block:1px solid var(--line)}
 #bulkList label,.bulkAll {display:flex;align-items:center;gap:12px;min-height:42px;cursor:pointer}
@@ -29,7 +29,7 @@
 #bulkDialog .in {margin-top:4px}
 #bulkResult {font-size:14px;overflow-wrap:anywhere}
 @media(max-width:600px){
-  #board.compact {grid-auto-columns:minmax(153px,1fr)}
+  #ticketGrid.compact {grid-auto-columns:minmax(153px,1fr)}
   #bulkForm {gap:8px;padding:14px}
   #workClock {gap:6px}
 }
