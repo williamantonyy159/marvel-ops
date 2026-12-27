@@ -347,13 +347,13 @@ window.MarvelProductivity=function({$,esc,LS,today,openT,openForm,getMin,offerUn
     current.saving=false;
     if(!failed.length){
       closeBulk();
-      toast('Updated '+changes.length+' tickets');
+      toast(changes.length===1?'Updated #'+changes[0].t.no:'Updated '+changes.length+' tickets');
       return;
     }
     closeBulk();
     const report=$('bulkReport');
     report.hidden=false;
-    report.querySelector('span').textContent='Updated '+changes.length+' of '+jobs.length+'. '+failed.join('. ')+'. Reopen Bulk edit to review the latest versions.';
+    report.querySelector('span').textContent='Updated '+changes.length+' of '+jobs.length+'. '+failed.join('. ')+(current.single?'. Reopen Quick edit to review the latest version.':'. Reopen Bulk edit to review the latest versions.');
     report.scrollIntoView({block:'nearest'});
   };
 

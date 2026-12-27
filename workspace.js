@@ -216,7 +216,13 @@ window.MarvelWorkspace = function({
         select.type='button';select.className='lk';
         select.textContent=[r.text,r.who,r.phase,r.scope].filter(Boolean).join(' · ');
         select.onclick=()=>{
-          query.value=r.text;scope.value=r.scope;who.value=r.who;phase.value=r.phase;
+          query.value=r.text;scope.value=r.scope;
+          for(const [field,value] of [[who,r.who],[phase,r.phase]]){
+            if(value&&![...field.options].some(o=>o.value===value)){
+              field.add(new Option(value+' (saved filter)',value));
+            }
+            field.value=value||'';
+          }
           invalidate();query.focus();
         };
         line.append(select);

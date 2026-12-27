@@ -138,3 +138,18 @@ Run `npm ci --ignore-scripts` and `npm test` with Node 24. See SETUP.md for the 
 | Keep local find and global search separate, offer a handoff for missed matches | Search all history on each keystroke | Keep local queries fast and full reads intentional. |
 | Use one period selector and collapsible breakdown, keep an idle timer in the composer | Always-visible presets, category chart and stopwatch | Make today's entries easier to reach. |
 | Remember the last permitted top-level view per account on the device | Always open the work log, save a team-wide default | Respect individual routines and explicit links. |
+
+## P1 design decisions
+
+| Workflow | Choice and reason | Other options considered |
+|---|---|---|
+| Today | Put Today in Sprint alongside Board. Show personal assignments, blockers, check-ins and permitted work hours. Use the existing two-working-day rule and holiday calendar so reminders agree across views. | Make Today the landing page, add a separate deadlines calendar, or use elapsed days. |
+| Ticket details | Use a right-side panel on wide screens and full-screen details on phones. Sticky controls keep actions reachable while reading long updates. | Center a modal or navigate to a separate ticket page. |
+| Quick edit | Keep occasional actions in the card menu. Share confirmation, revision checks and Undo with bulk editing to protect concurrent changes. | Always-visible buttons on cards or instant changes on selection. |
+| Pulse | Make chart segments buttons, open the matching entries in the work log and restore the period and position on return. | Show a read-only tooltip or duplicate log rows below the charts. |
+| Timer | Use a floating control outside the inline timer area. Review elapsed time before adding it to a log so users can adjust interruptions. | Keep the timer in the form or save automatically on stop. |
+| Templates | Offer five distinct recent combinations for the selected handler from loaded logs. Copy type, requester and description so old time and notes stay out of new entries. | Copy whole entries, show only the last entry or maintain a shared template library. |
+| Planning | Pair delivery and capacity bars with numbers and show each owner's share of estimates. Stack inputs on narrow screens so they stay readable. | A dense table, separate analytics page or circular charts. |
+| Activity | Put changes and restoration previews in the timeline. Keep reviewer confirmation so the original values are visible before a restore. | A separate comparison page or immediate one-click restore. |
+| Search | Keep five recent searches in memory. Save up to ten per account on this device only by explicit request. Preserve historical filter values so roster changes cannot silently widen a query. | Automatically persist all history, sync it to Firestore or omit saved filters. |
+| Access | Group pending and reviewed requests. Show current and proposed permissions with account identity before confirmation to reduce mistakes. | One chronological feed or one-click approvals. |

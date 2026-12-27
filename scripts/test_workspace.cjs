@@ -111,7 +111,9 @@ async function run(){
   el('saveSearch').click();
   assert.match(el('searchHistory').textContent,/Saved/);
   el('searchPerson').value=el('searchStatus').value='';
+  el('searchPerson').querySelector('option[value="Rani"]').remove();
   click('#searchHistory button');
+  assert.equal(el('searchPerson').value,'Rani');
   assert.equal(el('searchStatus').value,'UAT');
   el('searchPerson').value=el('searchStatus').value='';
   assert.ok(!el('globalResults').querySelector('img'));
