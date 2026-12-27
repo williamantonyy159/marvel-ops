@@ -56,7 +56,10 @@ service cloud.firestore {
     }
 
     function validDecision() {
-      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'permissions', 'updatedAt'])
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'permissions', 'updatedAt', 'memberId'])
+        && (request.resource.data.get('memberId',null)==null
+          || request.resource.data.memberId==resource.data.get('memberId',null)
+          || matchesMember(request.resource.data.memberId,null,false,null))
         && (request.resource.data.status == 'denied'
           || (request.resource.data.status == 'approved'
             && validPermissions(request.resource.data.permissions)))
@@ -113,12 +116,54 @@ service cloud.firestore {
         && (!v.matches('.*-02-29') || v.matches('([0-9]{2}(0[48]|[2468][048]|[13579][26])|(0[48]|[2468][048]|[13579][26])00)-02-29'));
     }
 
+    function memberKey(id) {
+      return id is string && (id in ['Pengky','William','Rani','Slamet Yulianto','Zulkifli Machmur']
+        || id.matches('m[a-zA-Z0-9]{20}'));
+    }
+
+    // One versioned directory for this small team. Only append one dated change.
+    function appendPeriod(d, prior) {
+      let history = d.entries[d.changed];
+      let p = history[history.size()-1];
+      return history is list && history == prior.concat([p])
+        && p.keys().hasOnly(['name','team','minutes','active','since'])
+        && text(p.name,60) && p.name.trim().size()>0
+        && p.team in ['Internal','Outsource'] && p.active is bool
+        && p.minutes is int && p.minutes >= 30 && p.minutes <= 1440 && p.minutes % 30 == 0
+        && day(p.since) && (prior.size()==0 || p.since >= prior[prior.size()-1].since);
+    }
+
+    function validRoster(d, old, version) {
+      return d.keys().hasOnly(['version','entries','changed']) && d.version == version+1
+        && memberKey(d.changed) && d.entries.diff(old).affectedKeys().hasOnly([d.changed])
+        && appendPeriod(d, old.get(d.changed, []));
+    }
+
+    match /members/directory {
+      allow get: if can('board',['view','edit']) || can('unplanned',['view','edit']);
+      allow create: if isReviewer() && validRoster(request.resource.data, {}, 0);
+      allow update: if isReviewer() && validRoster(request.resource.data, resource.data.entries, resource.data.version);
+    }
+
+    function matchesMember(id, label, internal, team) {
+      let path = /databases/$(database)/documents/members/directory;
+      let history = exists(path) ? get(path).data.entries.get(id, []) : [];
+      let p = history.size()>0 ? history[history.size()-1] : {
+        'name':id, 'active':!id.matches('m[a-zA-Z0-9]{20}'),
+        'team':id in ['Pengky','William','Rani'] ? 'Internal' : 'Outsource'
+      };
+      return memberKey(id) && p.active && (label==null || label==p.name)
+        && (!internal || p.team=='Internal') && (team==null || team==p.team);
+    }
+
     function validTicket(id, d, keys, fresh) {
-      return keys.hasOnly(['revision','updatedAt','no','title','pic','team','status','blocked','kendala','update','closed','createdOn','updatedOn','statusSince'])
+      return keys.hasOnly(['revision','updatedAt','no','title','memberId','pic','team','status','blocked','kendala','update','closed','createdOn','updatedOn','statusSince'])
         && (!fresh || (d.keys().hasAll(['no','title','pic','status']) && d.no == id && id.matches('[0-9]{1,32}')))
         && (fresh || !keys.hasAny(['no','createdOn']))
         && (!('title' in keys) || (text(d.title,500) && d.title.trim().size()>0))
         && (!('pic' in keys) || (text(d.pic,120) && d.pic.trim().size()>0))
+        && (!keys.hasAny(['memberId','pic','team']) ||
+          matchesMember(d.get('memberId',d.pic),d.pic,false,d.get('team',null)))
         && (!('team' in keys) || text(d.team,120))
         && (!('status' in keys) || d.status in ['Dev Queue','On Development','SIT','UAT Queue','UAT','Sign Off','Deploy Request','Deploy Approval','Review','Complete','Closed'])
         && (!(keys.hasAny(['closed','status']) && 'closed' in d) || (d.closed is bool && d.closed == (d.status in ['Review','Complete','Closed'])))
@@ -131,10 +176,10 @@ service cloud.firestore {
     }
 
     function validLog(d, keys, fresh) {
-      return keys.hasOnly(['revision','updatedAt','date','by','type','desc','minutes','ticket','reqBy','reqTime','urgent','status','delayed','sp','appFix','notes','ts','longOk'])
+      return keys.hasOnly(['revision','updatedAt','date','memberId','by','type','desc','minutes','ticket','reqBy','reqTime','urgent','status','delayed','sp','appFix','notes','ts','longOk'])
         && (!fresh || d.keys().hasAll(['date','by','type','desc','minutes','status']))
         && (!('date' in keys) || day(d.date))
-        && (!('by' in keys) || d.by in ['Pengky','William','Rani'])
+        && (!keys.hasAny(['by','memberId']) || (text(d.by,120) && matchesMember(d.get('memberId',d.by),d.by,true,null)))
         && (!('type' in keys) || d.type in ['Data patching','Production case','Regulatory task','Other'])
         && (!('desc' in keys) || (text(d.desc,10000) && d.desc.trim().size()>0))
         && (!('minutes' in keys) || (d.minutes is int && d.minutes>0 && d.minutes<=525600))
@@ -214,7 +259,7 @@ service cloud.firestore {
     match /leaveVersions/{id} {
       allow get: if can('unplanned', ['edit']);
       allow create, update: if can('unplanned', ['edit'])
-        && id.matches('(Pengky|William|Rani)_[0-9]{4}')
+        && id.matches('(Pengky|William|Rani|Slamet Yulianto|Zulkifli Machmur|m[a-zA-Z0-9]{20})_[0-9]{4}')
         && request.resource.data.size() <= 366;
     }
 
@@ -223,7 +268,7 @@ service cloud.firestore {
       allow delete: if can('unplanned', ['edit']);
       allow create, update: if can('unplanned', ['edit'])
         && request.resource.data.keys().hasOnly(['person', 'date', 'minutes'])
-        && request.resource.data.person in ['Pengky', 'William', 'Rani']
+        && matchesMember(request.resource.data.person,null,true,null)
         && day(request.resource.data.date)
         && request.resource.data.minutes in [240, 480]
         && id == request.resource.data.person + '_' + request.resource.data.date;

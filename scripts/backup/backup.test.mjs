@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {generateKeyPairSync} from 'node:crypto'
-import {root,project,groups,snapshot,seal,open,digest} from './snapshot.mjs'
+import {root,project,groups,validate,snapshot,seal,open,digest} from './snapshot.mjs'
 import {cleanup,verifyFolder,upload} from './drive.mjs'
 
 const readTime='2026-12-26T14:00:00Z'
@@ -29,6 +29,12 @@ function fake({short=false}={}) {
 test('single read time, pagination, orphan head, empty and legacy collections, encryption',async()=>{
   const data=await snapshot(fake())
   assert.equal(data.documents.length,255)
+  const legacy=structuredClone(data)
+  delete legacy.counts.members
+  validate(legacy)
+  data.documents.push({path:'members/directory',fields:{version:{integerValue:'1'}}})
+  assert.throws(()=>validate(data),/count mismatch/)
+  data.counts.members=1
   const key=generateKeyPairSync('rsa',{modulusLength:3072})
   const bytes=seal(data,key.publicKey)
   assert.deepEqual(open(bytes,key.privateKey),data)

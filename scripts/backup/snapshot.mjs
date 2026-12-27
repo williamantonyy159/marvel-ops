@@ -3,7 +3,7 @@ import { gzipSync, gunzipSync } from 'node:zlib'
 
 export const project = 'marvel-ops-4d6c2'
 export const root = 'projects/' + project + '/databases/(default)/documents'
-export const groups = ['tickets','unplanned','teamAccess','accessRequests','leave','leaveVersions','activity','audit']
+export const groups = ['tickets','unplanned','teamAccess','accessRequests','leave','leaveVersions','activity','members','audit']
 export const digest = bytes => createHash('sha256').update(bytes).digest('hex')
 export function check(ok, message) {
   if (!ok) throw new Error(message)
@@ -36,7 +36,7 @@ export function validate(snapshot) {
     paths.add(path)
     actual[audit?'audit':parts[0]]++
   }
-  check(groups.every(g=>actual[g]===counts[g]), 'Manifest count mismatch')
+  check(groups.every(g=>actual[g]===counts[g] || (g==='members' && !('members' in counts) && actual[g]===0)), 'Manifest count mismatch')
   for (const {path, fields} of documents) {
     if (path.endsWith('/audit/head')) check(paths.has('activity/'+fields.eventId?.stringValue),'Missing audit target')
   }
