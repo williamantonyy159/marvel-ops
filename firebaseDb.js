@@ -259,6 +259,45 @@
         const query = firestore.collection('tickets').where('no', 'in', numbers);
         return listen(query, snap => next(snap.docs.map(ticketRow)), error);
       },
+      async listSprints() {
+        const snap = await firestore.collection('sprints').orderBy('start','desc').get({source:'server'});
+        return snap.docs.map(doc=>({...doc.data(),id:doc.id}));
+      },
+      async readSprint(plan) {
+        const snap = await firestore.collection('sprintItems').where('sprint','==',plan.id).get({source:'server'});
+        const current = await firestore.collection('sprints').doc(plan.id).get({source:'server'});
+        if (current.data()?.version !== plan.version) throw Object.assign(new Error('Sprint changed'),{code:'edit-conflict'});
+        return snap.docs.map(doc=>doc.data());
+      },
+      async saveSprint(plan, items, previous) {
+        const ref = firestore.collection('sprints').doc(...(plan.id?[plan.id]:[]));
+        const itemRef = id=>firestore.collection('sprintItems').doc(ref.id+'_'+id);
+        const next = new Map(items.map(row=>[row.ticket,row]));
+        const prior = new Map(previous.map(row=>[row.ticket,row]));
+        if (next.size!==items.length) throw new Error('Duplicate ticket');
+        const {name,goal,start,end}=plan;
+        const version=plan.version+1;
+        await firestore.runTransaction(async tx=>{
+          const current=await tx.get(ref);
+          if ((current.data()?.version??0)!==plan.version) throw Object.assign(new Error('Sprint changed'),{code:'edit-conflict'});
+          tx.set(ref,{name,goal,start,end,version,updatedAt:sdk.firestore.FieldValue.serverTimestamp()});
+          for (const {ticket,estimate,actual} of items) {
+            const old=prior.get(ticket);
+            if (old && old.estimate===estimate && old.actual===actual) continue;
+            tx.set(itemRef(ticket),{sprint:ref.id,ticket,estimate,actual});
+          }
+          for (const id of prior.keys()) if (!next.has(id)) tx.delete(itemRef(id));
+        });
+        return {...plan,id:ref.id,version};
+      },
+      async planningInputs(start,end,historyStart,historyEnd) {
+        const range=async (name,from,to)=>{
+          const snap=await firestore.collection(name).where('date','>=',from).where('date','<=',to).get({source:'server'});
+          return snap.docs.map(d=>d.data());
+        };
+        const [leave,logs]=await Promise.all([range('leave',start,end),range('unplanned',historyStart,historyEnd)]);
+        return {leave,logs};
+      },
       async allTickets() {
         const snap = await firestore.collection('tickets').get({source:'server'});
         return snap.docs.map(ticketRow);

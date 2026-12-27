@@ -256,6 +256,38 @@ service cloud.firestore {
       allow write: if can('board', ['edit']) && recorded('tickets', ticketId);
     }
 
+    match /sprints/{id} {
+      allow read: if can('board',['view','edit']);
+      allow create, update: if can('board',['edit']) && id.matches('[a-zA-Z0-9]{20}')
+        && request.resource.data.keys().hasOnly(['name','goal','start','end','version','updatedAt'])
+        && text(request.resource.data.name,100) && request.resource.data.name.trim().size()>0
+        && text(request.resource.data.goal,500)
+        && day(request.resource.data.start) && day(request.resource.data.end)
+        && request.resource.data.start<=request.resource.data.end
+        && request.resource.data.updatedAt==request.time
+        && request.resource.data.version is int
+        && request.resource.data.version==(resource==null ? 1 : resource.data.version+1);
+    }
+
+    // Every scope or hours change must advance the same plan's version atomically.
+    function advancesSprint(id) {
+      let path=/databases/$(database)/documents/sprints/$(id);
+      return getAfter(path).data.version==(exists(path) ? get(path).data.version+1 : 1);
+    }
+    function validSprintItem(id,d) {
+      return d.keys().hasOnly(['sprint','ticket','estimate','actual'])
+        && d.sprint.matches('[a-zA-Z0-9]{20}') && d.ticket.matches('[0-9]{1,32}')
+        && id==d.sprint+'_'+d.ticket
+        && d.estimate is int && d.estimate>0 && d.estimate<=525600
+        && (d.actual==null || (d.actual is int && d.actual>=0 && d.actual<=525600))
+        && advancesSprint(d.sprint);
+    }
+    match /sprintItems/{id} {
+      allow read: if can('board',['view','edit']);
+      allow create, update: if can('board',['edit']) && validSprintItem(id,request.resource.data);
+      allow delete: if can('board',['edit']) && advancesSprint(resource.data.sprint);
+    }
+
     match /leaveVersions/{id} {
       allow get: if can('unplanned', ['edit']);
       allow create, update: if can('unplanned', ['edit'])
