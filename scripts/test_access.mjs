@@ -30,7 +30,7 @@ const permissions=(board,unplanned,pulse=false)=>({board,unplanned,pulse});
 const approve=p=>updateDoc(request(owner),{...decision('approved'),permissions:p});
 const request=db=>doc(db,'accessRequests/applicant');
 const tickets=db=>collection(db,'tickets');
-const ticket=db=>doc(db,'tickets/test');
+const ticket=db=>doc(db,'tickets/101');
 const logs=db=>collection(db,'unplanned');
 const queue=db=>collection(db,'accessRequests');
 const decision=status=>({status,updatedAt:serverTimestamp()});
@@ -47,6 +47,12 @@ function firstSnapshot(subscribe){
   });
 }
 
+const validEntry = {date:'2026-12-22',by:'Rani',type:'Other',desc:'Example',status:'Done',minutes:35};
+const validTicket = {no:'101',pic:'William',title:'Test',status:'SIT'};
+function recovered(actual, before){
+  assert.ok(actual.revision && actual.revision!==before.revision);
+  assert.deepEqual(actual,{...before,revision:actual.revision});
+}
 try {
   await env.clearFirestore();
   await assertFails(getDocs(tickets(env.unauthenticatedContext().firestore())));
@@ -58,11 +64,11 @@ try {
   const ownerApi=adapter(owner),guestApi=adapter(applicant);
   await assertFails(setDoc(log(owner),{minutes:35}));
   await assertFails(setDoc(ticket(owner),{title:'Test'}));
-  await ownerApi.doc('unplanned/test').set({minutes:35});
-  await ownerApi.doc('tickets/test').set({title:'Test'});
+  await ownerApi.doc('unplanned/test').set(validEntry);
+  await ownerApi.doc('tickets/101').set(validTicket);
   await assertFails(deleteDoc(ticket(owner)));
   await assertFails(updateDoc(log(owner),{minutes:36}));
-  await assert.rejects(ownerApi.doc('tickets/test').set({title:'Duplicate'}));
+  await assert.rejects(ownerApi.doc('tickets/101').set({title:'Duplicate'}));
   const first=await ownerApi.activityPage(null,1);
   assert.equal(first.events.length,1);
   assert.equal(first.events[0].before,null);
@@ -77,10 +83,11 @@ try {
   // A forged event must reject the entire batch, including the ticket change.
   async function forged(overrides){
     const batch=writeBatch(owner);
-    batch.set(ticket(owner),{title:'Attempt'});
-    batch.set(doc(owner,'tickets/test/audit/head'),{eventId:'fake'});
+    const after={...first.events[0].after,title:'Attempt',updatedAt:serverTimestamp(),revision:'fake'};
+    batch.set(ticket(owner),after);
+    batch.set(doc(owner,'tickets/101/audit/head'),{eventId:'fake'});
     batch.set(doc(owner,'activity/fake'),{
-      kind:'tickets',recordId:'test',before:first.events[0].after,after:{title:'Attempt'},
+      kind:'tickets',recordId:'101',before:first.events[0].after,after,
       at:serverTimestamp(),uid:'owner',email:reviewer,...overrides
     });
     await assertFails(batch.commit());
@@ -93,20 +100,20 @@ try {
   assert.equal((await getDoc(ticket(owner))).data().title,'Test');
   assert.equal((await ownerApi.activityPage()).events.length,2);
   await Promise.all([
-    ownerApi.doc('tickets/test').update({status:'New'}),
-    ownerApi.doc('tickets/test').update({blocked:true})
+    ownerApi.doc('tickets/101').update({status:'Dev Queue'}),
+    ownerApi.doc('tickets/101').update({blocked:true})
   ]);
   const concurrent=(await ownerApi.activityPage()).events;
   assert.deepEqual(concurrent[0].before,concurrent[1].after);
   assert.equal(concurrent[0].after.blocked,true);
-  assert.equal(concurrent[0].after.status,'New');
-  const overlap=await Promise.allSettled(['Review','Closed'].map(status=>ownerApi.doc('tickets/test').update({status})));
+  assert.equal(concurrent[0].after.status,'Dev Queue');
+  const overlap=await Promise.allSettled(['Review','Closed'].map(status=>ownerApi.doc('tickets/101').update({status})));
   assert.ok(overlap.some(r=>r.status==='fulfilled'));
   for(const result of overlap)if(result.status==='rejected')assert.equal(result.reason.code,'edit-conflict');
   const afterRace=(await ownerApi.activityPage()).events;
   assert.equal(afterRace.length,concurrent.length+overlap.filter(r=>r.status==='fulfilled').length);
   assert.deepEqual(afterRace[0].after,(await getDoc(ticket(owner))).data());
-  await ownerApi.doc('tickets/test').update({status:'New'});
+  await ownerApi.doc('tickets/101').update({status:'Dev Queue'});
   await assertFails(getDocs(tickets(account('fake','team1@example.test',false))));
   await assertFails(setDoc(request(other),pending));
   await assertFails(setDoc(request(account('applicant',pending.email,false)),pending));
@@ -135,14 +142,14 @@ try {
     await env.withSecurityRulesDisabled(ctx=>updateDoc(request(ctx.firestore()),decision(status)));
     await assertSucceeds(getDocs(tickets(applicant)));
     await assertFails(getDocs(logs(applicant)));
-    await (status==='editor'?assertSucceeds:assertFails)(guestApi.doc('tickets/test').update({title:'Edited'}));
+    await (status==='editor'?assertSucceeds:assertFails)(guestApi.doc('tickets/101').update({title:'Edited'}));
   }
   for(const board of ['none','view','edit']){
     for(const unplanned of ['none','view','edit']){
       if(board==='none'&&unplanned==='none')continue;
       await assertSucceeds(approve(permissions(board,unplanned,unplanned!=='none')));
       await (board==='none'?assertFails:assertSucceeds)(getDocs(tickets(applicant)));
-      await (board==='edit'?assertSucceeds:assertFails)(guestApi.doc('tickets/test').update({title:'Changed'}));
+      await (board==='edit'?assertSucceeds:assertFails)(guestApi.doc('tickets/101').update({title:'Changed'}));
       await (unplanned==='none'?assertFails:assertSucceeds)(getDocs(logs(applicant)));
       const write=unplanned==='edit'?assertSucceeds:assertFails;
       await (unplanned==='none'?assertFails:assertSucceeds)(getDocs(collection(applicant,'leave')));
@@ -150,7 +157,7 @@ try {
       await write(guestApi.setLeave('Rani',['2027-01-04'],240));
       await write(guestApi.setLeave('Rani',['2027-01-04','2027-01-05'],0));
       const fresh='unplanned/new-'+board+'-'+unplanned;
-      await write(guestApi.doc(fresh).set({minutes:10}));
+      await write(guestApi.doc(fresh).set({...validEntry,minutes:10}));
       await write(guestApi.doc('unplanned/test').update({longOk:true}));
       await write(guestApi.doc(unplanned==='edit'?fresh:'unplanned/test').delete());
       await assertFails(getDocs(queue(applicant)));
@@ -193,28 +200,29 @@ try {
   await assertFails(setDoc(doc(applicant,'leave/duplicate'),leave));
   await assertFails(setDoc(doc(applicant,'leave/William_2027-01-04'),{...leave,reason:'private'}));
   await assertFails(guestApi.activityPage());
-  await guestApi.doc('tickets/test').update({status:'SIT'});
-  await guestApi.doc('tickets/test').delete();
+  await guestApi.doc('tickets/101').update({status:'SIT'});
+  await guestApi.doc('tickets/101').delete();
   const recent=(await ownerApi.activityPage()).events;
   assert.equal(recent[0].after,null);
   assert.equal(recent[0].before.status,'SIT');
   assert.equal(recent[0].email,pending.email);
   assert.equal(recent[1].uid,'applicant');
-  assert.equal(recent[1].before.status,'New');
+  assert.equal(recent[1].before.status,'Dev Queue');
   assert.equal(recent[1].after.status,'SIT');
   const deletion=recent[0];
   assert.equal((await getDoc(ticket(owner))).exists(),false);
   await assertFails(guestApi.restoreActivity(deletion.id));
-  await assertFails(guestApi.doc('tickets/test').set({title:'Reused'}));
+  await assertFails(guestApi.doc('tickets/101').set(validTicket));
   await assert.rejects(ownerApi.restoreActivity(recent[1].id),{code:'restore-conflict'});
 
   // Even a manually constructed transaction must honor the reviewer and original data.
   async function invalidRestore(db,data,source){
     const batch=writeBatch(db);
+    data={...data,revision:'invalid-restore'};
     batch.set(ticket(db),data);
-    batch.set(doc(db,'tickets/test/audit/head'),{eventId:'invalid-restore'});
+    batch.set(doc(db,'tickets/101/audit/head'),{eventId:'invalid-restore'});
     batch.set(doc(db,'activity/invalid-restore'),{
-      kind:'tickets',recordId:'test',before:null,after:data,restoredFrom:source,
+      kind:'tickets',recordId:'101',before:null,after:data,restoredFrom:source,
       at:serverTimestamp(),...identities.get(db)
     });
     await assertFails(batch.commit());
@@ -225,45 +233,45 @@ try {
   assert.equal((await getDoc(ticket(owner))).exists(),false);
 
   await ownerApi.restoreActivity(deletion.id);
-  assert.deepEqual((await getDoc(ticket(owner))).data(),deletion.before);
+  recovered((await getDoc(ticket(owner))).data(),deletion.before);
   const restored=(await ownerApi.activityPage()).events[0];
   assert.equal(restored.restoredFrom,deletion.id);
   assert.equal(restored.email,reviewer);
   assert.equal(restored.before,null);
-  assert.deepEqual(restored.after,deletion.before);
-  await guestApi.doc('tickets/test').update({title:'New version'});
+  recovered(restored.after,deletion.before);
+  await guestApi.doc('tickets/101').update({title:'New version'});
   await assert.rejects(ownerApi.restoreActivity(deletion.id),{code:'restore-conflict'});
   assert.equal((await getDoc(ticket(owner))).data().title,'New version');
-  await guestApi.doc('tickets/test').delete();
+  await guestApi.doc('tickets/101').delete();
   const second=(await ownerApi.activityPage()).events[0];
   await assert.rejects(ownerApi.restoreActivity(deletion.id),{code:'restore-conflict'});
   await ownerApi.restoreActivity(second.id);
   assert.equal((await getDoc(ticket(owner))).data().title,'New version');
 
   const entry=ownerApi.doc('unplanned/recovery');
-  await entry.set({date:'2026-12-22',minutes:555,longOk:true,notes:'Original',ts:123456});
+  await entry.set({...validEntry,date:'2026-12-22',minutes:555,longOk:true,notes:'Original',ts:123456});
   await entry.delete();
   const removed=(await ownerApi.activityPage()).events[0];
   const attempts=await Promise.allSettled([ownerApi.restoreActivity(removed.id),ownerApi.restoreActivity(removed.id)]);
   assert.equal(attempts.filter(r=>r.status==='fulfilled').length,1);
-  assert.deepEqual((await getDoc(doc(owner,'unplanned/recovery'))).data(),removed.before);
+  recovered((await getDoc(doc(owner,'unplanned/recovery'))).data(),removed.before);
   assert.equal((await ownerApi.activityPage()).events.filter(e=>e.restoredFrom===removed.id).length,1);
   // Ordinary editors can undo their own latest write without reading Activity.
-  const task=guestApi.doc('tickets/undo');
-  await task.set({title:'Before',status:'New'});
+  const task=guestApi.doc('tickets/102');
+  await task.set({...validTicket,no:'102',title:'Before',status:'Dev Queue'});
   const move=await task.update({status:'SIT'});
   await move.undo();
-  assert.equal((await getDoc(doc(owner,'tickets/undo'))).data().status,'New');
+  assert.equal((await getDoc(doc(owner,'tickets/102'))).data().status,'Dev Queue');
   await assert.rejects(move.undo(),{code:'undo-conflict'});
-  const stale=await task.update({status:'Development'});
-  await ownerApi.doc('tickets/undo').update({title:'Changed by someone else'});
+  const stale=await task.update({status:'On Development'});
+  await ownerApi.doc('tickets/102').update({title:'Changed by someone else'});
   await assertFails(stale.undo());
-  assert.equal((await getDoc(doc(owner,'tickets/undo'))).data().title,'Changed by someone else');
+  assert.equal((await getDoc(doc(owner,'tickets/102'))).data().title,'Changed by someone else');
   const removeTicket=await task.delete();
   await removeTicket.undo();
-  assert.equal((await getDoc(doc(owner,'tickets/undo'))).data().status,'Development');
+  assert.equal((await getDoc(doc(owner,'tickets/102'))).data().status,'On Development');
   const logUndo=guestApi.doc('unplanned/undo');
-  await logUndo.set({minutes:30});
+  await logUndo.set({...validEntry,minutes:30});
   await (await logUndo.update({minutes:120})).undo();
   const removeLog=await logUndo.delete();
   const deletionSource=(await ownerApi.activityPage()).events[0];
@@ -271,6 +279,7 @@ try {
     const {uid,email}=identities.get(db);
     const batch=writeBatch(db);
     const event=doc(collection(db,'activity'));
+    after={...after,revision:event.id};
     batch.set(doc(db,'unplanned/undo'),after);
     batch.set(doc(db,'unplanned/undo/audit/head'),{eventId:event.id});
     batch.set(event,{kind:'unplanned',recordId:'undo',before:null,after,uid,email,at:serverTimestamp(),undoOf:source.id});
@@ -287,6 +296,48 @@ try {
   await forgeUndo(applicant,expired,expired.before);
   assert.equal((await getDoc(doc(owner,'unplanned/undo'))).exists(),false);
   await assertFails(guestApi.activityPage());
+  // A snapshot opened before another user's save must never replace it, even
+  // when an inverse has put all the original business data back.
+  const legacyPath='unplanned/legacy';
+  const legacy={...validEntry,source:'pre-activity',reqTime:'legacy'};
+  await env.withSecurityRulesDisabled(ctx=>setDoc(doc(ctx.firestore(),legacyPath),legacy));
+  const legacyApi=ownerApi.doc(legacyPath);
+  const change=await legacyApi.update({minutes:40},null);
+  const rev=(await getDoc(doc(owner,legacyPath))).data().revision;
+  assert.ok(rev);
+  await assert.rejects(legacyApi.update({minutes:90},null),{code:'edit-conflict'});
+  await assert.rejects(legacyApi.delete(null),{code:'edit-conflict'});
+  await change.undo();
+  const saved=(await getDoc(doc(owner,legacyPath))).data();
+  recovered(saved,legacy);
+  assert.notEqual(saved.revision,rev);
+  await assert.rejects(legacyApi.update({minutes:90},rev),{code:'edit-conflict'});
+  await assert.rejects(legacyApi.update({minutes:90},null),{code:'edit-conflict'});
+  const current=(await getDoc(ticket(owner))).data();
+  await guestApi.doc('tickets/101').update({title:'Another editor'},current.revision);
+  await assert.rejects(ownerApi.doc('tickets/101').update({title:'Stale'},current.revision),{code:'edit-conflict'});
+  await assert.rejects(ownerApi.doc('tickets/101').delete(current.revision),{code:'edit-conflict'});
+  assert.equal((await getDoc(ticket(owner))).data().title,'Another editor');
+  const fullTicket={...validTicket,no:'103',createdOn:'2024-02-29',updatedOn:'2026-12-27',
+    statusSince:'2026-12-27',blocked:false,kendala:'',update:'checked',closed:false,team:'Internal'};
+  await ownerApi.doc('tickets/103').set(fullTicket);
+  const fullLog={...validEntry,reqTime:'23:59',ticket:'001',delayed:'',urgent:true,reqBy:'Example',
+    sp:1.5,appFix:'Maybe',notes:'',ts:Date.now()};
+  await ownerApi.doc('unplanned/full').set(fullLog);
+  const count=(await ownerApi.activityPage(null,200)).events.length;
+  for(const bad of [{title:'  '},{no:'101'},{status:'Unknown'},{title:'x'.repeat(501)},{blocked:'false'},
+    {createdOn:'2026-02-29'},{closed:true},{hidden:true}]){
+    await assertFails(ownerApi.doc('tickets/104').set({...fullTicket,no:'104',...bad}));
+  }
+  for(const bad of [{date:'2026-04-31'},{desc:' '},{by:'Unknown'},{type:'Unknown'},{minutes:0},
+    {minutes:-1},{minutes:2.5},{reqTime:'24:00'},{urgent:'yes'},{sp:1.1},{status:'Bad'},{unexpected:1}]){
+    await assertFails(ownerApi.doc('unplanned/bad').set({...fullLog,...bad}));
+  }
+  await assertFails(legacyApi.update({minutes:-5},saved.revision));
+  await assertFails(ownerApi.doc('tickets/103').update({no:'999'}));
+  await assertFails(guestApi.setLeave('Rani',['2026-02-29'],240));
+  assert.equal((await ownerApi.activityPage(null,200)).events.length,count);
+  console.log('PASS: stale edits and deletes, legacy first save, Undo revision, field and calendar validation');
   const dates=['2026-12-31','2027-01-04','2027-01-05'];
   const readDays=()=>Promise.all(dates.map(async date=>(await getDoc(doc(owner,'leave/William_'+date))).data()?.minutes||0));
   await guestApi.setLeave('William',dates.slice(0,1),240);
@@ -322,7 +373,7 @@ try {
   await assertFails(getDoc(teamRef(other)));
   await assertFails(getDoc(teamRef(account('unverified',email,false))));
   await assertFails(setDoc(doc(member,'accessRequests/first-login'),{...pending,email}));
-  await assertSucceeds(adapter(member).doc('tickets/test').update({title:'Outsource'}));
+  await assertSucceeds(adapter(member).doc('tickets/101').update({title:'Outsource'}));
   await assertSucceeds(getDocs(logs(member)));
   await assertFails(updateDoc(log(member),{minutes:33}));
   const promote={...decision('approved'),permissions:permissions('edit','edit',true)};

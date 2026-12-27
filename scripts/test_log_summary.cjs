@@ -159,6 +159,24 @@ async function run(){
     el('logf').requestSubmit();
     await new Promise(resolve=>setImmediate(resolve));
   }
+  const originalDoc=db.doc;
+  let expected;
+  db.doc=()=>({update:async (_,revision)=>{expected=revision;throw {code:'edit-conflict'}}});
+  await editMinutes();
+  assert.equal(expected,null);
+  assert.equal(el('logConflict').hidden,false);
+  assert.equal(el('l_min_30').checked,true);
+  assert.equal(el('undoTray').childElementCount,0);
+  w.confirm=()=>false;
+  el('logConflict').querySelector('button').click();
+  assert.equal(el('l_min_30').checked,true);
+  w.confirm=()=>true;
+  el('logConflict').querySelector('button').click();
+  assert.equal(el('l_min_60').checked,true);
+  assert.equal(el('logConflict').hidden,true);
+  el('cancelEdit').click();
+  db.doc=originalDoc;
+  console.log('PASS: conflict preserves unsaved work until confirmed reload');
   await editMinutes();
   const undo=el('undoTray').querySelector('button');
   assert.equal(undo.textContent,'Undo');

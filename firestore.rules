@@ -103,6 +103,65 @@ service cloud.firestore {
         && (existsAfter(path) ? getAfter(path).data == e.after : e.after == null);
     }
 
+    // Validate new or changed values. Untouched legacy fields survive partial edits.
+    function text(v, limit) {
+      return v is string && v.size() <= limit;
+    }
+
+    function day(v) {
+      return v is string && v.matches('[0-9]{4}-((01|03|05|07|08|10|12)-(0[1-9]|[12][0-9]|3[01])|(04|06|09|11)-(0[1-9]|[12][0-9]|30)|02-(0[1-9]|1[0-9]|2[0-9]))')
+        && (!v.matches('.*-02-29') || v.matches('([0-9]{2}(0[48]|[2468][048]|[13579][26])|(0[48]|[2468][048]|[13579][26])00)-02-29'));
+    }
+
+    function validTicket(id, d, keys, fresh) {
+      return keys.hasOnly(['revision','updatedAt','no','title','pic','team','status','blocked','kendala','update','closed','createdOn','updatedOn','statusSince'])
+        && (!fresh || (d.keys().hasAll(['no','title','pic','status']) && d.no == id && id.matches('[0-9]{1,32}')))
+        && (fresh || !keys.hasAny(['no','createdOn']))
+        && (!('title' in keys) || (text(d.title,500) && d.title.trim().size()>0))
+        && (!('pic' in keys) || (text(d.pic,120) && d.pic.trim().size()>0))
+        && (!('team' in keys) || text(d.team,120))
+        && (!('status' in keys) || d.status in ['Dev Queue','On Development','SIT','UAT Queue','UAT','Sign Off','Deploy Request','Deploy Approval','Review','Complete','Closed'])
+        && (!(keys.hasAny(['closed','status']) && 'closed' in d) || (d.closed is bool && d.closed == (d.status in ['Review','Complete','Closed'])))
+        && (!('blocked' in keys) || d.blocked is bool)
+        && (!('kendala' in keys) || text(d.kendala,10000))
+        && (!('update' in keys) || text(d.update,10000))
+        && (!('createdOn' in keys) || day(d.createdOn))
+        && (!('updatedOn' in keys) || day(d.updatedOn))
+        && (!('statusSince' in keys) || day(d.statusSince));
+    }
+
+    function validLog(d, keys, fresh) {
+      return keys.hasOnly(['revision','updatedAt','date','by','type','desc','minutes','ticket','reqBy','reqTime','urgent','status','delayed','sp','appFix','notes','ts','longOk'])
+        && (!fresh || d.keys().hasAll(['date','by','type','desc','minutes','status']))
+        && (!('date' in keys) || day(d.date))
+        && (!('by' in keys) || d.by in ['Pengky','William','Rani'])
+        && (!('type' in keys) || d.type in ['Data patching','Production case','Regulatory task','Other'])
+        && (!('desc' in keys) || (text(d.desc,10000) && d.desc.trim().size()>0))
+        && (!('minutes' in keys) || (d.minutes is int && d.minutes>0 && d.minutes<=525600))
+        && (!('longOk' in keys) || d.longOk is bool)
+        && (!('ticket' in keys) || d.ticket.matches('[0-9]{0,32}'))
+        && (!('delayed' in keys) || d.delayed.matches('[0-9]{0,32}'))
+        && (!('reqBy' in keys) || text(d.reqBy,250))
+        && (!('reqTime' in keys) || d.reqTime=='' || d.reqTime.matches('([01][0-9]|2[0-3]):[0-5][0-9]'))
+        && (!('urgent' in keys) || d.urgent is bool)
+        && (!('status' in keys) || d.status in ['Done','In progress'])
+        && (!('sp' in keys) || d.sp==null || (d.sp is number && d.sp>=0 && d.sp<=100000 && int(d.sp*2)==d.sp*2))
+        && (!('appFix' in keys) || d.appFix in ['','Yes','No','Maybe'])
+        && (!('notes' in keys) || text(d.notes,10000))
+        && (!('ts' in keys) || (fresh && d.ts is int && d.ts>=0));
+    }
+
+    function validPayload(e, eventId) {
+      let fresh = e.before == null;
+      let changed = e.after == null ? [] : (fresh ? e.after.keys().toSet() : e.after.diff(e.before).affectedKeys());
+      return e.after == null ? e.baseRevision == e.before.get('revision', null)
+        : e.after.revision == eventId && !('baseRevision' in e)
+          && ('undoOf' in e || 'restoredFrom' in e ||
+            (e.after.updatedAt == request.time && (e.kind == 'tickets'
+              ? validTicket(e.recordId,e.after,changed,fresh)
+              : validLog(e.after,changed,fresh))));
+    }
+
     // Ten seconds in the UI, plus five seconds for the commit round trip.
     function validUndo(e, head) {
       let source = get(/databases/$(database)/documents/activity/$(e.undoOf)).data;
@@ -110,7 +169,7 @@ service cloud.firestore {
         && source.uid == request.auth.uid && source.kind == e.kind && source.recordId == e.recordId
         && !('undoOf' in source) && !('restoredFrom' in source)
         && request.time <= source.at + duration.value(15, 's')
-        && source.before != null && source.before == e.after && source.after == e.before;
+        && source.before != null && e.after.diff(source.before).affectedKeys().hasOnly(['revision']) && source.after == e.before;
     }
 
     function validOrigin(e) {
@@ -125,18 +184,19 @@ service cloud.firestore {
 
     function exactSnapshot(e, source) {
       return source.kind == e.kind && source.recordId == e.recordId
-        && source.after == null && source.before == e.after;
+        && source.after == null && e.after.diff(source.before).affectedKeys().hasOnly(['revision']);
     }
 
     match /activity/{eventId} {
       allow read: if isReviewer();
       allow create: if workEditor(request.resource.data.kind)
-        && request.resource.data.keys().hasOnly(['kind','recordId','uid','email','at','before','after','restoredFrom','undoOf'])
+        && request.resource.data.keys().hasOnly(['kind','recordId','uid','email','at','before','after','restoredFrom','undoOf','baseRevision'])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.email == signedInEmail()
         && request.resource.data.at == request.time
         && matchesChange(eventId, request.resource.data)
-        && validOrigin(request.resource.data);
+        && validOrigin(request.resource.data)
+        && validPayload(request.resource.data, eventId);
     }
 
     match /{kind}/{id}/audit/head {
@@ -164,7 +224,7 @@ service cloud.firestore {
       allow create, update: if can('unplanned', ['edit'])
         && request.resource.data.keys().hasOnly(['person', 'date', 'minutes'])
         && request.resource.data.person in ['Pengky', 'William', 'Rani']
-        && request.resource.data.date.matches('[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])')
+        && day(request.resource.data.date)
         && request.resource.data.minutes in [240, 480]
         && id == request.resource.data.person + '_' + request.resource.data.date;
     }
