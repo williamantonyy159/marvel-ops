@@ -165,6 +165,35 @@ try {
   }
   await assertSucceeds(approve(permissions('view','view')));
   await assertFails(deleteDoc(ticket(applicant)));
+  {
+  const sample={ticket:'101',author:'Sam',kind:'comment',body:'Can you review?',mention:'Rani',reply:''};
+  await assertFails(guestApi.addNote(sample));
+  await assertSucceeds(approve(permissions('edit','none')));
+  const note=await guestApi.addNote(sample);
+  await guestApi.addNote({...sample,reply:note});
+  await assertFails(guestApi.addNote({...sample,ticket:'404'}));
+  await assertFails(guestApi.addNote({...sample,reply:'not-valid'}));
+  await assertFails(guestApi.addNote({ticket:'101',author:'Sam',kind:'dependency',body:'Blocked',target:'101'}));
+  const task=await guestApi.addNote({kind:'task',ticket:'101',body:'Check',author:'Sam',done:false,due:'2027-01-05',repeat:7});
+  const rows=await firstSnapshot((next,error)=>guestApi.watchBoardWork('ticket','101',next,error));
+  assert.equal(rows.length,3);
+  const beforeTask=rows.find(x=>x.id===task);
+  await guestApi.changeTask(beforeTask,{due:'2027-01-12',done:false},'Sam');
+  await assert.rejects(guestApi.changeTask(beforeTask,{done:true},'Sam'));
+  await assertFails(updateDoc(doc(applicant,'boardNotes/'+note),{body:'Altered'}));
+  await assertFails(setDoc(doc(applicant,'boardEditors/other'),{ticket:'101',author:'Sam',at:serverTimestamp()}));
+  await guestApi.presence('101','Sam');
+  await guestApi.presence(null);
+  const file=await guestApi.addNote({ticket:'101',kind:'file',body:'test.png',author:'Sam'},'aGVsbG8=');
+  assert.equal(await guestApi.attachment(file),'aGVsbG8=');
+  await assertFails(guestApi.addNote({ticket:'101',kind:'file',body:'test.png',author:'Sam'},'a'.repeat(174765)));
+  await assertSucceeds(approve(permissions('none','edit')));
+  await assertFails(guestApi.attachment(file));
+  await assertFails(getDocs(collection(applicant,'boardNotes')));
+  await assertFails(guestApi.addNote(sample));
+  console.log('PASS: ticket notes, replies, file boundaries, recurrence, presence and revocation');
+  }
+
   await assertSucceeds(approve(permissions('edit','edit',true)));
   const draftPlan={name:'January',goal:'Billing',start:'2027-01-04',end:'2027-01-15',version:0};
   const planned=Array.from({length:32},(_,i)=>({ticket:String(101+i),estimate:120,actual:null}));

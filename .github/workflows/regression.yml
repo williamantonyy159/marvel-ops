@@ -76,13 +76,6 @@ jobs:
           set -euo pipefail
           endpoint="repos/$GITHUB_REPOSITORY/pages"
           mode=$(gh api "$endpoint" --jq .build_type)
-          if [[ "$mode" == legacy ]]; then
-            if gh api -X PUT "$endpoint" -f build_type=workflow --silent; then
-              mode=$(gh api "$endpoint" --jq .build_type)
-            else
-              echo "::warning::Pages still uses branch publishing. Select GitHub Actions in Pages settings to enforce the gate."
-            fi
-          fi
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
       - name: Verify branch deployment while migration is pending
         if: steps.source.outputs.mode == 'legacy'

@@ -251,6 +251,60 @@ service cloud.firestore {
         && recorded(kind, id);
     }
 
+    // Shared ticket work inherits board access, independently of log access.
+    function boardRead(){return can('board',['view','edit']);}
+    function boardEdit(){return can('board',['edit']);}
+    function knownTicket(id){
+      return text(id,128) && id.matches('[^/]+') &&
+        exists(/databases/$(database)/documents/tickets/$(id));
+    }
+    function validNote(d,id){
+      return d.uid==request.auth.uid && d.at==request.time && knownTicket(d.ticket)
+        && text(d.author,100) && text(d.body,2000) && d.body.trim().size()>0
+        && d.keys().hasOnly(['uid','ticket','author','at','body','kind','mention','reply','target','done','due','repeat'])
+        && (
+          (d.kind=='comment' && (d.mention=='' || memberKey(d.mention))
+            && (d.reply=='' || (d.reply.matches('[a-zA-Z0-9]{20}') &&
+              get(/databases/$(database)/documents/boardNotes/$(d.reply)).data.ticket==d.ticket &&
+              get(/databases/$(database)/documents/boardNotes/$(d.reply)).data.kind=='comment')))
+          || (d.kind=='task' && d.done==false && d.repeat in [0,1,7,14,28]
+            && ((d.due=='' && d.repeat==0) || day(d.due)))
+          || (d.kind=='dependency' && d.target!=d.ticket && knownTicket(d.target)
+            && id=='edge_'+d.ticket+'_'+d.target)
+          || (d.kind=='file' && getAfter(/databases/$(database)/documents/boardFiles/$(id)).data.uid==request.auth.uid)
+        );
+    }
+    match /boardNotes/{id}{
+      allow read: if boardRead();
+      allow create: if boardEdit() && validNote(request.resource.data,id)
+        && (request.resource.data.kind=='dependency'||id.matches('[a-zA-Z0-9]{20}'))
+        && request.resource.data.keys().size()==(
+          request.resource.data.kind=='task'?9:request.resource.data.kind=='comment'?8:
+          request.resource.data.kind=='dependency'?7:6);
+      allow update: if boardEdit() && resource.data.kind=='task' && knownTicket(resource.data.ticket)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done','due','at','uid','author'])
+        && request.resource.data.uid==request.auth.uid && request.resource.data.at==request.time
+        && text(request.resource.data.author,100) && request.resource.data.done is bool
+        && (request.resource.data.due==resource.data.due ||
+          (resource.data.repeat>0 && day(request.resource.data.due)));
+      allow delete: if boardEdit() && resource.data.kind in ['task','dependency'];
+    }
+    match /boardFiles/{id}{
+      allow get: if boardRead();
+      allow create: if boardEdit() && request.resource.data.keys().hasOnly(['uid','data'])
+        && request.resource.data.uid==request.auth.uid && text(request.resource.data.data,174764)
+        && getAfter(/databases/$(database)/documents/boardNotes/$(id)).data.kind=='file'
+        && getAfter(/databases/$(database)/documents/boardNotes/$(id)).data.uid==request.auth.uid;
+    }
+    match /boardEditors/{id}{
+      allow read: if boardRead();
+      allow create,update: if boardEdit() && id==request.auth.uid
+        && request.resource.data.keys().hasOnly(['ticket','at','author'])
+        && request.resource.data.at==request.time && text(request.resource.data.author,100)
+        && knownTicket(request.resource.data.ticket);
+      allow delete: if boardEdit() && id==request.auth.uid;
+    }
+
     match /tickets/{ticketId} {
       allow read: if can('board', ['view', 'edit']);
       allow write: if can('board', ['edit']) && recorded('tickets', ticketId);

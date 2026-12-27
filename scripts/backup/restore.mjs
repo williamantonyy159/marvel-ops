@@ -4,9 +4,10 @@ import {createPublicKey,randomUUID} from 'node:crypto'
 import {isDeepStrictEqual} from 'node:util'
 import {check,digest,open,request} from './snapshot.mjs'
 
-export async function drill(data) {
+export async function drill(data,port=8184) {
+  check(port===8181||port===8184,'Invalid local emulator port')
   const db='projects/demo-marvel-dr/databases/drill-'+randomUUID()+'/documents'
-  const post=async (method,body)=>(await request('http://127.0.0.1:8184/v1/'+db+':'+method,{
+  const post=async (method,body)=>(await request('http://127.0.0.1:'+port+'/v1/'+db+':'+method,{
     method:'POST',headers:{Authorization:'Bearer owner','Content-Type':'application/json'},
     body:JSON.stringify(body)
   })).json()

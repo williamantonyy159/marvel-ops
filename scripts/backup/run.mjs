@@ -1,3 +1,4 @@
+import {audit} from './integrity.mjs'
 import {check, digest, reader, snapshot, seal} from './snapshot.mjs'
 import {drive, oauth, verifyFolder, upload, cleanup} from './drive.mjs'
 
@@ -11,6 +12,9 @@ async function main() {
   const api=drive(access_token)
   const quota=await verifyFolder(api,config)
   const data=await snapshot(reader(process.env.READ_TOKEN))
+  const findings=audit(data)
+  console.log('Reconciliation counts',JSON.stringify(findings))
+  if(Object.values(findings).some(Boolean)) console.log('::warning::Review reconciliation counts. Missing links may refer to external or deleted tickets.')
   const bytes=seal(data,publicKey)
   check(bytes.length<=20000000 && Number(quota.limit)-Number(quota.usage)>bytes.length*2,'Review Drive capacity')
   const now=Date.parse(data.readTime)

@@ -19,6 +19,7 @@ trap stop_emulator EXIT
 for attempt in {1..60}; do
   if curl -s --max-time 1 http://127.0.0.1:8181/ >/dev/null; then
     npm run test:firestore
+    node scripts/backup/drill-test.mjs
     exit 0
   fi
   kill -0 "$emulator" 2>/dev/null || break

@@ -33,6 +33,7 @@ test('single read time, pagination, orphan head, empty and legacy collections, e
   delete legacy.counts.sprints
   delete legacy.counts.sprintItems
   delete legacy.counts.members
+  for(const group of ["boardNotes","boardFiles","boardEditors"])delete legacy.counts[group]
   validate(legacy)
   data.documents.push({path:'members/directory',fields:{version:{integerValue:'1'}}})
   assert.throws(()=>validate(data),/count mismatch/)

@@ -141,6 +141,46 @@
     }
 
     const db = {
+      watchBoardWork(kind, value, next, error) {
+        let q=firestore.collection(kind==='presence'?'boardEditors':'boardNotes');
+        if(kind==='inbox')q=q.where('mention','==',value);
+        else if(kind==='graph')q=q.where('kind','in',['task','dependency']);
+        else q=q.where('ticket','==',value);
+        return listen(q,snap=>next(snap.docs.map(d=>({...d.data(),id:d.id,at:d.data().at.toMillis()}))),error);
+      },
+      async boardWork(){
+        const s=await firestore.collection('boardNotes').where('kind','in',['task','dependency']).get({source:'server'});
+        return s.docs.map(d=>({...d.data(),id:d.id}));
+      },
+      async presence(ticket,author){
+        const ref=firestore.collection('boardEditors').doc(fbAuth.currentUser.uid);
+        if(!ticket)return ref.delete();
+        return ref.set({ticket,author,at:sdk.firestore.FieldValue.serverTimestamp()});
+      },
+      async addNote(note, data){
+        const ref=firestore.collection('boardNotes').doc(...(note.kind==='dependency'?['edge_'+note.ticket+'_'+note.target]:[]));
+        const uid=fbAuth.currentUser.uid;
+        const batch=firestore.batch();
+        if(data)batch.set(firestore.collection('boardFiles').doc(ref.id),{uid,data});
+        batch.set(ref,{...note,uid,at:sdk.firestore.FieldValue.serverTimestamp()});
+        await batch.commit();
+        return ref.id;
+      },
+      async attachment(id){
+        const file=await firestore.collection('boardFiles').doc(id).get({source:'server'});
+        return file.data().data;
+      },
+      async changeTask(old, patch, author){
+        const ref=firestore.collection('boardNotes').doc(old.id);
+        const uid=fbAuth.currentUser.uid;
+        await firestore.runTransaction(async tx=>{
+          const doc=await tx.get(ref);
+          if(!doc.exists||doc.data().at.toMillis()!==old.at)throw new Error('Record changed');
+          if(!patch)tx.delete(ref);
+          else tx.update(ref,{...patch,author,uid,at:sdk.firestore.FieldValue.serverTimestamp()});
+        });
+      },
+
       accessVersion: 2,
       watchMembers(next, error) {
         return listen(firestore.doc('members/directory'), snap => next(snap.data() || {version:0, entries:{}}), error);
