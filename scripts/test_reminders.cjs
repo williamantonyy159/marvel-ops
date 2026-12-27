@@ -54,7 +54,7 @@ async function run(){
   w.eval(readFileSync(__dirname+'/../workspace.js','utf8'));
   w.eval(require('node:fs').readFileSync(__dirname+'/../productivity.js','utf8'));
   w.eval(require('node:fs').readFileSync(__dirname+'/../planner.js','utf8'));
-  w.eval([...w.document.scripts].at(-1).textContent);
+  require('./load-app.cjs')(w);
   login('william');
   assert.deepEqual(rows(),['6']);
   assert.ok(el('checkIns').open);

@@ -78,7 +78,7 @@ async function run(){
   w.eval(read('workspace.js'));
   w.eval(require('node:fs').readFileSync(__dirname+'/../productivity.js','utf8'));
   w.eval(require('node:fs').readFileSync(__dirname+'/../planner.js','utf8'));
-  w.eval([...w.document.scripts].at(-1).textContent);
+  require('./load-app.cjs')(w);
   await testDailyViews();
   await testApprovals();
   w.localStorage.setItem('mops.range',JSON.stringify({p:'custom',f:'2025-02-01',t:'2025-02-02'}));

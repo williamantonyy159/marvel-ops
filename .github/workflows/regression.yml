@@ -2,12 +2,15 @@ name: Marvel Ops regression
 
 on:
   pull_request:
+  push:
+    branches: [main, 'engineering/**']
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: regression-${{ github.event.pull_request.number }}
+  group: regression-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -25,6 +28,11 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: UI, reports, exports and backup tests
         run: npm test
+      - run: npm run test:engineering
+      - name: Test packaged site in desktop and mobile Chrome
+        run: |
+          node scripts/package_site.mjs "$RUNNER_TEMP/site"
+          SITE_DIR="$RUNNER_TEMP/site" npm run test:browser
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -36,3 +44,29 @@ jobs:
           jar="$RUNNER_TEMP/cloud-firestore-emulator-v1.23.0.jar"
           curl --fail --location --retry 3 --output "$jar" "https://storage.googleapis.com/firebase-preview-drop/${jar##*/}"
           bash scripts/test_emulator.sh "$jar"
+
+      - name: Package tested site
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/site
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+      contents: read
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - name: Refuse superseded commits
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+      - uses: actions/deploy-pages@v4
+        id: publish

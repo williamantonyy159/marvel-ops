@@ -15,7 +15,7 @@ on:
 
 permissions:
   contents: write # commit holidays.js
-  pages: write # ask GitHub Pages to publish it
+  actions: write # dispatch gated release
 
 concurrency: update-holidays
 
@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
       - name: Download the calendar
         run: >
           curl -fsSL --retry 4 --retry-delay 10 --retry-all-errors --max-time 60 -o "$RUNNER_TEMP/calendar.ics"
@@ -49,6 +49,6 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'Update public holiday dates' holidays.js
           git push origin HEAD:main
-          # a push made by a workflow does not start a Pages build, so ask for one
-          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
-          echo "::notice title=Published::New holiday dates are on their way to the live site"
+          # GITHUB_TOKEN pushes do not trigger push workflows.
+          gh workflow run regression.yml --ref main
+          echo "::notice title=Holiday dates committed::Queued regression checks before publication"
