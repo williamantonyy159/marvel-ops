@@ -30,11 +30,18 @@ test('single read time, pagination, orphan head, empty and legacy collections, e
   const data=await snapshot(fake())
   assert.equal(data.documents.length,255)
   const legacy=structuredClone(data)
+  delete legacy.counts.sprints
+  delete legacy.counts.sprintItems
   delete legacy.counts.members
   validate(legacy)
   data.documents.push({path:'members/directory',fields:{version:{integerValue:'1'}}})
   assert.throws(()=>validate(data),/count mismatch/)
   data.counts.members=1
+  data.documents.push({path:'sprintItems/plan_1',fields:{sprint:{stringValue:'plan'}}})
+  data.counts.sprintItems=1
+  assert.throws(()=>validate(data),/Missing sprint/)
+  data.documents.push({path:'sprints/plan',fields:{version:{integerValue:'1'}}})
+  data.counts.sprints=1
   const key=generateKeyPairSync('rsa',{modulusLength:3072})
   const bytes=seal(data,key.publicKey)
   assert.deepEqual(open(bytes,key.privateKey),data)

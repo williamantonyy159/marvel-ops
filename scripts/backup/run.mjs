@@ -25,7 +25,7 @@ main().catch(e=>{
   // Never log OAuth responses, document content or upload session URLs.
   const safe = ['Review Drive capacity','Expected private backup folders','Unexpected Drive owner',
     'Review snapshot size or empty core collections','Review root collection inventory','Manifest count mismatch',
-    'Missing audit target','Restore drill required','Upload verification failed']
+    'Missing audit target','Missing sprint','Restore drill required','Upload verification failed']
   console.error(safe.includes(e.message) || /^Request failed at [a-z.]+ \(HTTP \d+\)$/.test(e.message)
     ? e.message : 'Backup failed. Check configuration, OAuth, read permissions and Drive access.')
   process.exitCode=1
