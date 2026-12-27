@@ -65,6 +65,9 @@ try {
     await q('#logList tr.e').first().waitFor();
     await q('#tabPulse').click();
     await q('#pgrid .panel').first().waitFor();
+    // A document can finish loading while a late asset (e.g. favicon) is
+    // still being fetched through the route. Drain handlers before closing.
+    await page.unrouteAll({behavior:'wait'});
     const stats=await page.evaluate(()=>window.MarvelDiagnostics.snapshot());
     assert.ok(stats.some(e=>e.kind==='boot'));
     assert.deepEqual(stats.filter(e=>['script','promise','listener','asset','access'].includes(e.kind)),[]);
