@@ -104,6 +104,7 @@ Open `http://localhost:5173` and verify these checks:
    - `index.html`
    - `workspace.js` and `workspace.css`
    - `productivity.js` and `productivity.css`
+   - `planner.js` and `planner.css`
    - `sprint.js` and `holidays.js`
    - `firebaseDb.js`
    - `exporter.js`
@@ -192,3 +193,11 @@ Release `index.html`, `firebaseDb.js` and `sprint.js` together. Check **Firestor
 The first report reads all ticket events. Subsequent refreshes use the latest server timestamp inclusively, deduplicating by event ID. The checkpoint advances after all pages arrive. If the composite index is building, a failed precondition on page one retries without the kind filter and keeps the time boundary. Checkpoints live only in the current authorized session. Reload after any out-of-band database restore or historical backfill.
 
 As a reviewer, compare deliveries and cycle times for the same dates before and after a refresh. Verify that the Activity tab still includes work logs. The emulator checks query results but does not enforce production composite indexes.
+
+## Shared sprint plans
+
+Deploy the sprint-aware backup and restore scripts and verify the new Firestore rules before enabling the planner. Publish `index.html`, `planner.js`, `planner.css` and `firebaseDb.js` together. No existing ticket or work log migration is required. The original board remains usable if the planner cannot read the new collections.
+
+- `sprints/{id}` stores the sprint name, goal, dates, version and server timestamp. `sprintItems/{sprintId}_{ticketId}` stores a ticket reference, estimated minutes and nullable actual minutes. Each save checks the prior version and advances it atomically with scope changes.
+- Board viewers and editors can read both collections. Editors can change plans and remove commitments. Removing a commitment removes its sprint-specific hours. These documents use version checks and backups, separate from ticket Activity and Undo. No additional work log or leave permissions are granted.
+- Verify plan creation, a simultaneous edit conflict and viewer access. Check the first backup after creating a sprint and run the isolated restore drill. Keep the updated backup tools if rolling back the UI because the new collections remain present.

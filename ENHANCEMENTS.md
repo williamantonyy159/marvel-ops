@@ -11,6 +11,28 @@
 | Later | Automated reminders | Implemented. Board editors receive in-app check-in reminders and can opt into desktop alerts while the app is open. |
 | Later | Weekly management summary | Implemented on demand. In Pulse choose This week or Last week and select Copy management summary. |
 
+## Sprint planner
+
+On **Sprint board**, expand **Sprint planner**. Board viewers can inspect shared plans. Board editors can create and change them. A new sprint defaults to two weeks. Choose inclusive dates of up to 366 days, give the sprint a name and optional goal, then add active tickets. Each ticket needs a positive estimate. A ticket can appear in another sprint for carryover. Enter only the effort for that sprint.
+
+**Save sprint** records the dates, scope and hours together. **Refresh** reloads the plan and ticket statuses. Switching plans or refreshing prompts before discarding edits. If another editor saved first, copy your changes before refreshing. Ordinary ticket and work log draft recovery does not cover this form.
+
+### Comparing effort
+
+Enter cumulative **Actual** hours manually for each committed ticket. The work timer and unplanned entries are separate. Zero means zero hours reported. Blank means no report yet. The total difference subtracts estimates only for tickets with actuals. A positive value means those tickets took longer than estimated. Decimal hours are rounded to whole minutes.
+
+### Burndown
+
+The solid line tracks the sum of estimates for unfinished tickets through today or sprint end, whichever comes first. The dashed line distributes estimates across working days. Expand **Daily values** for the table. Completing a ticket removes its whole estimate. Entering hours alone does not burn scope.
+
+The chart reconstructs the current scope using the dates tickets entered their current Complete or Closed stage. Moving from Complete to Closed can shift the date. Reopened tickets return to outstanding work. Tickets with missing completion dates or missing records remain outstanding. Changing scope or estimates redraws earlier points. This chart cannot reproduce earlier daily snapshots.
+
+### Capacity forecast
+
+The forecast needs board and work log access. It uses internal team hours for the full sprint, adjusted for roster periods, configured holidays and leave. Only tickets assigned to internal team members contribute to the commitment comparison. The forecast shows excluded estimates separately. It does not account for overlapping sprint plans.
+
+The default reserve equals counted unplanned minutes per working day over the 28 calendar days before sprint start or today, whichever is earlier, multiplied by sprint working days. Sparse logs can understate interruptions. Without usable history, enter a reserve manually. The preview affects only this view. A reserve of zero models no interruptions. Clear the input to return to the historical average.
+
 ## Draft recovery
 
 Editors can use **Resume new entry** or **Resume new ticket** after reloading. To recover an edit, reopen the same record and select **Restore** before typing. Each account has one new draft of each kind and a separate draft for each edited record. Typing in that form replaces the previous local draft. If the saved revision has changed, **View draft** shows the old values for copying. Saving a record, selecting **Discard draft**, or explicitly canceling a work log edit clears its draft.

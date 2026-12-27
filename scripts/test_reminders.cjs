@@ -53,6 +53,7 @@ const rows=()=>[...el('reminderRows').children].map(el=>el.dataset.ticket);
 async function run(){
   w.eval(readFileSync(__dirname+'/../workspace.js','utf8'));
   w.eval(require('node:fs').readFileSync(__dirname+'/../productivity.js','utf8'));
+  w.eval(require('node:fs').readFileSync(__dirname+'/../planner.js','utf8'));
   w.eval([...w.document.scripts].at(-1).textContent);
   login('william');
   assert.deepEqual(rows(),['6']);

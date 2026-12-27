@@ -76,6 +76,7 @@ label[for=l_st_1]::before{--ic:var(--i-cdash)}
 </style>
 <link rel="stylesheet" href="workspace.css?v=1">
 <link rel="stylesheet" href="productivity.css?v=1">
+<link rel="stylesheet" href="planner.css?v=1">
 </head>
 <body>
 
@@ -306,6 +307,50 @@ details.closed summary{min-height:40px;display:flex;align-items:center;cursor:po
       <div id="insightBody"></div>
     </div>
   </section>
+  <details id="planner" hidden>
+    <summary>Sprint planner</summary>
+    <div class="planTop">
+      <select class="in" id="planSelect" aria-label="Choose sprint"></select>
+      <button type="button" class="btn" id="planReload">Refresh</button>
+      <button type="button" class="btn" id="planNew" hidden>New sprint</button>
+    </div>
+    <p id="planStatus" role="status"></p>
+    <form id="forecastScenario" hidden></form>
+    <form id="planForm" hidden>
+      <fieldset id="planFields">
+        <legend>Sprint commitment</legend>
+        <div class="planDates">
+          <label>Name<input class="in" id="planName" maxlength="100" required></label>
+          <label>Start<input class="in" type="date" id="planStart" min="1000-01-01" max="9999-12-31" required></label>
+          <label>End<input class="in" type="date" id="planEnd" min="1000-01-01" max="9999-12-31" required></label>
+        </div>
+        <label>Goal<input class="in" id="planGoal" maxlength="500" placeholder="What should this sprint deliver?"></label>
+        <div class="planTop" id="planAddBar" hidden>
+          <select class="in" id="planPick" aria-label="Active ticket to commit"></select>
+          <button type="button" class="btn" id="planAdd">Add ticket</button>
+        </div>
+        <p id="scopeEmpty">No tickets committed.</p>
+        <div class="planScroll"><table class="tb" aria-label="Sprint hours by ticket">
+          <thead><tr><th>Ticket</th><th>Estimate (h)</th><th>Actual (h)</th><th class="n">Difference (h)</th><th></th></tr></thead>
+          <tbody id="planRows"></tbody>
+        </table></div>
+        <p class="muted">Enter cumulative planned-work hours. Leave actuals blank until reported. Hours are stored to the nearest minute.</p>
+      </fieldset>
+      <button class="btn pri" id="planSave" type="submit">Save sprint</button>
+      <div id="planSummary" class="sprintMetrics"></div>
+      <div class="planReports">
+        <section><h3>Burndown</h3><div id="planChart"></div></section>
+        <section id="planForecast" hidden>
+          <h3>Capacity forecast</h3>
+          <label>Unplanned reserve for this sprint (hours)
+            <input class="in" id="planReserve" form="forecastScenario" type="number" min="0" step="0.01" placeholder="Use recent average">
+          </label>
+          <small>Preview only. Clear to return to the recent average.</small>
+          <div id="planCapacity" role="status"></div>
+        </section>
+      </div>
+    </form>
+  </details>
   <div id="boardTools" hidden>
     <button type="button" id="compactBoard" class="chip" aria-pressed="false">Compact board</button>
     <button type="button" id="bulkOpen" class="btn" aria-haspopup="dialog" hidden>Bulk edit</button>
@@ -983,12 +1028,13 @@ main{padding-top:6px}
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="vendor/xlsx.full.min.js"></script>
 <script src="config.js"></script>
-<script id="firebaseAdapter" src="firebaseDb.js?v=workspace1"></script>
+<script id="firebaseAdapter" src="firebaseDb.js?v=planner1"></script>
 <script src="exporter.js?v=members1"></script>
 <script src="holidays.js"></script>
 <script src="sprint.js?v=p0v1"></script>
 <script src="workspace.js?v=1"></script>
 <script src="productivity.js?v=1"></script>
+<script src="planner.js?v=1"></script>
 <script>
 {
 const CFG=window.MARVEL_OPS_CONFIG||{};
@@ -1497,6 +1543,7 @@ function syncNav(){
 function render(){
   workspace?.sync();
   toolsUI?.sync();
+  plannerUI?.sync();
   if(view!=='board'||!canBoard)stopArchive();
   if(sprint&&!canReport())resetSprint();
   if(view!=='pulse'||!canBoard||!canLog||!logReady)stopDelayed();
@@ -1770,7 +1817,7 @@ const typeTip=E=>typeParts(E).filter(p=>p.m).map(p=>p.t.n+': '+H(p.m)).join('\n'
 const bars=(E,max,trk)=>`<span class="bars${trk?' trk':''}">${typeParts(E).filter(p=>p.m).map(p=>`<i style="width:${p.m/max*100}%;background:var(${p.t.v})"></i>`).join('')}</span>`;
 // A person/date has a single shared leave record, even after overlapping edits.
 let leave=[],leaveState='loading';
-function capacity(from,to){
+function capacity(from,to,leaveRows=leave){
   const people=[];
   for(const p of PEOPLE){
     let base=0,off=0,internal=false;
@@ -1783,7 +1830,7 @@ function capacity(from,to){
       base+=workdaysFrom(start,end)*x.minutes;
     }
     if(!internal)continue;
-    for(const l of leave){
+    for(const l of leaveRows){
       if(l.person!==p.id||l.date<from||l.date>to||ymd(pd(l.date))!==l.date||!isWork(l.date))continue;
       const x=effective(p,l.date);
       if(x?.active&&x.team==='Internal')off+=l.minutes*x.minutes/DAY;
@@ -1882,7 +1929,7 @@ $('leaveForm').addEventListener('submit',async e=>{
 });
 
 function periodFacts(){
-  const A=inRange(rFrom,rTo),L=counted(A),min=sum(L),wd=workdaysFrom(rFrom,rTo),cap=capacity(rFrom,rTo,wd).total;
+  const A=inRange(rFrom,rTo),L=counted(A),min=sum(L),wd=workdaysFrom(rFrom,rTo),cap=capacity(rFrom,rTo).total;
   const pr=prevRange(),first=firstLog||logs.reduce((a,l)=>l.date&&l.date<a?l.date:a,'9999');let prev=null;
   if(pr&&first<=pr[0]){const P=counted(inRange(...pr));prev={span:dspan(...pr),L:P,min:sum(P),wd:workdaysFrom(...pr)}}
   return{A,L,min,wd,cap,prev,long:A.filter(longQ)}}
@@ -2491,7 +2538,7 @@ const heatLv=(v,mx)=>Math.min(4,Math.max(1,Math.ceil(v/mx*4)));
 const heat=lv=>`background:var(--h${lv});color:var(--hi${lv})`;
 const ramp=w=>`<div class="ramp">Fewer ${w} <i class="z"></i>${[1,2,3,4].map(i=>`<i style="background:var(--h${i})"></i>`).join('')} More</div>`;
 function peopleHeat(L,wd){
-  const available=new Map(capacity(rFrom,rTo,wd).people.map(p=>[p.name,p.available]));
+  const available=new Map(capacity(rFrom,rTo).people.map(p=>[p.name,p.available]));
   const names=[...new Set([...available.keys(),...L.map(l=>l.by).filter(Boolean)])];
   if(!names.length)return '<p>No members in this period.</p>';
   const rows=names.map(p=>{const E=L.filter(l=>l.by===p);return{p,E,m:sum(E),parts:typeParts(E)}}).sort((a,b)=>b.m-a.m),mx=Math.max(1,...rows.flatMap(r=>r.parts.map(x=>x.m))),tot=sum(L);
@@ -2819,6 +2866,7 @@ function loadFreshAdapter(){
 
 function teardownSubs(){
   toolsUI?.reset();
+  plannerUI?.reset();
   workspace?.reset();
   boardSession=null;archiveLimit=25;archiveFilter='';pic='';
   stopArchive();stopDelayed();
@@ -3328,6 +3376,10 @@ function useShortcut(e){
     });
   }
 }
+const plannerUI=window.SprintPlanner?.mount({
+  $,esc,today,shift,isWork,H,capacity,holidayNote,longQ,ticketRow,
+  state:()=>({board:canBoard,edit:canEditBoard(),canLog,logReady,tickets,db})
+});
 const toolsUI=window.MarvelProductivity?.({
   $,esc,LS,today,openT,openForm,getMin,offerUndo,person,ARCH,toast,
   state:()=>({uid:auth?.currentUser()?.uid,project:CFG.firebaseConfig?.projectId,db,

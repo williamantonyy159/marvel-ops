@@ -83,3 +83,27 @@ async function testRefresh(){
   console.log('PASS: incremental history matches fresh history across ties, failure, delete, restore, undo and cancellation');
 }
 testRefresh().catch(err=>{console.error(err);process.exitCode=1});
+
+{
+  const {dates,metrics,forecast}=require('../planner.js');
+  assert.deepEqual(dates('2027-02-29','2027-03-01'),[]);
+  assert.equal(dates('2028-01-01','2028-12-31').length,366);
+  assert.deepEqual(dates('2027-01-02','2027-01-01'),[]);
+  const days=dates('2027-01-08','2027-01-12');
+  const m=metrics([
+    {estimate:60,actual:90,status:'Complete',statusSince:'2027-01-08'},
+    {estimate:120,actual:null,status:'SIT'},
+    {estimate:30,actual:0,status:'Closed',statusSince:'2027-01-11'},
+    {estimate:90,actual:null,status:'Closed'}
+  ],days,d=>!['2027-01-09','2027-01-10','2027-01-12'].includes(d),'2027-01-11');
+  assert.deepEqual(m.series.map(p=>p.remaining),[240,240,240,210,null]);
+  assert.deepEqual(m.series.map(p=>p.ideal),[150,150,150,0,0]);
+  assert.deepEqual([m.actual,m.estimate,m.reported,m.difference,m.unknown],[90,300,2,0,1]);
+  const inputs={available:2400,days:5,committed:2300,history:20,
+    logs:[{minutes:480},{minutes:520}],excluded:l=>l.minutes>480};
+  assert.deepEqual(forecast(inputs),{rate:24,interruptions:120,budget:2280,margin:-20});
+  assert.equal(forecast({...inputs,logs:[]}).budget,null);
+  assert.equal(forecast({...inputs,reserve:0}).budget,2400);
+  assert.equal(forecast({...inputs,reserve:3000}).budget,0);
+  console.log('PASS: sprint calendar, scope, burndown, missing actuals and capacity scenarios');
+}

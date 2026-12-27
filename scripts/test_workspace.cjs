@@ -75,6 +75,7 @@ async function run(){
   w.localStorage.setItem('mops.range',JSON.stringify({p:'custom',f:'2025-02-01',t:'2025-02-02'}));
   w.eval(read('workspace.js'));
   w.eval(require('node:fs').readFileSync(__dirname+'/../productivity.js','utf8'));
+  w.eval(require('node:fs').readFileSync(__dirname+'/../planner.js','utf8'));
   w.eval([...w.document.scripts].at(-1).textContent);
   login('edit','view');
   click('[data-insight=mine]');
@@ -144,7 +145,7 @@ async function run(){
   assert.ok(!el('globalSearch').open);
   console.log('PASS: personal totals, workday delays, workload drill-down, scoped search, timeline and sign-out');
 }
-run().then(testProductivity).finally(()=>w.close());
+run().then(testProductivity).then(testPlanner).finally(()=>w.close());
 async function testProductivity(){
   w.confirm=()=>true;
   w.CSS={escape:String};
@@ -286,4 +287,70 @@ async function testProductivity(){
   assert.ok(!Object.values(w.localStorage).some(v=>v.includes('Expiring draft')));
   console.log('PASS: draft expiration and partial minute rounding');
   console.log('PASS: visible selection, cancellation, revision errors, partial success, undo and permissions');
+}
+
+async function testPlanner(){
+  let plan,items,reads=0;
+  const fill=(node,value)=>{
+    node.value=value;
+    node.dispatchEvent(new w.Event('input',{bubbles:true}));
+  };
+  db.listSprints=async()=>plan?[plan]:[];
+  db.readSprint=async()=>items;
+  db.saveSprint=async(draft,rows)=>{
+    plan={...draft,id:'test',version:draft.version+1};
+    items=rows;
+    return plan;
+  };
+  db.planningInputs=async()=>{
+    reads++;
+    return {logs:[{minutes:240}],leave:[{person:'Rani',date:'2027-01-12',minutes:240}]};
+  };
+  const expand=async()=>{
+    el('planner').open=true;
+    el('planner').dispatchEvent(new w.Event('toggle'));
+    await wait();
+  };
+  w.location.hash='board';
+  login('edit','view');
+  await expand();
+  fill(el('planName'),'Release');
+  fill(el('planGoal'),'Ship billing');
+  fill(el('planStart'),'2027-01-11');
+  fill(el('planEnd'),'2027-01-15');
+  el('planPick').value='1';
+  el('planAdd').click();
+  fill(one('[data-hours=estimate]'),'8.5');
+  fill(one('[data-hours=actual]'),'9');
+  assert.equal(one('[data-variance]').textContent,'+0.5h');
+  assert.ok(one('#planChart svg'));
+  await new Promise(resolve=>setTimeout(resolve,350));
+  assert.match(el('planCapacity').textContent,/116h/);
+  fill(el('planReserve'),'16');
+  assert.match(el('planCapacity').textContent,/91.5h/);
+  el('planSave').click();
+  await wait();
+  assert.equal(plan.version,1);
+  assert.equal(items[0].estimate,510);
+  assert.equal(items[0].actual,540);
+  assert.equal(el('planSelect').value,'test');
+  db.saveSprint=async()=>{throw {code:'edit-conflict'}};
+  fill(el('planName'),'Unsaved');
+  el('planSave').click();
+  await wait();
+  assert.match(el('planStatus').textContent,/Another editor/);
+  assert.equal(el('planName').value,'Unsaved');
+  items=[{ticket:'4',estimate:240,actual:null}];
+  const before=reads;
+  login('view','none');
+  await expand();
+  assert.ok(el('planFields').disabled);
+  assert.ok(el('planSave').hidden&&el('planForecast').hidden);
+  assert.match(el('planRows').textContent,/Archive invoice/);
+  assert.match(el('planChart').textContent,/0h remaining/);
+  assert.equal(reads,before);
+  login('none','edit');
+  assert.ok(el('planner').hidden);
+  assert.equal(el('planRows').children.length,0);
+  console.log('PASS: sprint creation, leave forecast, saved hours, concurrent edits, archived commitments and permissions');
 }
