@@ -16,6 +16,7 @@ on:
 permissions:
   contents: write # commit holidays.js
   actions: write # dispatch gated release
+  pages: write # legacy sites only
 
 concurrency: update-holidays
 
@@ -50,5 +51,8 @@ jobs:
           git commit -m 'Update public holiday dates' holidays.js
           git push origin HEAD:main
           # GITHUB_TOKEN pushes do not trigger push workflows.
+          if [[ $(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type) == legacy ]]; then
+            gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
+          fi
           gh workflow run regression.yml --ref main
           echo "::notice title=Holiday dates committed::Queued regression checks before publication"

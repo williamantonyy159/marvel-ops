@@ -68,5 +68,33 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+      - name: Check Pages publishing source
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          endpoint="repos/$GITHUB_REPOSITORY/pages"
+          mode=$(gh api "$endpoint" --jq .build_type)
+          if [[ "$mode" == legacy ]]; then
+            if gh api -X PUT "$endpoint" -f build_type=workflow --silent; then
+              mode=$(gh api "$endpoint" --jq .build_type)
+            else
+              echo "::warning::Pages still uses branch publishing. Select GitHub Actions in Pages settings to enforce the gate."
+            fi
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+      - name: Verify branch deployment while migration is pending
+        if: steps.source.outputs.mode == 'legacy'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in {1..24}; do
+            published=$(gh api "repos/$GITHUB_REPOSITORY/pages/builds/latest" --jq 'select(.status=="built")|.commit')
+            if [[ "$published" == "$GITHUB_SHA" ]]; then exit 0; fi
+            sleep 5
+          done
+          exit 1
       - uses: actions/deploy-pages@v4
+        if: steps.source.outputs.mode == 'workflow'
         id: publish

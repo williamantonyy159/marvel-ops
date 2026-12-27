@@ -101,7 +101,8 @@ Open `http://localhost:5173` and verify these checks:
 
 1. Create a GitHub repository (for example, `marvel-ops`).
 2. Commit and push the runtime files:
-   - `index.html`
+   - `index.html`, `app.js`, `diagnostics.js`, `reads.js` and `reports.js`
+   - `daily.css` and `favicon.svg`
    - `workspace.js` and `workspace.css`
    - `productivity.js` and `productivity.css`
    - `planner.js` and `planner.css`
@@ -114,7 +115,7 @@ Open `http://localhost:5173` and verify these checks:
    - `firestore.rules`
    - `SETUP.md`
    Leave `data/`, `sheets-import/`, and `legacy/` out of a public repository so exported operational snapshots are not publicly readable in git.
-3. In GitHub, open **Settings**, then **Pages**. Set **Source** to **Deploy from a branch**, pick `main` and `/ (root)`, and click **Save**.
+3. Choose **Settings → Pages → GitHub Actions**. Include the workflow files, test scripts and npm manifests in the repository. Only files listed by `scripts/package_site.mjs` are packaged for public deployment.
 4. Confirm `<your-github-username>.github.io` is listed in Firebase Authentication under **Settings** and **Authorized domains**.
 5. Share the GitHub Pages URL with the team. Verify each account sees only its assigned tabs.
 
@@ -172,7 +173,7 @@ New writes use an allowlist. Ordinary updates validate changed fields, keeping u
 
 ## Report reads and retention
 
-Each signed-in session with work log access watches the earliest dated entry for comparison coverage, logs from the start of the preceding comparison through the selected end date, and leave for the chart dates. Bounds include both endpoints. All time loads all records. Switching periods replaces the listeners and rejects late results. Older autocomplete and duplicate suggestions load on demand in pages of 100 and stay in memory until the account or access changes. Copy all and Excel request a complete server snapshot outside All time. The workbook retains filtered results and the full log sheet when filters apply.
+Each signed-in session with work log access watches the earliest dated entry for comparison coverage, logs from the start of the preceding comparison through the selected end date, and leave for the chart dates. Bounds include both endpoints. All time loads all records. Switching periods replaces the listeners and rejects late results. Older autocomplete and duplicate suggestions use pages of 100 strictly before the live window. A window change clears old pages and ignores late responses. Copy all and Excel request a complete server snapshot outside All time. The workbook retains filtered results and the full log sheet when filters apply.
 
 The board watches tickets whose status is outside the archive stages, including the legacy stage mappings. Firestore excludes missing and null status values from these queries. Check legacy imports for missing statuses before release. New tickets require a known status. The header counts active tickets. Opening Archive starts a separate listener limited to the first 26 records. Show more expands that live window by 25 and can reread earlier rows. Searching or selecting a person while the archive is open watches the full archive for complete substring and roster matches. Closing it or leaving the board detaches that listener.
 
@@ -201,3 +202,17 @@ Deploy the sprint-aware backup and restore scripts and verify the new Firestore 
 - `sprints/{id}` stores the sprint name, goal, dates, version and server timestamp. `sprintItems/{sprintId}_{ticketId}` stores a ticket reference, estimated minutes and nullable actual minutes. Each save checks the prior version and advances it atomically with scope changes.
 - Board viewers and editors can read both collections. Editors can change plans and remove commitments. Removing a commitment removes its sprint-specific hours. These documents use version checks and backups, separate from ticket Activity and Undo. No additional work log or leave permissions are granted.
 - Verify plan creation, a simultaneous edit conflict and viewer access. Check the first backup after creating a sprint and run the isolated restore drill. Keep the updated backup tools if rolling back the UI because the new collections remain present.
+
+## Engineering checks
+
+Run `npm ci --ignore-scripts`, `npm test`, `npm run test:engineering` and `npm run test:browser`. The browser test uses Chrome or Chromium. Set CHROME_PATH for a different executable location. Run the emulator with `bash scripts/test_emulator.sh /path/to/cloud-firestore-emulator-v1.23.0.jar`. The script verifies the artifact checksum.
+
+Push a candidate to an engineering/ branch to exercise all checks before advancing main. On main the regression workflow verifies the current head and uploads the tested static files. The deploy job checks the Pages source and requests migration from legacy publishing. If the repository token cannot change that setting, a warning appears and the job verifies the branch deployment. In legacy mode direct main pushes can publish before tests finish. The gate is enforced only with the Actions source. The visual preview requires integration with app.js and the packaging list before any future release.
+
+The production browser check runs after a successful release workflow and every six hours. It loads deployed static assets, substitutes sample accounts and records, and blocks external service calls. Check Actions for failures and boot/paint samples. It does not test live authentication, Firestore or individual sessions. To inspect an affected tab, use `MarvelDiagnostics.snapshot()` in its console. The last 50 events live in memory and are discarded on reload. They record categories and timings only. There is no third-party telemetry or change to device notification settings.
+
+### Index and retention review
+
+The adapter uses single-field indexes on work and leave dates, ticket status and number, sprint start and item sprint. The activity history range uses the composite index documented above. The timeline uses equality filters on kind and recordId. The emulator cannot confirm the deployed index state. Verify the composite index in Firebase before changing production indexes.
+
+Concurrent complete reads share one pending request within the same subscription. A completed or failed request is dropped immediately. Offline ticket and work-log saves keep a local draft for 24 hours when storage is available. Reconnect and submit explicitly to run normal revision checks. Existing history and encrypted backup retention remain unchanged.
