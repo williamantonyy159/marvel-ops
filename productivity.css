@@ -1,0 +1,35 @@
+#boardTools,#workClock,.localDraft {display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px}
+#boardTools {margin-bottom:12px}
+#boardTools .btn,#workClock .btn {min-height:40px;padding-inline:14px}
+#workClock,.localDraft {padding:10px 12px;margin:0 0 12px;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+#workClock #elapsed {font-size:18px;font-weight:600;letter-spacing:.04em;color:var(--h3)}
+#clockReset,#resumeTicket,#resumeLog {padding:6px}
+#resumeLog {margin-left:auto}
+.localDraft {font-size:13px;background:var(--sunk);margin:8px 0;overflow-wrap:anywhere}
+.localDraft span {flex:1 1 155px}
+#board.compact {grid-auto-columns:minmax(166px,1fr);gap:6px}
+#board.compact .col {padding:3px}
+#board.compact .col header {padding:4px 1px 8px}
+#board.compact .col h3 {font-size:14px;gap:5px}
+#board.compact .col header small {display:none}
+#board.compact .cards {gap:5px}
+#board.compact .card {padding:6px 8px;font-size:13px}
+#board.compact .card .tt {font-size:14px;line-height:1.25;margin:3px 0 6px;-webkit-line-clamp:2}
+#board.compact .card .kd {font-size:12px;margin:2px 0 5px;overflow-wrap:anywhere}
+#board.compact .card .ft,#board.compact .card .no {font-size:12px;line-height:1.25}
+#board.compact .card .ft span {white-space:normal;overflow-wrap:anywhere}
+#bulkDialog {width:min(640px,calc(100vw - 24px));max-height:92dvh}
+#bulkList {max-height:32dvh;overflow:auto;border-block:1px solid var(--line)}
+#bulkList label,.bulkAll {display:flex;align-items:center;gap:12px;min-height:42px;cursor:pointer}
+#bulkList label {padding:8px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+#bulkList label:has(:checked) {background:var(--h1);color:var(--ink)}
+#bulkList small {display:block;color:var(--mute)}
+#bulkCount {margin-left:auto;color:var(--mute)}
+#bulkDialog input[type=checkbox] {accent-color:var(--h3);width:18px;height:18px;flex:none}
+#bulkDialog .in {margin-top:4px}
+#bulkResult {font-size:14px;overflow-wrap:anywhere}
+@media(max-width:600px){
+  #board.compact {grid-auto-columns:minmax(153px,1fr)}
+  #bulkForm {gap:8px;padding:14px}
+  #workClock {gap:6px}
+}

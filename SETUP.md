@@ -103,6 +103,7 @@ Open `http://localhost:5173` and verify these checks:
 2. Commit and push the runtime files:
    - `index.html`
    - `workspace.js` and `workspace.css`
+   - `productivity.js` and `productivity.css`
    - `sprint.js` and `holidays.js`
    - `firebaseDb.js`
    - `exporter.js`

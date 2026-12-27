@@ -427,6 +427,20 @@ try {
   await ownerApi.doc('unplanned/ayu').update({minutes:15});
   await assertFails(ownerApi.saveMember(mid,{...period,since:'2026-01-01'},2));
   console.log('PASS: member directory and assignments');
+  // Bulk edits use separate transactions with the revisions captured at selection.
+  for(const no of ['901','902'])await ownerApi.doc('tickets/'+no).set({...validTicket,no});
+  const picked=await Promise.all(['901','902'].map(no=>ownerApi.ticketById(no)));
+  await ownerApi.doc('tickets/902').update({update:'Someone else edited this'});
+  const patch={pic:'Rani',team:'Internal',memberId:'Rani',status:'Closed',closed:true,
+    statusSince:'2027-01-11',updatedOn:'2027-01-11',update:'Delivered'};
+  const [bulkSaved,bulkStale]=await Promise.allSettled(picked.map(t=>ownerApi.doc('tickets/'+t.id).update(patch,t.revision)));
+  assert.equal(bulkSaved.status,'fulfilled');
+  assert.equal(bulkStale.reason.code,'edit-conflict');
+  assert.equal((await ownerApi.ticketById('902')).update,'Someone else edited this');
+  assert.equal((await ownerApi.ticketHistory('901'))[0].after.pic,'Rani');
+  await bulkSaved.value.undo();
+  assert.equal((await ownerApi.ticketById('901')).status,'SIT');
+  console.log('PASS: simultaneous ticket edits, independent revision conflicts, audit and undo');
   console.log('PASS: reviewer recovery, activity integrity, concurrent edits, access requests, reviewer, tab permissions, legacy roles and revocation');
 } finally {
   await env.cleanup();

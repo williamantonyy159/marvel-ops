@@ -11,6 +11,24 @@
 | Later | Automated reminders | Implemented. Board editors receive in-app check-in reminders and can opt into desktop alerts while the app is open. |
 | Later | Weekly management summary | Implemented on demand. In Pulse choose This week or Last week and select Copy management summary. |
 
+## Draft recovery
+
+Editors can use **Resume new entry** or **Resume new ticket** after reloading. To recover an edit, reopen the same record and select **Restore** before typing. Each account has one new draft of each kind and a separate draft for each edited record. Typing in that form replaces the previous local draft. If the saved revision has changed, **View draft** shows the old values for copying. Saving a record, selecting **Discard draft**, or explicitly canceling a work log edit clears its draft.
+
+Drafts expire 24 hours after the last change. The app removes expired data when it reads the draft or starts a session. Browser storage is local to this browser profile and survives sign-out. It can contain work descriptions and notes in plain text. Avoid shared profiles and discard sensitive drafts before leaving. Blocked browser storage prevents recovery. Drafts do not appear in Firestore or backups.
+
+## Work timer
+
+In **Unplanned work**, select **Start**. Pause and resume as needed. The running timer continues through reloads and while the page is closed. Pause, then choose **Use time** to fill a new entry’s duration, rounded up to the next whole minute. Confirm before replacing existing minutes. Check the request date and time, then save the entry as usual. The timer resets when the duration is stored in the local draft. **Reset** discards the timer without logging time.
+
+## Compact board and bulk edits
+
+Toggle **Compact board** to narrow columns and reduce spacing. The preference is saved for each signed-in account on this device. The full ticket opens normally.
+
+Editors can filter the active board by person or stage, then choose **Bulk edit**. Select tickets individually or use **Select all visible tickets** to cover the filtered board, including columns off screen. Choose an owner, a stage, an update to append, or a combination. Check the ticket numbers before confirming. Archive stages are valid destinations. Reassignment alone keeps the last check-in date. Moving stage or appending an update counts as a check-in.
+
+Each changed ticket has its own transaction, Activity record and short Undo window. Unchanged tickets are skipped. A concurrent change to one ticket leaves that ticket untouched. Review any failures shown on the board before retrying, especially when appending notes.
+
 ## Board insights
 
 Choose a panel above the Sprint board. Select the same panel again to collapse it. All three panels use the full active board independent of the person and stage filters below.

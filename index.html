@@ -75,6 +75,7 @@ label[for=l_st_1]::before{--ic:var(--i-cdash)}
 .editConflict .lk{margin-left:4px}
 </style>
 <link rel="stylesheet" href="workspace.css?v=1">
+<link rel="stylesheet" href="productivity.css?v=1">
 </head>
 <body>
 
@@ -305,6 +306,14 @@ details.closed summary{min-height:40px;display:flex;align-items:center;cursor:po
       <div id="insightBody"></div>
     </div>
   </section>
+  <div id="boardTools" hidden>
+    <button type="button" id="compactBoard" class="chip" aria-pressed="false">Compact board</button>
+    <button type="button" id="bulkOpen" class="btn" aria-haspopup="dialog" hidden>Bulk edit</button>
+    <button type="button" id="resumeTicket" class="lk" hidden>Resume new ticket</button>
+  </div>
+  <div id="bulkReport" class="localDraft" hidden>
+    <span role="status"></span><button type="button" class="lk" id="dismissBulk">Dismiss</button>
+  </div>
   <div class="bar" id="picBar"></div>
   <div class="finder"><input class="in" type="search" id="findTicket" placeholder="Find by ticket number or title" aria-label="Find a ticket on this board">
     <button type="button" class="btn" id="nextMatch" disabled>Next match</button>
@@ -376,10 +385,19 @@ textarea.in{min-height:70px;resize:vertical}
 </style>
 <section class="view" id="v-unplanned" hidden>
  <div id="unplLocked" class="locked" hidden><h2>Unplanned work access required</h2><p class="muted">You don't have access to the unplanned work log. Ask William to share this page with you.</p></div>
+ <div id="workClock" hidden>
+   <strong>Work timer</strong><span id="elapsed" role="timer">00:00:00</span>
+   <button type="button" class="btn" id="clockToggle">Start</button>
+   <button type="button" class="btn" id="clockUse" hidden>Use time</button>
+   <button type="button" class="lk" id="clockReset" hidden>Reset</button>
+   <span id="clockNotice" class="muted" role="status"></span>
+   <button type="button" id="resumeLog" class="lk" hidden>Resume new entry</button>
+ </div>
  <div class="ugrid" id="unplBody">
   <form class="composer" id="logf" autocomplete="off" novalidate>
     <div class="formTitle"><h2 id="cTitle">Log work</h2><button type="button" id="foldLog" class="btn" title="Collapse form and keep changes" aria-label="Collapse form and keep changes">−</button></div>
     <div class="muted" id="cSub"></div>
+    <div id="logDraft" class="localDraft" hidden></div>
     <div style="margin-top:16px"><div class="descHeader"><label class="lab" for="l_desc">Description</label>
       <button type="button" class="lk" id="duplicateLog" hidden>Duplicate previous</button></div>
       <input class="in big" id="l_desc" maxlength="10000" placeholder="Describe the request" aria-describedby="e_desc" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="descOptions" autocomplete="off">
@@ -911,6 +929,20 @@ main{padding-top:6px}
     <div class="acts"><button class="btn pri" id="memberSave">Save member</button><button class="btn" type="button" id="memberCancel">Cancel</button></div>
   </form>
 </dialog>
+<dialog id="bulkDialog" aria-labelledby="bulkTitle">
+  <form id="bulkForm">
+    <div class="formTitle"><h2 id="bulkTitle">Bulk edit tickets</h2><button type="button" class="btn ghost" id="bulkClose">Close</button></div>
+    <label class="bulkAll"><input type="checkbox" id="bulkAll"> Select all visible tickets <span id="bulkCount"></span></label>
+    <div id="bulkList"></div>
+    <div class="row2">
+      <label>Assign to<select class="in" id="bulkOwner"></select></label>
+      <label>Move to<select class="in" id="bulkStage"></select></label>
+    </div>
+    <label>Append to latest update<input class="in" id="bulkNote" maxlength="10000" placeholder="Optional note"></label>
+    <div id="bulkResult" role="status"></div>
+    <button type="submit" class="btn pri" id="bulkApply" disabled>Apply changes</button>
+  </form>
+</dialog>
 <dialog id="globalSearch" aria-labelledby="globalTitle">
   <form id="globalForm">
     <div class="formTitle"><h2 id="globalTitle">Search all work</h2><button type="button" class="btn ghost" id="globalClose">Close</button></div>
@@ -925,6 +957,7 @@ main{padding-top:6px}
 </dialog>
 <dialog id="tdlg"><form id="tform" method="dialog">
   <h2><span id="tHead">Ticket</span> <a id="tLink" target="_blank" rel="noopener" hidden>Open in Redmine</a></h2>
+  <div id="ticketDraft" class="localDraft" hidden></div>
   <div class="row2" style="margin:0"><div><label class="lab" for="t_no">Ticket #</label><input class="in" id="t_no" maxlength="32" inputmode="numeric"></div>
   <div><label class="lab" for="t_status">Stage</label><select class="in" id="t_status"></select></div></div>
   <div><label class="lab" for="t_title">Title</label><input class="in" id="t_title" maxlength="500"></div>
@@ -955,6 +988,7 @@ main{padding-top:6px}
 <script src="holidays.js"></script>
 <script src="sprint.js?v=p0v1"></script>
 <script src="workspace.js?v=1"></script>
+<script src="productivity.js?v=1"></script>
 <script>
 {
 const CFG=window.MARVEL_OPS_CONFIG||{};
@@ -1206,7 +1240,7 @@ $('minChips').innerHTML=MINS.map(([m,l])=>`<input type="radio" name="l_min" id="
 $('stChips').innerHTML=['Done','In progress'].map((s,i)=>`<input type="radio" name="l_st" id="l_st_${i}" value="${s}"${i?'':' checked'}><label class="chip np" for="l_st_${i}">${s}</label>`).join('');
 $('t_status').innerHTML=[...STAGES.map(s=>`<option value="${esc(s.k)}">${esc(s.l||s.k)}</option>`),`<optgroup label="Archive">${ARCH.map(a=>`<option value="${a}">${a}</option>`).join('')}</optgroup>`].join('');
 $('qup').innerHTML=QUP.map(q=>`<button type="button">${esc(q)}</button>`).join('');
-$('qup').addEventListener('click',e=>{if(e.target.tagName==='BUTTON')$('t_update').value=e.target.textContent});
+$('qup').addEventListener('click',e=>{if(e.target.tagName==='BUTTON'){$('t_update').value=e.target.textContent;toolsUI?.save('ticket')}});
 
 function logDefault(user){
   if(!user?.uid||!user.emailVerified)return '';
@@ -1270,6 +1304,7 @@ function acceptMatch(option){
   if(!option||!canEditLog())return;
   description.value=option.textContent;
   draftChanged=hasEntryDetails=true;
+  toolsUI?.save('log');
   closeMatches();
   description.focus();
   description.setAttribute('aria-invalid','false');
@@ -1326,6 +1361,7 @@ duplicate.addEventListener('click',()=>{
   const type=TYPES.findIndex(t=>t.n===previous.type);
   if(type>=0)$('l_type_'+type).checked=true;
   draftChanged=hasEntryDetails=true;
+  toolsUI?.save('log');
   syncDuplicate();
   description.focus();
   description.select();
@@ -1344,6 +1380,7 @@ function resetComposer(entry=null){
   editLog=null;$('logf').classList.remove('editing');$('cTitle').textContent='Log work';$('cSub').textContent='';
   $('logBtn').textContent='Save entry';$('cancelEdit').hidden=true;$('delLog').hidden=true;minRead();formErr([]);markEditing();
   syncDuplicate();
+  if(!entry)toolsUI?.bind('log');
 }
 function markEditing(){document.querySelectorAll('.log tr.e').forEach(r=>r.classList.toggle('now',r.dataset.id===editLog?.id))}
 let draftChanged=false,hasEntryDetails=false;
@@ -1399,6 +1436,7 @@ async function reloadConflict(ticket){
   if(ticket&&(current!==editT||!$('tdlg').open||!canBoard))return;
   if(!latest){showConflict(ticket);return}
   if(!confirm('Discard your changes and load the latest version?'))return;
+  toolsUI?.clear(ticket?'ticket':'log');
   if(ticket){$('tdlg').close();openT(current.id,ticketRow(latest))}
   else{resetComposer();editEntry(latest)}
 }
@@ -1458,6 +1496,7 @@ function syncNav(){
 }
 function render(){
   workspace?.sync();
+  toolsUI?.sync();
   if(view!=='board'||!canBoard)stopArchive();
   if(sprint&&!canReport())resetSprint();
   if(view!=='pulse'||!canBoard||!canLog||!logReady)stopDelayed();
@@ -2235,6 +2274,7 @@ function openT(id,latest){
   $('tCancel').textContent=editable?'Cancel':'Close';
   if(!editable)$('tMeta').textContent='View only';
   $('tDel').hidden=!editable||!t;$('tSave').textContent=t?'Save check-in':'Add ticket';
+  toolsUI?.bind("ticket");
   workspace?.setTicket(t);
   $('tdlg').showModal();
 }
@@ -2249,11 +2289,13 @@ $('tSave').addEventListener('click',async()=>{
   if(editT?.pic===p){delete d.pic;delete d.team}
   else d.memberId=person(p).id;
   if(!editT||editT.status!==status)d.statusSince=today();
+  const savedDraft=toolsUI?.capture('ticket');
   const btn=$('tSave');btn.disabled=true;
   try{
     let change;
     if(editT){change=await db.doc('tickets/'+editT.id).update(d,editT.revision??null)}
     else{if(tickets.some(x=>x.id===no)){toast(`#${esc(no)} is already on the board`);return}await db.doc('tickets/'+no).set({...d,createdOn:today()})}
+    if(savedDraft&&!savedDraft.finish())return;
     $('tdlg').close();
     if(change)offerUndo(change,`#${no} checked in`);else toast(`#${esc(no)} checked in · <i>fresh</i>`);
   }catch(err){
@@ -2263,7 +2305,7 @@ $('tSave').addEventListener('click',async()=>{
   }finally{btn.disabled=false}
 });
 $('tDel').addEventListener('click',async()=>{if(!canEditBoard()||!editT)return;const b=$('tDel');if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap again to delete';setTimeout(()=>{b.dataset.armed='';b.textContent='Delete'},3000);return}
-  try{const id=editT.id,change=await db.doc('tickets/'+id).delete(editT.revision??null);$('tdlg').close();offerUndo(change,'Ticket #'+id+' deleted')}catch(err){saveError(err,'ticket')}});
+  try{const draft=toolsUI?.capture('ticket'),id=editT.id,change=await db.doc('tickets/'+id).delete(editT.revision??null);if(draft&&!draft.finish())return;$('tdlg').close();offerUndo(change,'Ticket #'+id+' deleted')}catch(err){saveError(err,'ticket')}});
 
 /* column chart (stacked by type) */
 function buckets(from,to,weekly){const out=[];const d=pd(from),e=pd(to);if(weekly)d.setDate(d.getDate()-(d.getDay()+6)%7);while(d<=e){const s=ymd(d);const n=new Date(d);n.setDate(n.getDate()+(weekly?7:1));const end=ymd(new Date(n-864e5));out.push({s,end,lab:weekly?pd(s).toLocaleDateString('en-GB',{day:'numeric',month:'short'}):pd(s).toLocaleDateString('en-GB',{weekday:'short',day:'numeric'}),wk:!weekly&&(d.getDay()===0||d.getDay()===6)});d.setTime(n)}return out}
@@ -2327,7 +2369,7 @@ $('band').addEventListener('click',async e=>{if(!canEditLog())return;const k=e.t
 function editEntry(l){
   if(!canEditLog()||$('logBtn').disabled)return;
   if(editLog?.id===l.id){openForm(true);$('l_desc').focus();return}
-  if(draftChanged&&!confirm('Discard your unsaved changes and edit this entry?'))return;
+  if(draftChanged&&!confirm('Leave this form and edit the selected entry? Only drafts saved on this device can be recovered.'))return;
   resetComposer(l);editLog=l;syncDuplicate();
   const ti=TYPES.findIndex(t=>t.n===l.type);if(ti>=0)$('l_type_'+ti).checked=true;
   $('l_desc').value=l.desc||'';
@@ -2337,6 +2379,7 @@ function editEntry(l){
   $('l_date').value=l.date||today();$('l_delayed').value=l.delayed||'';$('l_sp').value=l.sp??'';$('l_fix').value=l.appFix||'';$('l_notes').value=l.notes||'';
   $('more').open=!!(l.delayed||l.notes||l.sp||l.appFix);
   openForm(true);markEditing();$('logf').classList.add('editing');$('cTitle').textContent='Editing entry';$('cSub').textContent=`Logged ${fd(l.date)} by ${l.by}`;$('logBtn').textContent='Save changes';$('cancelEdit').hidden=false;$('delLog').hidden=false;minRead();
+  toolsUI?.bind('log');
   $('logf').scrollIntoView({block:'start'});$('l_desc').focus({preventScroll:true});
 }
 // after an edit, go back to the row it started from
@@ -2345,9 +2388,9 @@ function leaveEdit(id){
   openForm(!!splitLog?.matches);
   if(!id)($('openLog').hidden?$('l_desc'):$('openLog')).focus();
   setTimeout(()=>{const r=id&&document.querySelector(`.log tr[data-id="${CSS.escape(id)}"]`);if(r){r.scrollIntoView({block:'center'});r.querySelector('.d').focus({preventScroll:true})}},30)}
-$('cancelEdit').addEventListener('click',()=>leaveEdit(editLog?.id));
+$('cancelEdit').addEventListener('click',()=>{toolsUI?.clear('log');leaveEdit(editLog?.id)});
 $('delLog').addEventListener('click',async()=>{if(!canEditLog()||!editLog)return;const b=$('delLog');if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap again to delete';setTimeout(()=>{b.dataset.armed='';b.textContent='Delete'},3000);return}
-  try{const {id,desc}=editLog,change=await db.doc('unplanned/'+id).delete(editLog.revision??null);offerUndo(change,'Deleted · '+desc.slice(0,60));leaveEdit()}catch(err){saveError(err,'log')}});
+  try{const draft=toolsUI?.capture('log'),{id,desc}=editLog,change=await db.doc('unplanned/'+id).delete(editLog.revision??null);if(draft&&!draft.finish())return;offerUndo(change,'Deleted · '+desc.slice(0,60));leaveEdit()}catch(err){saveError(err,'log')}});
 $('logf').addEventListener('submit',async e=>{
   e.preventDefault();
   if(!canEditLog())return;
@@ -2360,11 +2403,13 @@ $('logf').addEventListener('submit',async e=>{
   const d={date:$('l_date').value||today(),by,type,desc,minutes,ticket:digits($('l_ticket').value),reqBy:$('l_req').value.trim(),reqTime:$('l_time').value,urgent:$('l_urg').checked,status:document.querySelector('input[name=l_st]:checked')?.value||'Done',delayed:digits($('l_delayed').value),sp:isNaN(sp)?null:sp,appFix:$('l_fix').value,notes:$('l_notes').value.trim()};
   if(editLog?.by===by)delete d.by;else d.memberId=person(by).id;
   const rememberUid=!editLog&&$('rememberBy').checked?auth.currentUser()?.uid:null;
+  const savedDraft=toolsUI?.capture('log');
   const btn=$('logBtn');btn.disabled=true;
   try{
     if(editLog && editLog.minutes!==minutes)d.longOk=false;
-    if(editLog){const id=editLog.id,change=await db.doc('unplanned/'+id).update(d,editLog.revision??null);offerUndo(change,'Updated · '+desc.slice(0,48)+' · '+H(minutes));leaveEdit(id)}
+    if(editLog){const id=editLog.id,change=await db.doc('unplanned/'+id).update(d,editLog.revision??null);if(savedDraft&&!savedDraft.finish())return;offerUndo(change,'Updated · '+desc.slice(0,48)+' · '+H(minutes));leaveEdit(id)}
     else{const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);await db.doc('unplanned/'+id).set({...d,ts:Date.now()});
+      if(savedDraft&&!savedDraft.finish())return;
       if(rememberUid&&rememberUid===auth.currentUser()?.uid)LS.set('by.'+rememberUid,person(by).id);
       toast(`<i>+${H(minutes)}</i> logged for ${esc(by)}`);
       resetComposer();
@@ -2375,7 +2420,7 @@ $('logf').addEventListener('submit',async e=>{
         $('l_desc').focus();
       }
     }
-  }catch(err){saveError(err,editLog?'log':null)}finally{btn.disabled=false}
+  }catch(err){saveError(err,editLog?'log':null)}finally{btn.disabled=false;toolsUI?.drawClock()}
 });
 const TSVH=['Date','Ticket no.','Ticket link','Type','Description','Handled by','Minutes spent','Hours spent','Story points','Urgent','Request time','Requested by','Status','Delayed ticket no.','Delayed ticket link','Root cause / notes','App fix could remove it?'];
 const cell=v=>String(v??'').replace(/[\t\r\n]+/g,' ');
@@ -2773,8 +2818,9 @@ function loadFreshAdapter(){
 }
 
 function teardownSubs(){
+  toolsUI?.reset();
   workspace?.reset();
-  boardSession=null;archiveLimit=25;archiveFilter='';
+  boardSession=null;archiveLimit=25;archiveFilter='';pic='';
   stopArchive();stopDelayed();
   $('archivePanel').open=false;
   clearUndo();
@@ -2801,7 +2847,7 @@ function teardownSubs(){
   $('findTicket').value='';
   $('logOptions').setAttribute('aria-expanded','false');
   $('matchCount').textContent='';matchIndex=-1;
-  resetComposer();openForm(!!splitLog?.matches);grants=null;
+  grants=null;resetComposer();openForm(!!splitLog?.matches);
   $('archiveSearch').value='';
   $('archiveCount').textContent='';
   for(const id of ['board','picBar','closedList','closedSum','logList','logSum','drillBox','reqList','pgrid'])$(id).replaceChildren();
@@ -3230,7 +3276,7 @@ function useShortcut(e){
     e.preventDefault();
     if(!e.repeat)action();
   }
-  if($('globalSearch').open)return;
+  if($('globalSearch').open||$('bulkDialog').open)return;
   if(!ticket&&!$('globalButton').hidden&&(e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='k'){
     run(()=>$('globalButton').click());
     return;
@@ -3282,6 +3328,23 @@ function useShortcut(e){
     });
   }
 }
+const toolsUI=window.MarvelProductivity?.({
+  $,esc,LS,today,openT,openForm,getMin,offerUndo,person,ARCH,toast,
+  state:()=>({uid:auth?.currentUser()?.uid,project:CFG.firebaseConfig?.projectId,db,
+    board:canBoard,log:canEditLog(),ticket:canEditBoard(),editLog,editT,tickets,people:PEOPLE}),
+  restored:kind=>{
+    if(kind==='log'){
+      draftChanged=hasEntryDetails=true;
+      minRead();syncDuplicate();formErr([]);openForm(true);
+      $('more').open=true;
+    }else $('kWrap').hidden=!$('t_blocked').checked;
+  },
+  discard:kind=>{
+    if(kind==='ticket'){const t=editT;$('tdlg').close();openT(t?.id,t)}
+    else if(editLog)leaveEdit(editLog.id);
+    else resetComposer();
+  }
+});
 const workspace=window.MarvelWorkspace?.({
   state:()=>({db,view,canBoard,canLog,logReady,reviewer:!!reviewQueue,people:PEOPLE,tickets,
     user:auth?.currentUser(),linkedMember,editT,logs,windowKey:dateSession?.window?.key}),
