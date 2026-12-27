@@ -1,7 +1,7 @@
 'use strict';
 // The host owns authentication, live board records and the existing ticket editor.
 window.MarvelWorkspace = function({
-  state,$,esc,LS,rosterMatch,health,wdays,today,stage,slabel,isClosed,openT,activityTime,
+  state,$,esc,LS,rosterMatch,health,wdays,today,shift,isWork,fd,stage,slabel,isClosed,openT,activityTime,
   resolveWork,ticketRow,completeBoard,completeLogs,H,sum,longQ,showOwner
 }){
   const panel=$('insightPanel'), body=$('insightBody'), choice=$('myPerson');
@@ -62,6 +62,17 @@ window.MarvelWorkspace = function({
     const mine=tickets.filter(t=>t.pic===selected.n).sort((a,b)=>
       Number(!!b.blocked)-Number(!!a.blocked)||Number(due(b))-Number(due(a))||
       (a.updatedOn||'').localeCompare(b.updatedOn||''));
+    function deadline(t){
+      if(due(t))return 'Check-in due';
+      if(!t.updatedOn||(!t.blocked&&stage(t.status)?.kind!=='dev'))return '';
+      let day=t.updatedOn;
+      let n=0;
+      for(let i=0;i<30&&n<2;i++){day=shift(day,1);if(isWork(day))n++}
+      if(n<2)return '';
+      return 'Check in by '+fd(day);
+    }
+    const focus=mine.filter(t=>due(t)||t.blocked);
+    const group=(title,items)=>items.length?`<h3>${title} · ${items.length}</h3>${items.map(t=>ticketButton(t,[slabel(t.status),deadline(t)].filter(Boolean).join(' · '))).join('')}`:'';
     let hours='',entries='';
     if(canLog){
       const rows=todayLogs()?.filter(l=>l.by===selected.n);
@@ -73,7 +84,8 @@ window.MarvelWorkspace = function({
     }else stopDaily();
     return `<div class="sprintMetrics">${metric('Assigned',mine.length)}${metric('Check-ins due',mine.filter(due).length)}
       ${metric('Blocked',mine.filter(t=>t.blocked).length)}${hours}</div>
-      <h3>Open tickets</h3>${mine.map(t=>ticketButton(t,slabel(t.status)+(due(t)?' · Check-in due':''))).join('')||'<p>No active tickets.</p>'}${entries}`;
+      <div class="todayColumns"><div>${group('Needs attention',focus)||'<p>No blockers or overdue check-ins.</p>'}
+      ${group('Other assignments',mine.filter(t=>!focus.includes(t)))}</div><div>${entries}</div></div>`;
   }
 
   function bottlenecks(){
@@ -124,6 +136,7 @@ window.MarvelWorkspace = function({
     const {view,canBoard}=state();
     const visible=canBoard&&view==='board'&&!$('reportsPane').hidden;
     $('insights').hidden=!visible;
+    if(visible&&$('reportsPane').classList.contains('personal'))mode='mine';
     panel.hidden=!visible||!mode;
     $('myChoice').hidden=mode!=='mine';
     for(const b of $('insightMenu').children)b.setAttribute('aria-pressed',b.dataset.insight===mode);

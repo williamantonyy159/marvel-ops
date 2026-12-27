@@ -77,7 +77,7 @@ label[for=l_st_1]::before{--ic:var(--i-cdash)}
 <link rel="stylesheet" href="workspace.css?v=1">
 <link rel="stylesheet" href="productivity.css?v=2">
 <link rel="stylesheet" href="planner.css?v=1">
-<link rel="preload" as="style" href="daily.css?v=1">
+<link rel="preload" as="style" href="daily.css?v=2">
 </head>
 <body>
 
@@ -302,6 +302,7 @@ details.closed summary{min-height:40px;display:flex;align-items:center;cursor:po
     <h2>Sprint <span id="activeCount"></span></h2>
     <div id="sprintViews" role="group" aria-label="Sprint views">
       <button class="chip" data-mode="board" aria-pressed="true">Board</button>
+      <button class="chip" data-mode="today" id="todayTab" aria-pressed="false">Today</button>
       <button class="chip" data-mode="plan" aria-pressed="false" id="planTab">Plan</button>
       <button class="chip" data-mode="insights" aria-pressed="false" id="insightsTab">Insights</button>
     </div>
@@ -1021,7 +1022,7 @@ main{padding-top:6px}
     <button type="submit" class="btn pri" id="bulkApply" disabled>Apply changes</button>
   </form>
 </dialog>
-<link rel="stylesheet" href="daily.css?v=1">
+<link rel="stylesheet" href="daily.css?v=2">
 <dialog id="globalSearch" aria-labelledby="globalTitle">
   <form id="globalForm">
     <div class="formTitle"><h2 id="globalTitle">Search tickets and logs</h2><button type="button" class="btn ghost" id="globalClose">Close</button></div>
@@ -1069,7 +1070,7 @@ main{padding-top:6px}
 <script src="exporter.js?v=members1"></script>
 <script src="holidays.js"></script>
 <script src="sprint.js?v=p0v1"></script>
-<script src="workspace.js?v=2"></script>
+<script src="workspace.js?v=3"></script>
 <script src="productivity.js?v=2"></script>
 <script src="planner.js?v=1"></script>
 <script>
@@ -2300,7 +2301,9 @@ function setSprintView(mode,refresh=true){
   if(!$('boardPane').hidden)boardLeft=$('ticketGrid').scrollLeft;
   for(const button of $('sprintViews').children)button.setAttribute('aria-pressed',button.dataset.mode===mode);
   $('boardPane').hidden=mode!=='board';
-  $('reportsPane').hidden=mode!=='insights';
+  $('reportsPane').hidden=!['today','insights'].includes(mode);
+  $('insightMenu').hidden=$('boardReport').hidden=mode==='today';
+  $('reportsPane').classList.toggle('personal',mode==='today');
   $('planPane').hidden=mode!=='plan';
   if(mode==='plan')$('planner').open=true;
   if(refresh&&canBoard&&view==='board')workspace?.renderPanel();
@@ -2384,7 +2387,7 @@ function renderBoard(){
   const mine=mineName();
   $('newT').hidden=!canEditBoard();
   $('planTab').hidden=!plannerUI;
-  $('insightsTab').hidden=false;
+  $('todayTab').hidden=!workspace;
   $('activeCount').textContent=active.length+' active';
   $('myTickets').setAttribute('aria-pressed',!!mine&&pic===mine);
   $('myTickets').textContent=mine?'Mine '+active.filter(t=>t.pic===mine).length:'Mine';
@@ -3649,7 +3652,7 @@ const toolsUI=window.MarvelProductivity?.({
 const workspace=window.MarvelWorkspace?.({
   state:()=>({db,view,canBoard,canLog,logReady,reviewer:!!reviewQueue,people:PEOPLE,tickets,
     user:auth?.currentUser(),linkedMember,editT,logs,windowKey:dateSession?.window?.key}),
-  $,esc,LS,rosterMatch,health,wdays,today,stage,slabel,isClosed,openT,activityTime,
+  $,esc,LS,rosterMatch,health,wdays,today,shift,isWork,fd,stage,slabel,isClosed,openT,activityTime,
   resolveWork,ticketRow,completeBoard,completeLogs,H,sum,longQ,
   showOwner:name=>{
     resetBoardFilters();pic=name;setSprintView('board');

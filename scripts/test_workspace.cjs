@@ -414,6 +414,9 @@ async function testDailyViews(){
   refreshBoard(tickets.slice(0,3).map(t=>t.id==='1'?{...t,status:'Deploy Approval'}:t));
   assert.equal(w.document.activeElement.dataset.id,'1');
   assert.match(el('boardMessage').textContent,/moved to Deploy Approval/);
+  el('todayTab').click();
+  assert.match(el('insightBody').textContent,/Needs attention/);
+  assert.ok(el('insightMenu').hidden);
   el('insightsTab').click();
   assert.ok(el('boardPane').hidden&&!el('reportsPane').hidden);
   click('[data-mode=board]');

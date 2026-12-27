@@ -87,3 +87,6 @@ body[data-view=board] #checkIns:not(.pending) {margin-top:16px;border-top:1px so
 #ticketFields {display:contents}
 #ticketRead {overflow-wrap:anywhere;white-space:pre-wrap}
 #ticketRead strong {display:block;margin:14px 0 3px;font-size:13px;color:var(--mute)}
+.personal #insightBody {max-height:none}
+.todayColumns {display:grid;grid-template-columns:3fr 2fr;gap:24px}
+@media(max-width:700px){.todayColumns{display:block}}
