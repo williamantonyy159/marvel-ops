@@ -125,6 +125,17 @@ async function run(){
   assert.match(el('globalResults').textContent,/2025-02-01/);
   assert.equal(boardReads,1);
   login('edit','edit',true);
+  db.activityPage=async()=>({events:[{id:'deleted',at:{toDate:()=>new Date()},email:'editor@example.test',
+    kind:'tickets',recordId:'5',before:{no:'5',title:'<img src=x>',pic:'Rani'},after:null}],cursor:'older'});
+  w.history.replaceState(null,'','/#activity');
+  w.dispatchEvent(new w.Event('hashchange'));
+  await wait();
+  assert.match(el('activityCount').textContent,/loaded events only/);
+  assert.match(one('.restorePreview').textContent,/Rani/);
+  assert.ok(!one('.restorePreview img'));
+  assert.ok(!one('.restorePreview').open);
+  w.history.replaceState(null,'','/#board');
+  w.dispatchEvent(new w.Event('hashchange'));
   shortcut();
   await search('#4');
   click('[data-result="0"]');

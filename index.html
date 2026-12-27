@@ -3084,12 +3084,16 @@ function activityItem(e,latest){
   const action=e.undoOf?'Undone':e.restoredFrom?'Restored':!e.before?'Added':!e.after?'Deleted':'Edited';
   const title=e.kind==='tickets'?`Ticket #${item.no||e.recordId} · ${item.title||''}`:`Unplanned work · ${item.date||''} · ${item.desc||e.recordId}`;
   const recovery=action!=='Deleted'?'':latest?
-    `<button type="button" class="btn pri" data-restore="${esc(e.id)}">Restore ${e.kind==='tickets'?'ticket':'work log'}</button>`:
+    `<details class="restorePreview"><summary>Preview restoration</summary>
+      <p>Restores the original ID and values below. If the record changed, the restore will stop.</p>
+      <dl>${Object.entries(before).filter(([k])=>!['ts','updatedAt','revision'].includes(k)).map(([k,v])=>
+        `<dt>${esc(Object.hasOwn(fieldNames,k)?fieldNames[k]:k)}</dt><dd>${activityValue(v)}</dd>`).join('')}</dl>
+      <button type="button" class="btn pri" data-restore="${esc(e.id)}">Restore ${e.kind==='tickets'?'ticket':'work log'}</button></details>`:
     '<span class="muted">A newer version exists in Activity.</span>';
   const keys=[...new Set([...Object.keys(before),...Object.keys(after)])].filter(k=>
     k!=='memberId'&&k!=='revision'&&k!=='updatedAt'&&k!=='ts'&&JSON.stringify(before[k])!==JSON.stringify(after[k]));
   const fields=keys.map(k=>`<div class="field"><b>${esc(Object.hasOwn(fieldNames,k)?fieldNames[k]:k)}</b><span>${activityValue(before[k])}</span><span>${activityValue(after[k])}</span></div>`).join('');
-  const html=`<details><summary><strong class="${action.toLowerCase()}">${action}</strong> ${esc(title)}
+  const html=`<details data-event="${esc(e.id)}"><summary><strong class="${action.toLowerCase()}">${action}</strong> ${esc(title)}
     <span>${esc(e.email)} · ${activityTime.format(e.at.toDate())} WIB</span></summary>
     <div class="fields">${fields?`<div class="field muted"><b>Field</b><b>Before</b><b>After</b></div>${fields}`:'<p>Saved without changing any visible fields.</p>'}
     <div class="bar"><span class="muted">Record ID · ${esc(e.recordId)}</span>${recovery}</div></div></details>`;
@@ -3101,7 +3105,10 @@ function showActivity(){
   const rows=activity.rows.filter(r=>(!kind||kind===r.kind)&&(!action||action===r.action)&&r.search.includes(query));
   $('activityCount').textContent=activity.error?'Could not load activity. Try again.':activity.loading?'Loading activity…':
     activity.rows.length?`${rows.length} of ${activity.rows.length} loaded changes`:'No changes recorded yet.';
+  const expanded=new Set([...$('activityRows').querySelectorAll('[data-event][open]')].map(el=>el.dataset.event));
   $('activityRows').innerHTML=rows.map(r=>r.html).join('');
+  for(const item of $('activityRows').children)item.open=expanded.has(item.dataset.event);
+  if(activity.cursor&&!activity.loading&&!activity.error)$('activityCount').textContent+=' · Filtering loaded events only. Load older activity to search further.';
   $('activityMore').hidden=!activity.cursor;
   $('activityMore').disabled=$('activityRefresh').disabled=activity.loading||activity.restoring;
   for(const button of $('activityRows').querySelectorAll('[data-restore]'))button.disabled=activity.loading||activity.restoring;
@@ -3127,7 +3134,7 @@ $('activityRows').addEventListener('click',async e=>{
   const button=e.target.closest('[data-restore]'),state=activity;
   if(!button||!reviewQueue||!state||state.loading||state.restoring)return;
   const row=state.rows.find(r=>r.id===button.dataset.restore);
-  if(!row||!confirm(`Restore ${row.title}?\n\nThis brings back the original ID and all values shown here.`))return;
+  if(!row||!button.closest('.restorePreview')?.open||!confirm(`Restore ${row.title}?\n\nThis brings back the original ID and all values shown here.`))return;
   state.restoring=true;
   button.disabled=$('activityRefresh').disabled=$('activityMore').disabled=true;
   button.textContent='Restoring…';
