@@ -146,3 +146,13 @@ body:has(#timerDock:not([hidden])) #undoTray {bottom:84px}
 #searchOptions label {display:block;margin-top:10px;font-size:14px}
 #searchHistory>div {display:flex;gap:12px;justify-content:space-between}
 #searchHistory .lk {text-align:left;overflow-wrap:anywhere;padding-block:6px}
+.accessGroup {margin:24px 0 10px;font-size:17px}
+.access-row {display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) auto auto;align-items:end}
+.access-row strong,.reviewError {grid-column:1/-1}
+.reviewError {color:var(--bad)}
+.reviewError:empty {display:none}
+.access-row select.in {width:100%}
+@media(max-width:980px){
+ .access-row {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .access-row label:first-of-type {grid-column:1/-1}
+}

@@ -3231,6 +3231,9 @@ function teardownSubs(){
   tickets=[];logs=[];syncDuplicate();canBoard=null;canLog=null;boardReady=false;logReady=false;
 }
 
+function permissionSummary(p){
+  return p?'Board '+p.board+' · Work log '+p.unplanned+' · Pulse '+(p.pulse?'view':'none'):'No access';
+}
 function accessRow(r){
   const current=accessFor(r),p=current||presets['Board viewer'];
   const preset=Object.keys(presets).find(k=>Object.keys(p).every(t=>presets[k][t]===p[t]));
@@ -3240,12 +3243,13 @@ function accessRow(r){
     </select></label>`;
   const levels=[['none','None'],['view','View'],['edit','Edit']];
   return `<div class="access-row" data-uid="${esc(r.uid)}" data-team="${r.team}">
-    <strong>${esc(r.email)}<small>${current?'Active':esc(r.status)}</small></strong>
+    <strong>${esc(r.email)}<small>${current?'Active':esc(r.status)} · ${esc(permissionSummary(current))}</small></strong>
     ${select('memberId','Default member',[['','Unlinked'],...PEOPLE.filter(m=>m.active||m.id===r.memberId).map(m=>[m.id,m.n+(m.active?'':' (inactive)')])],r.memberId||'')}
     ${select('preset','Preset',[['','Custom'],...Object.keys(presets).map(k=>[k,k])],preset||'')}
     ${select('board','Sprint board',levels,p.board)}
     ${select('unplanned','Unplanned work',levels,p.unplanned)}
     ${select('pulse','Pulse',levels.slice(0,2),p.pulse?'view':'none')}
+    <span role="alert" class="reviewError"></span>
     <button class="btn pri" data-action="approve">${current?'Save':'Approve'}</button>
     ${r.status==='denied'?'':`<button class="btn danger" data-action="deny">${current?'Revoke':'Deny'}</button>`}
   </div>`;
@@ -3271,7 +3275,7 @@ function renderAccess(b){
     const rows=new Map([...b.querySelectorAll('.access-row')].map(row=>[row.dataset.uid,row]));
     b.innerHTML=`${memberPanel()}<div class="bhead"><b>Manage access</b><span role="status">${pending} pending</span></div>
       <p>Default member suggests who handled the work. Edit includes deletion.</p>
-      ${reviewQueue.map(accessRow).join('')||'<p class="muted">New requests will appear here.</p>'}`;
+      ${reviewQueue.map((r,i)=>(i===0||i===pending?`<h3 class="accessGroup">${i<pending?'Awaiting review':'Reviewed accounts'}</h3>`:'')+accessRow(r)).join('')||'<p class="muted">New requests will appear here.</p>'}`;
     b.querySelectorAll('.access-row').forEach((row,i)=>{
       const previous=rows.get(row.dataset.uid);
       if(previous?.record===reviewQueue[i]){
@@ -3378,11 +3382,22 @@ $('band').addEventListener('click',async e=>{
       if(action==='approve'&&permissions.board==='none'&&permissions.unplanned==='none'){
         toast('Choose at least one tab or revoke access.');return;
       }
+      const record=row.record;
+      if(!reviewQueue?.includes(record))return;
+      const summary=action==='deny'?'No access':permissionSummary(permissions);
+      const member=action==='deny'?'Unlinked':row.querySelector('[name=memberId]').selectedOptions[0].textContent;
+      const before=PEOPLE.find(p=>p.id===record.memberId)?.n||record.memberId||'Unlinked';
+      row.querySelector('.reviewError').textContent='';
+      if(!confirm([btn.textContent+' for '+record.email+'?',
+        'Current · '+permissionSummary(accessFor(record))+' · '+before,
+        'Proposed · '+summary+' · '+member,
+        'Edit permission includes deletion.'].join('\n')))return;
       await db.reviewAccess(row.dataset.uid,action==='deny'?null:permissions,row.dataset.team==='true',action==='deny'?null:value('memberId')||null);
       toast('Access updated');
     }
   }catch{
-    toast('Could not complete this action. Please try again.');
+    if(row)row.querySelector('.reviewError').textContent='Change failed. Check the current permissions and retry.';
+    else toast('Could not complete this action. Please try again.');
   }finally{buttons.forEach(b=>b.disabled=false)}
 });
 

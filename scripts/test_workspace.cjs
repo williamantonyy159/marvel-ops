@@ -80,6 +80,7 @@ async function run(){
   w.eval(require('node:fs').readFileSync(__dirname+'/../planner.js','utf8'));
   w.eval([...w.document.scripts].at(-1).textContent);
   await testDailyViews();
+  await testApprovals();
   w.localStorage.setItem('mops.range',JSON.stringify({p:'custom',f:'2025-02-01',t:'2025-02-02'}));
   login('edit','view');
   el('insightsTab').click();
@@ -487,4 +488,28 @@ async function testDailyViews(){
   assert.ok(el('v-board').hidden&&!el('v-unplanned').hidden);
   phone.matches=false;
   console.log('PASS: daily views, priority order, filters, scoped search, live focus, saved routes and reader controls');
+}
+async function testApprovals(){
+  const watch=db.watchQueue;
+  db.watchQueue=fn=>{fn([{uid:'demo',email:'demo@example.test',status:'pending'}]);return ()=>{}};
+  const calls=[];
+  db.reviewAccess=async(...args)=>calls.push(args);
+  w.history.replaceState(null,'','/#access');
+  login('edit','edit',true);
+  const approve=one('[data-action=approve]');
+  assert.match(one('.accessGroup').textContent,/Awaiting review/);
+  let prompt;
+  w.confirm=text=>{prompt=text;return false};
+  approve.click();
+  await wait();
+  assert.equal(calls.length,0);
+  assert.match(prompt,/demo@example.test/);
+  assert.match(prompt,/Board view/);
+  w.confirm=()=>true;
+  approve.click();
+  await wait();
+  assert.equal(calls.length,1);
+  assert.equal(calls[0][1].board,'view');
+  db.watchQueue=watch;
+  w.history.replaceState(null,'','/#board');
 }
