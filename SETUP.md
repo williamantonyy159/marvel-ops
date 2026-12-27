@@ -141,3 +141,15 @@ GitHub Pages runs independently. For changes requiring new permissions, publish 
 ```sh
 gcloud iam workload-identity-pools providers update-oidc github --workload-identity-pool=marvel-gh --location=global --project=marvel-ops-4d6c2 --disabled
 ```
+
+## Versioned ticket and work log writes
+
+Each new work document version carries the ID of the associated immutable Activity event in `revision`. The head remains reviewer-only. The UI supplies the revision captured at form open or drag start to the transaction. Explicit null means a legacy record. The adapter compares it on every transaction attempt. Deletes also include the observed baseRevision in Activity. A stale editor retains their draft until confirming **Load latest** or canceling the edit. Undo and reviewer recovery restore all prior values except revision, which advances even when the original updatedAt is restored. Existing Activity rows and work documents require no bulk rewrite.
+
+New writes use an allowlist. Ordinary updates validate changed fields, keeping unchanged legacy fields and labels. Tickets require a numeric ID matching no, title, owner and known stage. New work logs require a real date, internal handler, known type, description, positive whole minutes and status. The current limits are 32 digits for issue numbers, 500 characters for ticket titles, 120 for owner and team, 250 for requester and 10,000 for free text. The numeric ceilings are 525,600 minutes and 100,000 story points in half steps. Validate these limits against actual usage before release. The import script supplies a revision and server timestamp for new records. Its inputs must match the new schema. Historical recovery uses the original data even for pre-validation records.
+
+### Release and rollback
+
+- Validate the current roster and legacy field formats on an isolated copy. Test two editors, a deletion and a recovery. Confirm the backup workflow is healthy.
+- Coordinate a short pause on ticket and log writes. Publish and verify the rules first, then publish the matching adapter and page. Older tabs cannot write under the new rules. Reload all tabs before resuming work. Existing readers and leave workflows remain available.
+- For rollback pause edits, restore the prior rules and matching frontend, reload tabs and retest. Do not delete Activity, audit heads or revisions. Old clients cannot maintain revisions, so reconcile writes made during rollback before re-enabling version checks.

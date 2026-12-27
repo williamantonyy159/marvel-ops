@@ -104,16 +104,18 @@ async function importCollection(projectId, user, collectionName, records) {
     const writes = chunk.flatMap(rec => {
       const eventId = randomUUID();
       const name = `${root}/${collectionName}/${rec.id}`;
-      const fields = toFirestoreFields(rec);
+      const fields = toFirestoreFields({...rec,revision:eventId});
       const event = toFirestoreFields({
         kind: collectionName, recordId: String(rec.id), uid: user.uid, email: user.email, before: null
       });
       event.after = { mapValue: { fields } };
       return [
-        { update: { name, fields }, currentDocument: { exists: false } },
+        { update: { name, fields }, currentDocument: { exists: false },
+          updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }] },
         { update: { name: name + '/audit/head', fields: toFirestoreFields({ eventId }) } },
         { update: { name: root + '/activity/' + eventId, fields: event },
-          updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }] }
+          updateTransforms: [{ fieldPath: 'after.updatedAt', setToServerValue: 'REQUEST_TIME' },
+            { fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }] }
       ];
     });
     await commitBatch(projectId, user.idToken, writes);

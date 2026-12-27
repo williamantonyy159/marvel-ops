@@ -71,6 +71,8 @@ label[for=l_st_1]::before{--ic:var(--i-cdash)}
 #l_q{padding-left:36px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237d8b94' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cpath d='m21 21-4.3-4.3'/%3E%3C/svg%3E") 12px center/16px no-repeat var(--bg)}
 /* end icons v1 */
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.editConflict{border-left:3px solid var(--warn-ink);padding:6px 12px;margin:12px 0;font-size:14px;color:var(--ink)}
+.editConflict .lk{margin-left:4px}
 </style>
 </head>
 <body>
@@ -339,17 +341,17 @@ textarea.in{min-height:70px;resize:vertical}
     <div class="muted" id="cSub"></div>
     <div style="margin-top:16px"><div class="descHeader"><label class="lab" for="l_desc">Description</label>
       <button type="button" class="lk" id="duplicateLog" hidden>Duplicate previous</button></div>
-      <input class="in big" id="l_desc" placeholder="Describe the request" aria-describedby="e_desc" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="descOptions" autocomplete="off">
+      <input class="in big" id="l_desc" maxlength="10000" placeholder="Describe the request" aria-describedby="e_desc" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="descOptions" autocomplete="off">
       <div id="descOptions" role="listbox" aria-label="Past descriptions" hidden></div><p class="err" id="e_desc" hidden>Say what the request was.</p></div>
     <fieldset class="fs"><legend>Handled by</legend><div class="chips" id="byChips"></div><p class="err" id="e_by" hidden>Choose who handled it.</p>
       <label id="rememberByLabel" class="muted" hidden><input type="checkbox" id="rememberBy"> Use as default on this device</label>
     </fieldset>
     <fieldset class="fs"><legend>Work type</legend><div class="chips" id="typeChips"></div><p class="err" id="e_type" hidden>Choose the kind of work.</p></fieldset>
     <fieldset class="fs"><legend>Time worked</legend><div class="chips" id="minChips"></div>
-      <div style="display:flex;gap:8px;align-items:center;margin-top:8px"><input class="in" id="l_minc" type="number" min="1" inputmode="numeric" placeholder="Custom minutes" style="max-width:180px"><span class="muted" id="minRead"></span></div><p class="err" id="e_min" hidden>Choose or type how long it took.</p></fieldset>
+      <div style="display:flex;gap:8px;align-items:center;margin-top:8px"><input class="in" id="l_minc" max="525600" type="number" min="1" inputmode="numeric" placeholder="Custom minutes" style="max-width:180px"><span class="muted" id="minRead"></span></div><p class="err" id="e_min" hidden>Choose or type how long it took.</p></fieldset>
     <div class="row2">
-      <div><label class="lab" for="l_ticket">Redmine ticket #</label><input class="in" id="l_ticket" inputmode="numeric" placeholder="46643"></div>
-      <div><label class="lab" for="l_req">Requested by</label><input class="in" id="l_req" list="reqList" placeholder="Name"><datalist id="reqList"></datalist></div>
+      <div><label class="lab" for="l_ticket">Redmine ticket #</label><input class="in" id="l_ticket" maxlength="32" inputmode="numeric" placeholder="46643"></div>
+      <div><label class="lab" for="l_req">Requested by</label><input class="in" id="l_req" maxlength="250" list="reqList" placeholder="Name"><datalist id="reqList"></datalist></div>
       <div><label class="lab" for="l_time">Request time</label><input class="in" id="l_time" type="time"></div>
     </div>
     <div style="display:flex;gap:20px;flex-wrap:wrap;margin-top:12px;align-items:center">
@@ -359,12 +361,13 @@ textarea.in{min-height:70px;resize:vertical}
     <details id="more"><summary>More details</summary>
       <div class="row2">
         <div><label class="lab" for="l_date">Date</label><input class="in" id="l_date" type="date"></div>
-        <div><label class="lab" for="l_delayed">Delayed ticket #</label><input class="in" id="l_delayed" inputmode="numeric" placeholder="39444"></div>
-        <div><label class="lab" for="l_sp">Story points</label><input class="in" id="l_sp" type="number" step="0.5" min="0"></div>
+        <div><label class="lab" for="l_delayed">Delayed ticket #</label><input class="in" id="l_delayed" maxlength="32" inputmode="numeric" placeholder="39444"></div>
+        <div><label class="lab" for="l_sp">Story points</label><input class="in" id="l_sp" max="100000" type="number" step="0.5" min="0"></div>
         <div><label class="lab" for="l_fix">Could an app fix remove it?</label><select class="in" id="l_fix"><option value="">Not sure yet</option><option>Yes</option><option>No</option><option>Maybe</option></select></div>
       </div>
-      <div style="margin-top:12px"><label class="lab" for="l_notes">Root cause / notes</label><textarea class="in" id="l_notes"></textarea></div>
+      <div style="margin-top:12px"><label class="lab" for="l_notes">Root cause / notes</label><textarea class="in" id="l_notes" maxlength="10000"></textarea></div>
     </details>
+    <div id="logConflict" class="editConflict" role="alert" hidden><span></span> <button type="button" class="lk">Load latest</button></div>
     <div class="acts">
       <button class="btn pri big" type="submit" id="logBtn">Save entry</button>
       <button class="btn ghost" type="button" id="cancelEdit" hidden>Cancel edit</button>
@@ -852,14 +855,15 @@ main{padding-top:6px}
 </dialog>
 <dialog id="tdlg"><form id="tform" method="dialog">
   <h2><span id="tHead">Ticket</span> <a id="tLink" target="_blank" rel="noopener" hidden>Open in Redmine</a></h2>
-  <div class="row2" style="margin:0"><div><label class="lab" for="t_no">Ticket #</label><input class="in" id="t_no" inputmode="numeric"></div>
+  <div class="row2" style="margin:0"><div><label class="lab" for="t_no">Ticket #</label><input class="in" id="t_no" maxlength="32" inputmode="numeric"></div>
   <div><label class="lab" for="t_status">Stage</label><select class="in" id="t_status"></select></div></div>
-  <div><label class="lab" for="t_title">Title</label><input class="in" id="t_title"></div>
+  <div><label class="lab" for="t_title">Title</label><input class="in" id="t_title" maxlength="500"></div>
   <fieldset class="fs" style="margin:0"><legend>PIC</legend><div class="chips" id="tPic"></div></fieldset>
-  <div><label class="lab" for="t_update">Check-in: latest update / today's plan</label><textarea class="in" id="t_update"></textarea>
+  <div><label class="lab" for="t_update">Check-in: latest update / today's plan</label><textarea class="in" id="t_update" maxlength="10000"></textarea>
     <div class="qup" id="qup" style="margin-top:6px"></div></div>
   <label class="sw"><input type="checkbox" id="t_blocked"> Blocked</label>
-  <div id="kWrap"><label class="lab" for="t_kendala">Kendala (what's blocking it)</label><input class="in" id="t_kendala"></div>
+  <div id="kWrap"><label class="lab" for="t_kendala">Kendala (what's blocking it)</label><input class="in" id="t_kendala" maxlength="10000"></div>
+  <div id="ticketConflict" class="editConflict" role="alert" hidden><span></span> <button type="button" class="lk">Load latest</button></div>
   <div class="muted" id="tMeta" style="font-size:13px"></div>
   <div class="acts" style="margin:0"><button class="btn pri" id="tSave" type="button">Save check-in</button><button class="btn ghost" type="button" id="tCancel">Cancel</button><span class="sp"></span><button class="btn danger" type="button" id="tDel">Delete</button></div>
 </form></dialog>
@@ -872,7 +876,7 @@ main{padding-top:6px}
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="vendor/xlsx.full.min.js"></script>
 <script src="config.js"></script>
-<script id="firebaseAdapter" src="firebaseDb.js?v=undo1"></script>
+<script id="firebaseAdapter" src="firebaseDb.js?v=revision1"></script>
 <script src="exporter.js?v=capacity1"></script>
 <script src="holidays.js"></script>
 <script src="sprint.js"></script>
@@ -1138,6 +1142,7 @@ duplicate.addEventListener('click',()=>{
   description.select();
 });
 function resetComposer(entry=null){
+  $('logConflict').hidden=true;
   closeMatches();
   draftChanged=hasEntryDetails=false;
   const by=entry?entry.by:logDefault(auth?.currentUser());
@@ -1181,7 +1186,31 @@ function minRead(){const m=getMin();$('minRead').textContent=m?`= ${H(m)}${m>DAY
 $('l_minc').addEventListener('input',()=>{if($('l_minc').value)document.querySelectorAll('input[name=l_min]').forEach(r=>r.checked=false);minRead()});
 $('minChips').addEventListener('change',()=>{$('l_minc').value='';minRead()});
 
-function saveError(err){
+function showConflict(ticket){
+  const current=ticket?editT:editLog;
+  if(!current)return;
+  const latest=(ticket?tickets:logs).find(x=>x.id===current.id);
+  const notice=$(ticket?'ticketConflict':'logConflict');
+  const button=notice.querySelector('button');
+  notice.querySelector('span').textContent=latest?'Someone updated this record. Your changes are still here.':'This record was deleted. You can still copy your changes.';
+  button.hidden=!latest;
+  notice.hidden=false;
+  notice.scrollIntoView({block:'nearest'});
+}
+function reloadConflict(ticket){
+  const current=ticket?editT:editLog;
+  if(!current)return;
+  const latest=(ticket?tickets:logs).find(x=>x.id===current.id);
+  if(!latest){showConflict(ticket);return}
+  if(!confirm('Discard your changes and load the latest version?'))return;
+  if(ticket){$('tdlg').close();openT(current.id)}
+  else{resetComposer();editEntry(latest)}
+}
+$('logConflict').querySelector('button').onclick=()=>reloadConflict(false);
+$('ticketConflict').querySelector('button').onclick=()=>reloadConflict(true);
+function saveError(err,context){
+  if(err?.code==='edit-conflict' && context)return showConflict(context==='ticket');
+  if($('tdlg').open){$('tMeta').textContent='Could not save. Check your input, connection and edit access.';return}
   toast(err?.code==='edit-conflict'?'This record changed. Reopen it and review the latest values.':'Could not save. Check your connection and edit access.');
 }
 
@@ -1888,18 +1917,19 @@ $('picBar').addEventListener('change',e=>{
 $('picBar').addEventListener('click',e=>{if(e.target.closest('#devOnly')){devOnly=!devOnly;LS.set('devOnly',devOnly);renderBoard();return}const b=e.target.closest('[data-p]');if(b){pic=b.dataset.p;renderBoard();return}if(e.target.id==='newT')openT(null);if(e.target.id==='copyT')copyTickets();if(e.target.id==='exportT')exportTickets()});
 $('board').addEventListener('click',e=>{const c=e.target.closest('.card');if(c)openT(c.dataset.id)});
 $('closedList').addEventListener('click',e=>{const c=e.target.closest('.crow');if(c)openT(c.dataset.id)});
-let dragId=null;
-$('board').addEventListener('dragstart',e=>{if(!canEditBoard())return;const c=e.target.closest('.card');if(!c)return;tip.hidden=true;dragId=c.dataset.id;c.classList.add('drag');e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',dragId)});
+let dragId=null,dragRevision=null;
+$('board').addEventListener('dragstart',e=>{if(!canEditBoard())return;const c=e.target.closest('.card');if(!c)return;tip.hidden=true;dragId=c.dataset.id;dragRevision=tickets.find(t=>t.id===dragId)?.revision??null;c.classList.add('drag');e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',dragId)});
 $('board').addEventListener('dragend',e=>{e.target.closest?.('.card')?.classList.remove('drag');document.querySelectorAll('.col.over').forEach(c=>c.classList.remove('over'))});
 $('board').addEventListener('dragover',e=>{const c=e.target.closest('.col');if(!c||!dragId)return;e.preventDefault();document.querySelectorAll('.col.over').forEach(x=>x!==c&&x.classList.remove('over'));c.classList.add('over')});
-$('board').addEventListener('drop',async e=>{if(!canEditBoard())return;const c=e.target.closest('.col');if(!c||!dragId)return;e.preventDefault();c.classList.remove('over');const t=tickets.find(x=>x.id===dragId);const s=c.dataset.s;dragId=null;if(!t||t.status===s)return;
+$('board').addEventListener('drop',async e=>{if(!canEditBoard())return;const c=e.target.closest('.col');if(!c||!dragId)return;e.preventDefault();c.classList.remove('over');const t=tickets.find(x=>x.id===dragId);const s=c.dataset.s;dragId=null;if(!t||(t.revision??null)!==dragRevision){saveError({code:'edit-conflict'});return}if(t.status===s)return;
   const prev={status:t.status,updatedOn:t.updatedOn,statusSince:t.statusSince};
   Object.assign(t,{status:s,updatedOn:today(),statusSince:today()});renderBoard();band();
-  try{const change=await db.doc('tickets/'+t.id).update({status:s,updatedOn:today(),statusSince:today()});offerUndo(change,`#${t.no} moved to ${slabel(s)}`)}catch(err){Object.assign(t,prev);renderBoard();band();saveError(err)}});
+  try{const change=await db.doc('tickets/'+t.id).update({status:s,closed:ARCH.includes(s),updatedOn:today(),statusSince:today()},dragRevision);offerUndo(change,`#${t.no} moved to ${slabel(s)}`)}catch(err){Object.assign(t,prev);renderBoard();band();saveError(err)}});
 
 function openT(id){
   tip.hidden=true;
   const t=id?tickets.find(x=>x.id===id):null;editT=t;
+  $('ticketConflict').hidden=true;
   $('tform').reset();
   $('tHead').textContent=t?'#'+t.no:'New ticket';
   $('tLink').hidden=!t;if(t)$('tLink').href=RM+encodeURIComponent(t.no);
@@ -1922,24 +1952,24 @@ $('tCancel').addEventListener('click',()=>$('tdlg').close());
 $('tSave').addEventListener('click',async()=>{
   if(!canEditBoard())return;
   const no=digits($('t_no').value);const title=$('t_title').value.trim();const p=document.querySelector('input[name=t_pic]:checked')?.value;
-  if(!no||!title||!p){toast('Ticket #, title and PIC are needed');return}
+  if(!no||!title||!p){$('tMeta').textContent='Enter a ticket number, title and PIC.';return}
   const status=$('t_status').value;
   const d={no,title,pic:p,team:person(p).team||'',status,blocked:$('t_blocked').checked,kendala:$('t_blocked').checked?$('t_kendala').value.trim():'',update:$('t_update').value.trim(),closed:ARCH.includes(status),updatedOn:today()};
   if(!editT||editT.status!==status)d.statusSince=today();
   const btn=$('tSave');btn.disabled=true;
   try{
     let change;
-    if(editT){change=await db.doc('tickets/'+editT.id).update(d)}
+    if(editT){change=await db.doc('tickets/'+editT.id).update(d,editT.revision??null)}
     else{if(tickets.some(x=>x.id===no)){toast(`#${esc(no)} is already on the board`);return}await db.doc('tickets/'+no).set({...d,createdOn:today()})}
     $('tdlg').close();
     if(change)offerUndo(change,`#${no} checked in`);else toast(`#${esc(no)} checked in · <i>fresh</i>`);
   }catch(err){
     if(!editT&&window.FirebaseDb.isPermissionDenied(err))toast('Check your access. For a deleted ticket number, ask the reviewer to restore it from Activity.');
-    else saveError(err);
+    else saveError(err,editT?'ticket':null);
   }finally{btn.disabled=false}
 });
 $('tDel').addEventListener('click',async()=>{if(!canEditBoard()||!editT)return;const b=$('tDel');if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap again to delete';setTimeout(()=>{b.dataset.armed='';b.textContent='Delete'},3000);return}
-  try{const id=editT.id,change=await db.doc('tickets/'+id).delete();$('tdlg').close();offerUndo(change,'Ticket #'+id+' deleted')}catch(err){saveError(err)}});
+  try{const id=editT.id,change=await db.doc('tickets/'+id).delete(editT.revision??null);$('tdlg').close();offerUndo(change,'Ticket #'+id+' deleted')}catch(err){saveError(err,'ticket')}});
 
 /* column chart (stacked by type) */
 function buckets(from,to,weekly){const out=[];const d=pd(from),e=pd(to);if(weekly)d.setDate(d.getDate()-(d.getDay()+6)%7);while(d<=e){const s=ymd(d);const n=new Date(d);n.setDate(n.getDate()+(weekly?7:1));const end=ymd(new Date(n-864e5));out.push({s,end,lab:weekly?pd(s).toLocaleDateString('en-GB',{day:'numeric',month:'short'}):pd(s).toLocaleDateString('en-GB',{weekday:'short',day:'numeric'}),wk:!weekly&&(d.getDay()===0||d.getDay()===6)});d.setTime(n)}return out}
@@ -1999,7 +2029,7 @@ for(const i of['l_fty','l_fst'])$(i).addEventListener('change',()=>{shown=25;ren
 $('l_q').addEventListener('input',()=>{shown=25;renderLog()});$('l_fby').addEventListener('change',()=>{shown=25;renderLog()});
 $('logMore').addEventListener('click',e=>{if(e.target.id==='moreBtn'){shown+=25;renderLog()}if(e.target.id==='lessBtn'){shown=25;renderLog();$('logList').scrollIntoView({block:'start'})}});
 $('logList').addEventListener('click',e=>{if(e.target.closest('a'))return;const en=e.target.closest('.e');if(!en)return;const l=logs.find(x=>x.id===en.dataset.id);if(l)editEntry(l)});
-$('band').addEventListener('click',async e=>{if(!canEditLog())return;const k=e.target.closest('[data-ok]');if(k){try{const change=await db.doc('unplanned/'+k.dataset.ok).update({longOk:true});offerUndo(change,'Entry included in totals')}catch(err){saveError(err)}return}const b=e.target.closest('.wl');if(!b)return;const l=logs.find(x=>x.id===b.dataset.log);if(!l)return;if(view!=='unplanned')location.hash='unplanned';setTimeout(()=>editEntry(l),60)});
+$('band').addEventListener('click',async e=>{if(!canEditLog())return;const k=e.target.closest('[data-ok]');if(k){try{const change=await db.doc('unplanned/'+k.dataset.ok).update({longOk:true},logs.find(l=>l.id===k.dataset.ok)?.revision??null);offerUndo(change,'Entry included in totals')}catch(err){saveError(err)}return}const b=e.target.closest('.wl');if(!b)return;const l=logs.find(x=>x.id===b.dataset.log);if(!l)return;if(view!=='unplanned')location.hash='unplanned';setTimeout(()=>editEntry(l),60)});
 function editEntry(l){
   if(!canEditLog()||$('logBtn').disabled)return;
   if(editLog?.id===l.id){openForm(true);$('l_desc').focus();return}
@@ -2023,7 +2053,7 @@ function leaveEdit(id){
   setTimeout(()=>{const r=id&&document.querySelector(`.log tr[data-id="${CSS.escape(id)}"]`);if(r){r.scrollIntoView({block:'center'});r.querySelector('.d').focus({preventScroll:true})}},30)}
 $('cancelEdit').addEventListener('click',()=>leaveEdit(editLog?.id));
 $('delLog').addEventListener('click',async()=>{if(!canEditLog()||!editLog)return;const b=$('delLog');if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap again to delete';setTimeout(()=>{b.dataset.armed='';b.textContent='Delete'},3000);return}
-  try{const {id,desc}=editLog,change=await db.doc('unplanned/'+id).delete();offerUndo(change,'Deleted · '+desc.slice(0,60));leaveEdit()}catch(err){saveError(err)}});
+  try{const {id,desc}=editLog,change=await db.doc('unplanned/'+id).delete(editLog.revision??null);offerUndo(change,'Deleted · '+desc.slice(0,60));leaveEdit()}catch(err){saveError(err,'log')}});
 $('logf').addEventListener('submit',async e=>{
   e.preventDefault();
   if(!canEditLog())return;
@@ -2031,12 +2061,14 @@ $('logf').addEventListener('submit',async e=>{
   const miss=[!desc&&'desc',!by&&'by',!type&&'type',!minutes&&'min'].filter(Boolean);
   formErr(miss);
   if(miss.length){({desc:$('l_desc'),by:$('l_by_'+INTERNAL[0]),type:$('l_type_0'),min:$('l_minc')})[miss[0]].focus();return}
+  if(!$('logf').checkValidity()){ $('more').open=true;$('logf').reportValidity();return }
   const sp=parseFloat($('l_sp').value);
   const d={date:$('l_date').value||today(),by,type,desc,minutes,ticket:digits($('l_ticket').value),reqBy:$('l_req').value.trim(),reqTime:$('l_time').value,urgent:$('l_urg').checked,status:document.querySelector('input[name=l_st]:checked')?.value||'Done',delayed:digits($('l_delayed').value),sp:isNaN(sp)?null:sp,appFix:$('l_fix').value,notes:$('l_notes').value.trim()};
   const rememberUid=!editLog&&$('rememberBy').checked?auth.currentUser()?.uid:null;
   const btn=$('logBtn');btn.disabled=true;
   try{
-    if(editLog){const id=editLog.id,change=await db.doc('unplanned/'+id).update(d);offerUndo(change,'Updated · '+desc.slice(0,48)+' · '+H(minutes));leaveEdit(id)}
+    if(editLog && editLog.minutes!==minutes)d.longOk=false;
+    if(editLog){const id=editLog.id,change=await db.doc('unplanned/'+id).update(d,editLog.revision??null);offerUndo(change,'Updated · '+desc.slice(0,48)+' · '+H(minutes));leaveEdit(id)}
     else{const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);await db.doc('unplanned/'+id).set({...d,ts:Date.now()});
       if(rememberUid&&rememberUid===auth.currentUser()?.uid)LS.set('by.'+rememberUid,by);
       toast(`<i>+${H(minutes)}</i> logged for ${esc(by)}`);
@@ -2048,7 +2080,7 @@ $('logf').addEventListener('submit',async e=>{
         $('l_desc').focus();
       }
     }
-  }catch(err){saveError(err)}finally{btn.disabled=false}
+  }catch(err){saveError(err,editLog?'log':null)}finally{btn.disabled=false}
 });
 const TSVH=['Date','Ticket no.','Ticket link','Type','Description','Handled by','Minutes spent','Hours spent','Story points','Urgent','Request time','Requested by','Status','Delayed ticket no.','Delayed ticket link','Root cause / notes','App fix could remove it?'];
 const cell=v=>String(v??'').replace(/[\t\r\n]+/g,' ');
@@ -2324,7 +2356,7 @@ function activityItem(e,latest){
     `<button type="button" class="btn pri" data-restore="${esc(e.id)}">Restore ${e.kind==='tickets'?'ticket':'work log'}</button>`:
     '<span class="muted">A newer version exists in Activity.</span>';
   const keys=[...new Set([...Object.keys(before),...Object.keys(after)])].filter(k=>
-    k!=='updatedAt'&&k!=='ts'&&JSON.stringify(before[k])!==JSON.stringify(after[k]));
+    k!=='revision'&&k!=='updatedAt'&&k!=='ts'&&JSON.stringify(before[k])!==JSON.stringify(after[k]));
   const fields=keys.map(k=>`<div class="field"><b>${esc(Object.hasOwn(fieldNames,k)?fieldNames[k]:k)}</b><span>${activityValue(before[k])}</span><span>${activityValue(after[k])}</span></div>`).join('');
   const html=`<details><summary><strong class="${action.toLowerCase()}">${action}</strong> ${esc(title)}
     <span>${esc(e.email)} · ${activityTime.format(e.at.toDate())} WIB</span></summary>

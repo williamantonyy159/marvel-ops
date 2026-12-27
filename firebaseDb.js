@@ -268,10 +268,11 @@
           if (pointer.data()?.eventId !== eventId || (await tx.get(ref)).exists) throw unavailable();
 
           // Keep the original work dates. The new event owns the recovery time.
-          tx.set(ref, before);
+          const after = {...before, revision: event.id};
+          tx.set(ref, after);
           tx.set(head, { eventId: event.id });
           tx.set(event, {
-            kind, recordId, before: null, after: before, restoredFrom: eventId,
+            kind, recordId, before: null, after, restoredFrom: eventId,
             uid: user.uid, email: user.email.toLowerCase(),
             at: sdk.firestore.FieldValue.serverTimestamp()
           });
@@ -281,7 +282,7 @@
       doc(path) {
         const { collectionName: kind, docId: recordId } = parseDocPath(path);
         const ref = firestore.collection(kind).doc(recordId);
-        function save(operation, fields) {
+        function save(operation, fields, expectedRevision) {
           const user = fbAuth.currentUser;
           const event = firestore.collection('activity').doc();
           const head = ref.collection('audit').doc('head');
@@ -290,6 +291,9 @@
           const commit = () => firestore.runTransaction(async tx => {
             const current = await tx.get(ref);
             if (current.exists === (operation === 'create')) throw conflict();
+            // Null explicitly means the form opened a legacy record with no revision.
+            // Undefined is reserved for transactions that do not originate from a form.
+            if (expectedRevision !== undefined && (current.data()?.revision ?? null) !== expectedRevision) throw conflict();
             if (initial && !initial.isEqual(current)) {
               const overlaps = operation !== 'update' || Object.keys(fields).some(key =>
                 JSON.stringify(initial.data()[key]) !== JSON.stringify(current.data()[key]));
@@ -301,14 +305,16 @@
             if (operation === 'delete') {
               tx.delete(ref);
             } else {
-              const patch = { ...fields, updatedAt: sdk.firestore.FieldValue.serverTimestamp() };
+              const patch = { ...fields, revision: event.id, updatedAt: sdk.firestore.FieldValue.serverTimestamp() };
               delete patch.id;
               after = { ...before, ...patch };
               tx.set(ref, after);
             }
             tx.set(head, { eventId: event.id });
             tx.set(event, {
-              kind, recordId, before, after, uid: user.uid, email: user.email.toLowerCase(),
+              kind, recordId, before, after,
+              ...(after === null ? {baseRevision: before.revision ?? null} : {}),
+              uid: user.uid, email: user.email.toLowerCase(),
               at: sdk.firestore.FieldValue.serverTimestamp()
             });
           });
@@ -329,10 +335,11 @@
               const current = await tx.get(ref);
               if (current.exists !== (operation !== 'delete')) throw undoConflict();
               const inverse = firestore.collection('activity').doc();
-              tx.set(ref, before);
+              const after = {...before, revision: inverse.id};
+              tx.set(ref, after);
               tx.set(head, {eventId: inverse.id});
               tx.set(inverse, {
-                kind, recordId, before: current.data() || null, after: before,
+                kind, recordId, before: current.data() || null, after,
                 undoOf: event.id, uid: user.uid, email: user.email.toLowerCase(),
                 at: sdk.firestore.FieldValue.serverTimestamp()
               });
@@ -341,8 +348,8 @@
         }
         return {
           set: fields => save('create', fields),
-          update: fields => save('update', fields),
-          delete: () => save('delete')
+          update: (fields, revision) => save('update', fields, revision),
+          delete: revision => save('delete', null, revision)
         };
       }
     };
