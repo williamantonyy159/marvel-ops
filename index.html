@@ -1036,7 +1036,7 @@ main{padding-top:6px}
   </form>
 </dialog>
 <dialog id="tdlg" aria-labelledby="tHead"><form id="tform" method="dialog">
-  <h2><span id="tHead">Ticket</span> <a id="tLink" target="_blank" rel="noopener" hidden>Open in Redmine</a></h2>
+  <h2><span id="tHead">Ticket</span> <a id="tLink" target="_blank" rel="noopener" hidden>Open in Redmine</a><button id="closeTicketPanel" type="button" class="btn ghost" aria-label="Close ticket panel">Close</button></h2>
   <div id="ticketDraft" class="localDraft" hidden></div>
   <div id="ticketRead" hidden></div>
   <div id="ticketFields">
@@ -2571,6 +2571,7 @@ function openT(id,latest){
   $('tdlg').showModal();
 }
 $('t_blocked').addEventListener('change',()=>{$('kWrap').hidden=!$('t_blocked').checked});
+$('closeTicketPanel').onclick=()=>$('tdlg').close();
 $('tCancel').addEventListener('click',()=>$('tdlg').close());
 $('tSave').addEventListener('click',async()=>{
   if(!canEditBoard())return;

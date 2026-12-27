@@ -382,7 +382,8 @@ async function testDailyViews(){
   click('.moveTicket');
   assert.equal(w.document.activeElement,el('t_status'));
   assert.equal(el('tdlg').getAttribute('aria-labelledby'),'tHead');
-  el('tCancel').click();
+  el('closeTicketPanel').click();
+  assert.ok(!el('tdlg').open);
   el('myTickets').click();
   assert.equal(cards().length,1);
   el('blockedOnly').click();

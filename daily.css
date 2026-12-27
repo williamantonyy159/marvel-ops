@@ -90,3 +90,18 @@ body[data-view=board] #checkIns:not(.pending) {margin-top:16px;border-top:1px so
 .personal #insightBody {max-height:none}
 .todayColumns {display:grid;grid-template-columns:3fr 2fr;gap:24px}
 @media(max-width:700px){.todayColumns{display:block}}
+
+/* Ticket details retain native modal focus and Escape handling. */
+#tdlg {margin:0 0 0 auto;inset:0;width:min(540px,100%);max-width:100%;height:100dvh;max-height:100dvh;border-radius:0;background:var(--bg);overscroll-behavior:contain;scroll-padding-block:88px}
+#tdlg::backdrop {background:rgb(12 23 33 / 28%)}
+#tdlg form {min-height:100%;align-content:start;padding:0 22px;gap:16px}
+#tdlg h2,#tdlg .acts {position:sticky;background:var(--bg);z-index:2;padding-block:16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#tdlg h2 {top:0;border-bottom:1px solid var(--line)}
+#tdlg .acts {bottom:0;border-top:1px solid var(--line);padding-bottom:max(16px,env(safe-area-inset-bottom))}
+#tdlg h2 button {margin-left:auto;font-size:14px}
+body:has(#tdlg[open]) {overflow:hidden}
+@media(max-width:600px){#tdlg{width:100%}#tdlg form{padding-inline:14px}}
+@media(prefers-reduced-motion:no-preference){
+  #tdlg[open]{animation:ticket-in .16s ease-out}
+  @keyframes ticket-in{from{transform:translateX(32px);opacity:.6}}
+}
