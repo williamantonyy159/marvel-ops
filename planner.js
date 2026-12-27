@@ -48,7 +48,7 @@ const SprintPlanner=(()=>{
       clearTimeout(forecastTimer);
       session=null;panel.open=false;panel.hidden=true;
       select.replaceChildren();form.reset();form.hidden=true;
-      for(const id of ['planRows','planSummary','planChart','planCapacity','planStatus','planPick'])$(id).replaceChildren();
+      for(const id of ['planRows','planProgress','planSummary','planChart','planCapacity','planStatus','planPick'])$(id).replaceChildren();
       $('planReserve').value='';
     }
     function sync(){
@@ -148,6 +148,18 @@ const SprintPlanner=(()=>{
         stat('Actual',m.reported?hours(m.actual):'—',m.reported+' of '+s.rows.length+' reported')+
         stat('Actual − estimate',m.reported?signed(m.difference):'—','Reported tickets only')+
         stat('Working days',m.count,'Excludes holidays');
+      const groups=new Map();
+      let finished=0;
+      for(const row of s.rows){
+        const name=row.info?.pic||'Unassigned';
+        groups.set(name,(groups.get(name)||0)+(row.estimate||0));
+        if(['Complete','Closed'].includes(row.info?.status))finished++;
+      }
+      const progress=$('planProgress');
+      progress.innerHTML=s.rows.length?`<h3>Delivery · ${finished} of ${s.rows.length} complete or closed</h3>
+        <progress aria-label="Tickets delivered" max="${s.rows.length}" value="${finished}"></progress>
+        <h3>Estimated hours by owner</h3>${[...groups].sort((a,b)=>b[1]-a[1]).map(([owner,total])=>
+          `<div class="planOwner"><span>${esc(owner)}</span><progress aria-label="${esc(owner)} share of estimates" max="${m.estimate||1}" value="${total}"></progress><b>${hours(total)}</b></div>`).join('')}`:'';
       drawChart(m);renderCapacity();
     }
     function drawChart(m){
@@ -211,6 +223,8 @@ const SprintPlanner=(()=>{
         ${stat('Unplanned reserve',hours(f.interruptions),reserve!==''?'Scenario':f.rate==null?'No history':H(f.rate)+' per working day')}
         ${stat('Sprint capacity',hours(f.budget),'After reserve')}
         ${stat(f.margin<0?'Over capacity':'Headroom',f.margin==null?'—':hours(Math.abs(f.margin)),H(committed)+' internal commitments')}</div>
+        ${f.budget>0?`<label>Internal commitments · ${Math.round(100*committed/f.budget)}% of capacity
+          <progress max="${Math.max(f.budget,committed)}" value="${committed}" class="${committed>f.budget?'over':''}"></progress></label>`:''}
         <p class="muted">Full sprint · Internal team only. ${H(s.metrics.estimate-committed)} outside the internal roster excluded.
           Baseline uses counted unplanned work from ${first} through ${last}.
           ${f.rate===null?'Enter a reserve to model interruptions without history.':''}

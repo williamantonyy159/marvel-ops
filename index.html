@@ -354,8 +354,9 @@ details.closed summary{min-height:40px;display:flex;align-items:center;cursor:po
       </fieldset>
       <button class="btn pri" id="planSave" type="submit">Save sprint</button>
       <div id="planSummary" class="sprintMetrics"></div>
+      <div id="planProgress"></div>
       <div class="planReports">
-        <section><h3>Burndown</h3><div id="planChart"></div></section>
+        <section><h3>Burndown</h3><p class="muted">Reconstructed from current scope and stage dates.</p><div id="planChart"></div></section>
         <section id="planForecast" hidden>
           <h3>Capacity forecast</h3>
           <label>Unplanned reserve for this sprint (hours)
@@ -1085,7 +1086,7 @@ main{padding-top:6px}
 <script src="sprint.js?v=p0v1"></script>
 <script src="workspace.js?v=3"></script>
 <script src="productivity.js?v=3"></script>
-<script src="planner.js?v=1"></script>
+<script src="planner.js?v=2"></script>
 <script>
 {
 const CFG=window.MARVEL_OPS_CONFIG||{};

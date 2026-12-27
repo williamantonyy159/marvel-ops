@@ -121,3 +121,17 @@ body[data-view=pulse] .cap .sbar {height:24px}
 body:has(#timerDock:not([hidden])) main{padding-bottom:100px}
 body:has(#timerDock:not([hidden])) #undoTray {bottom:84px}
 #recentTemplates summary{cursor:pointer;color:var(--h3);font-size:14px;font-weight:500}
+#planner progress {accent-color:var(--h3);height:14px;width:100%}
+#planner progress.over {accent-color:var(--bad)}
+#planProgress:not(:empty){border-block:1px solid var(--line);margin:18px 0;padding:12px 0}
+.planOwner {display:grid;grid-template-columns:1fr 2fr auto;align-items:center;gap:12px;overflow-wrap:anywhere;padding-block:4px}
+@media(max-width:620px){
+ #planner .planScroll table,#planner .planScroll tbody {display:block;min-width:0;width:100%}
+ #planner .planScroll thead {display:none}
+ #planner .planScroll tr {display:grid;grid-template-columns:1fr 1fr;gap:6px;border-bottom:1px solid var(--line);padding:12px 0}
+ #planner .planScroll td {display:block;padding:0;border:0;text-align:left}
+ #planner .planScroll td:first-child {grid-column:1/-1;overflow-wrap:anywhere}
+ #planner .planScroll td:nth-child(2)::before {content:'Estimate (h)'}
+ #planner .planScroll td:nth-child(3)::before {content:'Actual (h)'}
+ #planner [data-variance]::before {content:'Difference '}
+}

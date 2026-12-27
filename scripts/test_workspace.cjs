@@ -343,6 +343,8 @@ async function testPlanner(){
   el('planAdd').click();
   fill(one('[data-hours=estimate]'),'8.5');
   fill(one('[data-hours=actual]'),'9');
+  assert.match(el('planProgress').textContent,/William/);
+  assert.equal(one('.planOwner progress').value,510);
   assert.equal(one('[data-variance]').textContent,'+0.5h');
   assert.ok(one('#planChart svg'));
   await new Promise(resolve=>setTimeout(resolve,350));
