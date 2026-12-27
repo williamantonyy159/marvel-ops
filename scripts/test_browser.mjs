@@ -47,6 +47,11 @@ try {
     assert.equal(await q('.card').count(),1);
     await q('.card').first().click();
     await q('#tdlg[open]').waitFor();
+    await context.setOffline(true);
+    await q('#t_update').fill('Recover this draft');
+    await q('#tSave').click();
+    assert.match(await q('#tMeta').innerText(),/Draft kept/);
+    await context.setOffline(false);
     await page.keyboard.press('Escape');
     await q('#tdlg').waitFor({state:'hidden'});
     await q('#clearBoard').click();

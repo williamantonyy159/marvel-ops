@@ -506,7 +506,8 @@ async function run(){
   const one={id:'1',date:from,by:'William',desc:'Current',minutes:30,type:'Other'};
   const two={...one,id:'2',date:'2026-01-01',desc:'Historic item'};
   db.exportLogs=async()=>[one,two];
-  db.historyPage=async()=>({rows:[two],cursor:null});
+  let cutoff;
+  db.historyPage=async(_,before)=>{cutoff=before;return {rows:[two],cursor:null}};
   w.location.hash='unplanned';
   login('range','William','none');
   queries.at(-2).send([]);queries.at(-1).send([one]);
@@ -519,6 +520,7 @@ async function run(){
   assert.ok(!el('exportLog').disabled);
   el('moreHistory').click();
   await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(cutoff,'2026-12-28');
   typeDescription('Hist');
   assert.match(el('descOptions').textContent,/Historic item/);
   let exported;

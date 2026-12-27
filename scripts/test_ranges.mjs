@@ -65,6 +65,13 @@ try{
       const sort=rows=>rows.sort((a,b)=>a.id.localeCompare(b.id));
       full.forEach((rows,i)=>assert.deepEqual(sort(result[i]),sort(rows.filter(x=>x.date>=range[0]&&x.date<=range[1]))));
     }
+    const older=[];
+    let previous;
+    do{
+      const page=await api.historyPage(previous,'2026-12-21');
+      older.push(...page.rows.map(x=>x.id));previous=page.cursor;
+    }while(previous);
+    assert.deepEqual(older.sort(),full[0].filter(x=>x.date<'2026-12-21').map(x=>x.id).sort());
     const ids=[];let cursor;
     do{
       const page=await api.historyPage(cursor);

@@ -487,6 +487,15 @@ async function reloadConflict(ticket){
 }
 $('logConflict').querySelector('button').onclick=()=>reloadConflict(false);
 $('ticketConflict').querySelector('button').onclick=()=>reloadConflict(true);
+function retainOffline(kind){
+  if(navigator.onLine!==false)return false;
+  const stored=toolsUI?.save(kind);
+  const message=stored?'Offline. Draft kept on this device. Save again when connected.':
+    'Offline. Keep this form open and save again when connected.';
+  if(kind==='ticket')$('tMeta').textContent=message;
+  else toast(message);
+  return true;
+}
 function saveError(err,context){
   window.MarvelDiagnostics?.record('save');
   if(err?.code==='edit-conflict' && context)return showConflict(context==='ticket');
@@ -1563,6 +1572,7 @@ $('tSave').addEventListener('click',async()=>{
   if(editT?.pic===p){delete d.pic;delete d.team}
   else d.memberId=person(p).id;
   if(!editT||editT.status!==status)d.statusSince=today();
+  if(retainOffline('ticket'))return;
   const savedDraft=toolsUI?.capture('ticket');
   const btn=$('tSave');btn.disabled=true;
   try{
@@ -1677,6 +1687,7 @@ $('logf').addEventListener('submit',async e=>{
   const d={date:$('l_date').value||today(),by,type,desc,minutes,ticket:digits($('l_ticket').value),reqBy:$('l_req').value.trim(),reqTime:$('l_time').value,urgent:$('l_urg').checked,status:document.querySelector('input[name=l_st]:checked')?.value||'Done',delayed:digits($('l_delayed').value),sp:isNaN(sp)?null:sp,appFix:$('l_fix').value,notes:$('l_notes').value.trim()};
   if(editLog?.by===by)delete d.by;else d.memberId=person(by).id;
   const rememberUid=!editLog&&$('rememberBy').checked?auth.currentUser()?.uid:null;
+  if(retainOffline('log'))return;
   const savedDraft=toolsUI?.capture('log');
   const btn=$('logBtn');btn.disabled=true;
   try{
@@ -2346,6 +2357,9 @@ function syncDates(){
   const key=bounds?[start,rFrom,rTo,chartEnd()].join('/'):'all';
   if(session.window?.key===key)return;
   session.window?.stop.forEach(fn=>fn());
+  // The history cursor belongs to this period's exclusive lower boundary.
+  session.older.clear();session.cursor=null;session.done=false;
+  $('moreHistory').disabled=false;
   const current=session.window={key,start,stop:[]};
   const live=()=>dateSession===session&&session.window===current&&!session.failed;
   logReady=false;logs=[];leave=[];leaveState='loading';closeMatches();
@@ -2380,19 +2394,20 @@ function suggestionRows(){
 }
 $('moreHistory').onclick=async()=>{
   const session=dateSession,button=$('moreHistory');
-  if(!canEditLog()||!session||session.done||button.disabled)return;
+  const range=session?.window;
+  if(!canEditLog()||!range||range.key==='all'||session.done||button.disabled)return;
   button.disabled=true;
   try{
-    const page=await db.historyPage(session.cursor);
-    if(session!==dateSession||!canEditLog())return;
+    const page=await db.historyPage(session.cursor,range.start);
+    if(session!==dateSession||range!==session.window||!canEditLog())return;
     for(const row of page.rows){
       const {id,by,memberId,desc,reqBy,type,date,reqTime,ts}=row;
       session.older.set(id,resolveWork({id,by,memberId,desc,reqBy,type,date,reqTime,ts},'by'));
     }
     session.cursor=page.cursor;session.done=!page.cursor;
     syncDuplicate();renderLog();description.focus();showMatches();
-  }catch{if(session===dateSession)toast('Could not load older suggestions. Try again.')}
-  finally{if(session===dateSession)button.disabled=false}
+  }catch{if(session===dateSession&&range===session.window)toast('Could not load older suggestions. Try again.')}
+  finally{if(session===dateSession&&range===session.window)button.disabled=false}
 };
 async function completeLogs(){
   const session=dateSession,range=session?.window;

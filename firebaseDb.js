@@ -237,8 +237,9 @@
         return listen(firestore.collection('unplanned').orderBy('date').limit(1),
           snap => next(snap.docs[0]?.data().date || ''), error);
       },
-      async historyPage(cursor = null) {
+      async historyPage(cursor = null, before = null) {
         let query = firestore.collection('unplanned').orderBy('date','desc');
+        if (before) query = query.where('date','<',before);
         if (cursor) query = query.startAfter(cursor);
         const snap = await query.limit(101).get({source:'server'});
         const docs = snap.docs.slice(0,100);
