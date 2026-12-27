@@ -105,3 +105,8 @@ body:has(#tdlg[open]) {overflow:hidden}
   #tdlg[open]{animation:ticket-in .16s ease-out}
   @keyframes ticket-in{from{transform:translateX(32px);opacity:.6}}
 }
+.quickRow {position:relative}
+.quickTicket {position:absolute;top:2px;right:2px;width:38px;height:38px;color:var(--mute);border:0;border-radius:7px;background:transparent}
+.quickTicket:is(:hover,:focus-visible){background:var(--sunk);color:var(--h3)}
+#ticketGrid .card:has(+.quickTicket) .no {padding-right:30px}
+#quickBlock {display:grid;gap:10px}

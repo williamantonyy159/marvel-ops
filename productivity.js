@@ -224,21 +224,28 @@ window.MarvelProductivity=function({$,esc,LS,today,openT,openForm,getMin,offerUn
     $('bulkCount').textContent=count+' of '+session.rows.length;
     $('bulkAll').checked=count>0&&count===session.rows.length;
     $('bulkAll').indeterminate=count>0&&count<session.rows.length;
-    apply.disabled=!count||!($('bulkStage').value||$('bulkOwner').value||$('bulkNote').value.trim());
-    $('bulkResult').textContent='Stage moves and notes count as check-ins. Reassignment alone keeps the check-in date.';
+    const action=session.single&&$('blockAction').value;
+    $('reasonField').hidden=action!=='block';
+    apply.disabled=!count||action==='block'&&!$('blockReason').value.trim()||!(action||($('bulkStage').value||$('bulkOwner').value||$('bulkNote').value.trim()));
+    $('bulkResult').textContent='Blocker changes, stage moves and notes count as check-ins. Reassignment alone keeps the check-in date.';
   }
   function closeBulk(){
     session=null;bulk.close();
     list.replaceChildren();$('bulkForm').reset();$('bulkResult').textContent='';
     $('bulkOwner').replaceChildren();$('bulkStage').replaceChildren();
   }
-  $('bulkOpen').onclick=()=>{
+  $('bulkOpen').onclick=()=>openChanges();
+  function openChanges(id){
     const {ticket,tickets,people}=state();
     if(!ticket||session?.saving)return;
     const byId=new Map(tickets.map(t=>[t.id,t]));
-    const rows=[...$('ticketGrid').querySelectorAll('.card')].map(c=>byId.get(c.dataset.id)).filter(Boolean);
+    const rows=id?[byId.get(id)].filter(Boolean):[...$('ticketGrid').querySelectorAll('.card')].map(c=>byId.get(c.dataset.id)).filter(Boolean);
     if(!rows.length){toast('No visible tickets to edit');return}
-    session={rows};
+    session={rows,single:!!id};
+    $('quickBlock').hidden=!id;
+    $('bulkTitle').textContent=id?'Quick edit #'+rows[0].no:'Bulk edit tickets';
+    $('bulkAll').parentElement.hidden=!!id;
+    list.hidden=!!id;
     for(const field of $('bulkForm').elements)field.disabled=false;
     $('bulkForm').reset();
     $('bulkOwner').innerHTML='<option value="">Keep owner</option>'+people.filter(p=>p.active)
@@ -247,6 +254,11 @@ window.MarvelProductivity=function({$,esc,LS,today,openT,openForm,getMin,offerUn
     $('bulkStage').value='';
     list.innerHTML=rows.map((t,i)=>`<label><input type="checkbox" value="${i}">
       <span><b>#${esc(t.no)}</b> ${esc(t.title)}<small>${esc(t.pic)} · ${esc(t.status)}</small></span></label>`).join('');
+    if(id){
+      list.querySelector('input').checked=true;
+      $('blockReason').value=rows[0].kendala||'';
+      $('blockAction').options[0].textContent=rows[0].blocked?'Blocked · keep current':'Not blocked · keep current';
+    }
     updateSelection();
     bulk.showModal();
   };
@@ -268,6 +280,9 @@ window.MarvelProductivity=function({$,esc,LS,today,openT,openForm,getMin,offerUn
     const stage=$('bulkStage').value,note=$('bulkNote').value.trim();
     const result=$('bulkResult');
     if($('bulkOwner').value&&!owner){result.textContent='Owner unavailable. Reopen Bulk edit.';return}
+    const blocker=current.single&&$('blockAction').value;
+    const reason=$('blockReason').value.trim();
+    if(blocker==='block'&&!reason)return;
     const jobs=[];
     for(const t of selected()){
       const patch={};
@@ -277,12 +292,14 @@ window.MarvelProductivity=function({$,esc,LS,today,openT,openForm,getMin,offerUn
         patch.update=[t.update,note].filter(Boolean).join('\n');
         if(patch.update.length>10000){result.textContent='Update too long for #'+t.no+'. Shorten the note.';return}
       }
-      if(patch.status||note)patch.updatedOn=today();
+      if(blocker==='block'&&(!t.blocked||reason!==t.kendala))Object.assign(patch,{blocked:true,kendala:reason});
+      if(blocker==='clear'&&t.blocked)Object.assign(patch,{blocked:false,kendala:''});
+      if(patch.status||note||'blocked' in patch)patch.updatedOn=today();
       if(Object.keys(patch).length)jobs.push({t,patch});
     }
     if(!jobs.length){result.textContent='Selected tickets already match these settings.';return}
-    const summary=[owner&&'Assign to '+owner.n,stage&&'Move to '+stage,note&&'Append “'+note+'”'].filter(Boolean);
-    if(!confirm(['Update '+jobs.length+' tickets?',...summary,jobs.map(j=>'#'+j.t.no).join(', ')].join('\n')))return;
+    const summary=[blocker==='block'&&'Block: '+reason,blocker==='clear'&&'Clear blocker',owner&&'Assign to '+owner.n,stage&&'Move to '+stage,note&&'Append “'+note+'”'].filter(Boolean);
+    if(!confirm([current.single?'Update #'+current.rows[0].no+'?':'Update '+jobs.length+' tickets?',...summary,jobs.map(j=>'#'+j.t.no).join(', ')].join('\n')))return;
     $('bulkReport').hidden=true;
     current.saving=true;
     for(const field of $('bulkForm').elements)field.disabled=true;
@@ -364,5 +381,5 @@ window.MarvelProductivity=function({$,esc,LS,today,openT,openForm,getMin,offerUn
     $('boardTools').hidden=$('workClock').hidden=true;
     density(false);
   }
-  return {sync,reset,save,bind,capture,clear,drawClock};
+  return {quick:openChanges,sync,reset,save,bind,capture,clear,drawClock};
 };

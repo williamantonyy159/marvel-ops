@@ -1017,6 +1017,10 @@ main{padding-top:6px}
       <label>Assign to<select class="in" id="bulkOwner"></select></label>
       <label>Move to<select class="in" id="bulkStage"></select></label>
     </div>
+    <div id="quickBlock" hidden>
+      <label>Blocker<select class="in" id="blockAction"><option value="">Keep current</option><option value="block">Mark blocked</option><option value="clear">Clear blocker</option></select></label>
+      <label id="reasonField" hidden>Reason<input class="in" id="blockReason" maxlength="10000"></label>
+    </div>
     <label>Append to latest update<input class="in" id="bulkNote" maxlength="10000" placeholder="Optional note"></label>
     <div id="bulkResult" role="status"></div>
     <button type="submit" class="btn pri" id="bulkApply" disabled>Apply changes</button>
@@ -1071,7 +1075,7 @@ main{padding-top:6px}
 <script src="holidays.js"></script>
 <script src="sprint.js?v=p0v1"></script>
 <script src="workspace.js?v=3"></script>
-<script src="productivity.js?v=2"></script>
+<script src="productivity.js?v=3"></script>
 <script src="planner.js?v=1"></script>
 <script>
 {
@@ -2379,7 +2383,7 @@ $('mobilePerson').onchange=e=>{pic=e.target.value;renderBoard()};
 function renderBoard(){
   if(!canBoard)return;
   const grid=$('ticketGrid'),focused=grid.contains(document.activeElement)?document.activeElement:null;
-  const prior=focused?.matches('.moveTicket')?focused.previousElementSibling:focused?.closest('.card');
+  const prior=focused?.matches('.moveTicket,.quickTicket')?focused.parentElement.querySelector('.card'):focused?.closest('.card');
   const left=grid.scrollLeft;
   const found=grid.querySelector('.found')?.dataset.id;
   const list=layout?layout==='list':!!phoneBoard?.matches;
@@ -2426,7 +2430,8 @@ function renderBoard(){
   grid.scrollLeft=left;
   if(prior&&!prior.isConnected){
     const next=[...grid.querySelectorAll('.card')].find(c=>c.dataset.id===prior.dataset.id);
-    const target=focused.matches('.moveTicket')?next?.parentElement.querySelector('.moveTicket'):next;
+    const target=focused.matches('.quickTicket')?next?.parentElement.querySelector('.quickTicket'):
+      focused.matches('.moveTicket')?next?.parentElement.querySelector('.moveTicket'):next;
     (target||next||grid).focus({preventScroll:true});
     if(!next||next.dataset.stage!==prior.dataset.stage)
       message.textContent=next?'Ticket moved to '+next.dataset.stage:'Ticket left this view. '+message.textContent;
@@ -2494,12 +2499,14 @@ function card(t,h,list){
     ${reason?`<div class="kd">${esc(reason)}</div>`:''}
     <div class="ft"><span>${esc(pname(t.pic)||'Unassigned')}</span><span>${age===null?'Stage age unknown':age+'d in stage'}</span></div>
   </article>`;
-  if(!list)return body;
-  return `<div class="priorityRow">${body}${editable?`<button class="lk moveTicket" data-id="${esc(t.id)}" aria-label="Move ticket ${esc(t.no)}">Move</button>`:''}</div>`;
+  const quick=editable&&toolsUI?`<button class="quickTicket" aria-label="Quick edit ticket ${esc(t.no)}" aria-haspopup="dialog" title="Change owner, stage or blocker" data-id="${esc(t.id)}">•••</button>`:'';
+  if(!list)return quick?`<div class="quickRow">${body}${quick}</div>`:body;
+  return `<div class="priorityRow">${body}${quick}${editable?`<button class="lk moveTicket" data-id="${esc(t.id)}" aria-label="Move ticket ${esc(t.no)}">Move</button>`:''}</div>`;
 }
 $('ticketGrid').addEventListener('click',e=>{
   const c=e.target.closest('[data-id]');
   if(!c)return;
+  if(c.matches('.quickTicket')){toolsUI?.quick(c.dataset.id);return}
   openT(c.dataset.id);
   if(c.matches('.moveTicket')&&canEditBoard())$('t_status').focus();
 });

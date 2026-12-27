@@ -272,6 +272,13 @@ async function testProductivity(){
   await wait();
   assert.equal(writes.at(-1).data.updatedOn,undefined);
   assert.equal(writes.at(-1).data.status,undefined);
+  click('.quickTicket');
+  type('blockAction','clear');
+  el('bulkApply').click();
+  await wait();
+  assert.equal(writes.at(-1).data.blocked,false);
+  assert.equal(writes.at(-1).data.kendala,'');
+  assert.equal(writes.at(-1).data.updatedOn,'2027-01-11');
   assert.ok(!el('bulkDialog').open);
   login('view','view');
   el('bulkOpen').click();
@@ -379,6 +386,11 @@ async function testDailyViews(){
   assert.equal(cards()[0].dataset.health,'blocked');
   assert.equal(cards()[0].textContent.match(/Blocked/g).length,1);
   assert.ok(!cards()[0].draggable);
+  click('.quickTicket');
+  assert.ok(el('bulkDialog').open&&!el('quickBlock').hidden);
+  change('blockAction','clear');
+  assert.ok(!el('bulkApply').disabled);
+  el('bulkClose').click();
   click('.moveTicket');
   assert.equal(w.document.activeElement,el('t_status'));
   assert.equal(el('tdlg').getAttribute('aria-labelledby'),'tHead');
@@ -433,6 +445,7 @@ async function testDailyViews(){
   assert.ok(!el('v-board').hidden);
   login('view','none');
   assert.equal(one('.moveTicket'),null);
+  assert.equal(one('.quickTicket'),null);
   assert.ok(el('newT').hidden&&!cards()[0].draggable);
   cards()[0].click();
   assert.ok(el('t_status').disabled&&el('tSave').hidden);
