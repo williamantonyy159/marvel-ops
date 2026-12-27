@@ -141,6 +141,19 @@
 
     const db = {
       accessVersion: 2,
+      watchMembers(next, error) {
+        return listen(firestore.doc('members/directory'), snap => next(snap.data() || {version:0, entries:{}}), error);
+      },
+      async saveMember(id, period, version) {
+        const ref = firestore.doc('members/directory');
+        const key = id || 'm' + firestore.collection('members').doc().id;
+        await firestore.runTransaction(async tx => {
+          const current = (await tx.get(ref)).data() || {version:0, entries:{}};
+          if (current.version !== version) throw Object.assign(new Error('Team changed'), {code:'edit-conflict'});
+          const prior = current.entries[key] || [];
+          tx.set(ref, {version:version+1, changed:key, entries:{...current.entries, [key]:[...prior, period]}});
+        });
+      },
       watchAccess(user, next, error) {
         const email = user.email.toLowerCase();
         let stopRequest;
@@ -175,11 +188,12 @@
           updatedAt: sdk.firestore.FieldValue.serverTimestamp()
         });
       },
-      reviewAccess(uid, permissions, team = false) {
+      reviewAccess(uid, permissions, team = false, memberId) {
         const ref = team ? firestore.collection('teamAccess') : requests;
         return ref.doc(uid).update({
           status: permissions ? 'approved' : 'denied',
           permissions: permissions || null,
+          ...(memberId === undefined ? {} : {memberId}),
           updatedAt: sdk.firestore.FieldValue.serverTimestamp()
         });
       },

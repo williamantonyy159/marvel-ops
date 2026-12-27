@@ -120,11 +120,21 @@ Undo is available for 10 seconds after a confirmed edit or deletion. The rules a
 
 Leave updates read each affected day in a transaction and merge a random version marker for each date into `leaveVersions/{person}_{YYYY}`. Clearing leave also changes the marker. Only leave editors can read individual version documents or write markers. Undo checks every marker and value before restoring the whole range in one transaction. This adds one version write per year touched, plus one version read per year on undo. Prior values live only in the current browser session.
 
+## Member identity and team management
+
+Deploy the member-aware backup scripts and Firestore rules before enabling the new page and adapter. Use the updated recovery tools for snapshots containing members. Check the first backup after a roster change in the isolated emulator.
+
+The reviewer manages **Access → Team members**. The five original names remain permanent keys. New members receive generated keys. The first edit creates `members/directory`. Its version protects concurrent saves. Each entry appends a period with a start day, display name, team, active flag and daily minutes. New members can start on a past date. Edits take effect on the current local day and the last edit that day wins. Reserve previous names for their original owner. For this small team, monitor directory size against Firestore’s 1 MiB document limit.
+
+Existing ticket, log and audit documents stay in place. New assignments store a memberId alongside the name. Daily capacity includes only active Internal members, excluding holidays and weekends. Raw log rows show the original label. Summary labels use the report end date. Inactive members keep previous assignments and leave. Reassign any open work manually.
+
+The optional Default member on an access decision suggests a handler and reminders for that account. Saved personal preferences take precedence. Directory edits never grant or revoke permissions. Revoke sign-in access separately when someone leaves. Activity continues to identify the signed-in account.
+
 ## Shared leave and capacity
 
 Deploy the updated Firestore rules before publishing the matching page, Firebase adapter and exporter. Reload open sessions. No migration is required. An empty `leave` collection means everyone is available on working days. If the listener fails, the page flags base hours, disables leave editing and omits capacity from Excel.
 
-Each `leave/{person}_{YYYY-MM-DD}` document contains only `person`, `date` and `minutes` (240 or 480). Keep the internal roster in the rules and page aligned. Read and write permissions follow Unplanned work. Clearing leave deletes the selected records. Leave changes do not appear in the ticket and work log Activity feed.
+Each `leave/{person}_{YYYY-MM-DD}` document contains only `person`, `date` and `minutes` (240 or 480). The person field is a permanent member key. The values 240 and 480 represent half and full days scaled by the scheduled hours on that date. Read and write permissions follow Unplanned work. Clearing leave deletes the selected records. Leave changes do not appear in the ticket and work log Activity feed.
 
 Run the Firestore rules tests above. For the synthetic UI and workbook tests, install jsdom with `npm install --no-save --package-lock=false jsdom@26` and run `node scripts/test_log_summary.cjs`.
 

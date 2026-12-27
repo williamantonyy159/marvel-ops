@@ -105,6 +105,31 @@ header .sp{flex:1}
 .activity .deleted{color:var(--bad)}
 .activity .added,.activity .restored{color:var(--good)}
 @media(max-width:600px){.activity .field{grid-template-columns:1fr 1fr}.activity .field>:first-child{grid-column:1/-1}}
+.teamPanel{margin-bottom:32px}
+.memberRow .av{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;color:white;font-size:15px;font-weight:600}
+.memberRow>span:not(.av){grid-row:1}
+.memberRow>strong{grid-row:1}
+.memberRow>button{grid-row:1;grid-column:5}
+.memberRow>.av{grid-column:1;grid-row:1}
+.teamPanel .bhead button{margin-left:auto}
+.memberRow{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(100px,20%) minmax(90px,16%) auto;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.memberRow strong,#memberHistory{overflow-wrap:anywhere}
+.memberRow>span:not(.av),#memberHistory{font-size:14px;color:var(--mute)}
+#memberHistory{white-space:pre-line;line-height:1.7}
+#memberError:empty{display:none}
+#memberForm .in{display:block;width:100%;margin-top:5px}
+#memberForm label{min-width:0}
+#memberForm .acts,#memberForm .row2{margin:0}
+@media(max-width:600px){
+ .memberRow{grid-template-columns:auto auto minmax(0,1fr) auto;gap:3px 10px}
+ .memberRow .av,.memberRow button{grid-row:1/3}
+ .memberRow button{grid-column:4}
+ .memberRow strong{grid-column:2/4}
+ .memberRow>span:not(.av){grid-row:2}
+ .teamPanel .bhead b{font-size:21px}
+ .teamPanel .bhead span{display:none}
+ .teamPanel .bhead .btn{padding:0 10px}
+}
 .access-row{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:16px 0;border-top:1px solid var(--line)}
 .access-row strong{flex:1 1 240px;overflow-wrap:anywhere}
 .access-row select.in{width:auto;display:block;margin-top:4px}
@@ -256,7 +281,7 @@ details.closed summary{min-height:40px;display:flex;align-items:center;cursor:po
     <label>Person <select class="in" id="leavePerson" required></select></label>
     <label>From <input class="in" id="leaveFrom" type="date" required></label>
     <label>Through <input class="in" id="leaveTo" type="date" required></label>
-    <label>Leave per day <select class="in" id="leaveMinutes"><option value="480">Full day · 8h</option><option value="240">Half day · 4h</option><option value="0">Clear leave</option></select></label>
+    <label>Leave per day <select class="in" id="leaveMinutes"><option value="480">Full day</option><option value="240">Half day</option><option value="0">Clear leave</option></select></label>
     <button class="btn pri" id="saveLeave">Apply</button>
   </form>
   <p class="unote" id="leaveHint" aria-live="polite"></p>
@@ -385,7 +410,7 @@ textarea.in{min-height:70px;resize:vertical}
     <div class="lbar">
       <button id="logOptions" type="button" class="btn" aria-controls="l_fby l_fty l_fst copyLog exportLog" aria-expanded="false">Filters &amp; export</button>
       <input class="in" id="l_q" type="search" aria-label="Search the log" placeholder="Search" title="Search requests, tickets, requesters or notes">
-      <select class="in" id="l_fby" aria-label="Handled by"><option value="">Everyone</option><option>Pengky</option><option>William</option><option>Rani</option></select>
+      <select class="in" id="l_fby" aria-label="Handled by"><option value="">Everyone</option></select>
       <select class="in" id="l_fty" aria-label="Kind of work"><option value="">All kinds</option></select>
       <select class="in" id="l_fst" aria-label="Show"><option value="">All entries</option><option value="open">In progress</option><option value="urgent">Urgent</option><option value="long">Not counted</option><option value="nofix">App fix not answered</option></select>
     </div>
@@ -853,6 +878,22 @@ main{padding-top:6px}
   <div id="keyList"></div>
   <label><input id="singleKeys" type="checkbox">Enable single-key shortcuts on this device</label>
 </dialog>
+<dialog id="memberDialog" aria-labelledby="memberHeading" closedby="any">
+  <form id="memberForm">
+    <h2 id="memberHeading">Add member</h2>
+    <label>Display name<input class="in" required maxlength="60" id="memberName" autocomplete="off"></label>
+    <div class="row2">
+      <label>Team<select class="in" id="memberTeam"><option>Internal</option><option>Outsource</option></select></label>
+      <label>Hours per day<input class="in" required type="number" id="memberHours" min="0.5" max="24" step="0.5"></label>
+    </div>
+    <label>Effective from<input class="in" type="date" required id="memberStart"></label>
+    <label><input type="checkbox" id="memberActive"> Active for new assignments</label>
+    <p class="unote">Only active Internal members count toward team capacity. Sign-in access stays separate.</p>
+    <details><summary>Change history</summary><div id="memberHistory"></div></details>
+    <div role="alert" id="memberError"></div>
+    <div class="acts"><button class="btn pri" id="memberSave">Save member</button><button class="btn" type="button" id="memberCancel">Cancel</button></div>
+  </form>
+</dialog>
 <dialog id="tdlg"><form id="tform" method="dialog">
   <h2><span id="tHead">Ticket</span> <a id="tLink" target="_blank" rel="noopener" hidden>Open in Redmine</a></h2>
   <div class="row2" style="margin:0"><div><label class="lab" for="t_no">Ticket #</label><input class="in" id="t_no" maxlength="32" inputmode="numeric"></div>
@@ -876,16 +917,17 @@ main{padding-top:6px}
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="vendor/xlsx.full.min.js"></script>
 <script src="config.js"></script>
-<script id="firebaseAdapter" src="firebaseDb.js?v=revision1"></script>
-<script src="exporter.js?v=capacity1"></script>
+<script id="firebaseAdapter" src="firebaseDb.js?v=members1"></script>
+<script src="exporter.js?v=members1"></script>
 <script src="holidays.js"></script>
 <script src="sprint.js"></script>
 <script>
 {
 const CFG=window.MARVEL_OPS_CONFIG||{};
 const MODE=CFG.mode||'auto';
-const PEOPLE=[{n:'Pengky',team:'Internal',c:'#2f5bd3'},{n:'William',team:'Internal',c:'#6a4bd8'},{n:'Rani',team:'Internal',c:'#d6127e'},{n:'Slamet Yulianto',team:'Outsource',c:'#0b8a8a'},{n:'Zulkifli Machmur',team:'Outsource',c:'#a8680a',s:'Zulkifli'}];
-const INTERNAL=PEOPLE.filter(p=>p.team==='Internal').map(p=>p.n);
+const SEEDS=[{n:'Pengky',team:'Internal',c:'#2f5bd3'},{n:'William',team:'Internal',c:'#6a4bd8'},{n:'Rani',team:'Internal',c:'#d6127e'},{n:'Slamet Yulianto',team:'Outsource',c:'#0b8a8a'},{n:'Zulkifli Machmur',team:'Outsource',c:'#a8680a',s:'Zulkifli'}];
+let PEOPLE=roster({entries:{}});
+let INTERNAL=PEOPLE.filter(p=>p.team==='Internal').map(p=>p.n);
 // kind: dev = developer is working (needs check-ins); wait = waiting on someone else; done = nothing left for dev
 const STAGES=[
  {k:'Dev Queue',kind:'wait',sub:'waiting to start'},
@@ -908,7 +950,7 @@ const HEALTH={fresh:{l:'Fresh',c:'var(--good)',ink:'#fff'},due:{l:'Check-in due'
 const MINS=[[15,'15m'],[30,'30m'],[60,'1h'],[120,'2h'],[240,'4h'],[480,'1 day']];
 const QUP=['SIT: On Progress','UAT: fixing findings','Waiting for user feedback','Waiting sign off','Deploy request submitted'];
 const RM='https://simashelpdesk.simasjiwa.co.id/issues/';
-const DAY=8*60, TEAMDAY=DAY*INTERNAL.length;
+const DAY=8*60;
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -1011,20 +1053,127 @@ addEventListener('scroll',()=>tip.hidden=true,true);
 document.addEventListener('focusin',e=>{const el=e.target.closest?.('[data-tip]');if(!el||!el.matches(':focus-visible')){tip.hidden=true;return}tip.textContent=el.dataset.tip;tip.hidden=false;const r=el.getBoundingClientRect();tip.style.left=Math.max(8,Math.min(r.left,innerWidth-tip.offsetWidth-8))+'px';tip.style.top=Math.max(8,r.top-tip.offsetHeight-8)+'px'});
 
 /* static controls */
-$('byChips').innerHTML=INTERNAL.map(n=>`<input type="radio" name="l_by" id="l_by_${n}" value="${n}"><label class="chip" for="l_by_${n}">${av(n)}${n}</label>`).join('');
+// Original names are permanent keys for existing work and leave. Never infer
+// identity from account names or use this directory to authorize a request.
+let directory={version:0,entries:{}},teamState='ready',memberEdit=null,linkedMember=null;
+const byId=id=>PEOPLE.find(p=>p.id===id);
+const effective=(p,date)=>p.periods.findLast(x=>x.since<=date);
+function reportLabel(name){
+  const p=person(name);
+  return p.periods?effective(p,rTo)?.name||name:name;
+}
+function roster(data){
+  const ids=new Set([...SEEDS.map(p=>p.n),...Object.keys(data.entries)]);
+  return [...ids].map(id=>{
+    const seed=SEEDS.find(p=>p.n===id);
+    const periods=seed?[{name:id,since:'0001-01-01',team:seed.team,active:true,minutes:480}]:[];
+    periods.push(...(data.entries[id]||[]));
+    const latest=periods.at(-1);
+    return {id,periods,...latest,n:latest.name,c:seed?.c||'#466ca8',s:latest.name===id?seed?.s:null};
+  });
+}
+function resolveWork(row,field){
+  const id=row.memberId||row[field],p=byId(id);
+  return {...row,originalLabel:row.originalLabel??row[field],memberId:id,[field]:p?.n||row[field]};
+}
+function handlerChoices(entry){
+  const names=[...new Set([...INTERNAL,...(entry?[entry.by]:[])])];
+  $('byChips').innerHTML=names.map(n=>{
+    const id='l_by_'+esc(person(n).id||n);
+    return `<input type="radio" name="l_by" id="${id}" value="${esc(n)}"><label class="chip" for="${id}">${av(n)}${esc(n)}</label>`;
+  }).join('');
+}
+function ticketChoices(t){
+  $('tPic').innerHTML=PEOPLE.map((p,i)=>!p.active&&p.n!==t?.pic?'':`<input type="radio" name="t_pic" id="t_pic_${i}" value="${esc(p.n)}"><label class="chip" for="t_pic_${i}">${av(p.n)}${esc(p.s||p.n)}</label>`).join('');
+}
+function applyRoster(data){
+  const current=name=>person(document.querySelector('input[name='+name+']:checked')?.value).id;
+  const handler=current('l_by'),owner=current('t_pic'),filter=person($('l_fby').value).id;
+  const selected=$('leavePerson').value,boardFilter=person(pic).id;
+  directory=data;
+  PEOPLE=roster(data);
+  INTERNAL=PEOPLE.filter(p=>p.active&&p.team==='Internal').map(p=>p.n);
+  tickets=tickets.map(t=>resolveWork(t,'pic'));
+  logs=logs.map(l=>resolveWork(l,'by'));
+  if(editLog)editLog=resolveWork(editLog,'by');
+  if(editT)editT=resolveWork(editT,'pic');
+  pic=byId(boardFilter)?.n||'';
+  handlerChoices(editLog);
+  const id=teamState==='loading'?person(logDefault(auth?.currentUser())).id:handler;
+  if(id&&$('l_by_'+id))$('l_by_'+id).checked=true;
+  ticketChoices(editT);
+  const radio=$('t_pic_'+PEOPLE.findIndex(p=>p.id===owner));
+  if(radio)radio.checked=true;
+  $('leavePerson').innerHTML=INTERNAL.map(n=>`<option value="${esc(person(n).id)}">${esc(n)}</option>`).join('');
+  if(INTERNAL.includes(byId(selected)?.n))$('leavePerson').value=selected;
+  $('l_fby').innerHTML='<option value="">Everyone</option>'+PEOPLE.filter(p=>p.periods.some(x=>x.team==='Internal')).map(p=>`<option>${esc(p.n)}</option>`).join('');
+  $('l_fby').value=byId(filter)?.n||'';
+  reminderNames=PEOPLE.filter(p=>p.active).map(p=>p.n);
+  $('remindFor').innerHTML='<option value="">Choose a person</option>'+reminderNames.map(n=>`<option>${esc(n)}</option>`).join('')+'<option value="off">Off</option>';
+  clearReminders();
+}
+function memberPanel(){
+  if(teamState!=='ready')return `<p role="status">Team directory ${teamState}</p>`;
+  const active=PEOPLE.filter(p=>p.active);
+  const row=p=>`<div class="memberRow">${av(p.n)}<strong>${esc(p.n)}</strong><span>${p.team}</span><span>${p.active?H(p.minutes)+'/day':'Inactive'}</span><button class="btn" data-member="${esc(p.id)}" aria-label="Edit ${esc(p.n)}">Edit</button></div>`;
+  const inactive=PEOPLE.filter(p=>!p.active);
+  return `<section class="teamPanel"><div class="bhead"><b>Team members</b><span>${active.length} active</span><button class="btn pri" data-member="">Add member</button></div>
+    ${active.map(row).join('')}${inactive.length?`<details><summary>Inactive (${inactive.length})</summary>${inactive.map(row).join('')}</details>`:''}</section>`;
+}
+$('band').addEventListener('click',e=>{
+  const btn=e.target.closest('[data-member]');
+  if(!btn||!reviewQueue||teamState!=='ready')return;
+  const p=byId(btn.dataset.member);
+  memberEdit={id:p?.id,version:directory.version};
+  $('memberHeading').textContent=p?'Edit member':'Add member';
+  $('memberName').value=p?.n||'';
+  $('memberTeam').value=p?.team||'Internal';
+  $('memberHours').value=(p?.minutes??480)/60;
+  $('memberActive').checked=p?.active??true;
+  $('memberStart').value=$('memberStart').max=today();
+  $('memberStart').readOnly=!!p;
+  $('memberError').textContent='';
+  $('memberSave').disabled=false;
+  $('memberHistory').textContent=p?.periods.filter(x=>x.since!=='0001-01-01').slice().reverse().map(x=>x.since+' · '+x.name+' · '+x.team+' · '+(x.active?H(x.minutes)+'/day':'Inactive')).join('\n')||'';
+  $('memberHistory').parentElement.hidden=!$('memberHistory').textContent;
+  $('memberDialog').showModal();
+});
+$('memberCancel').onclick=()=>$('memberDialog').close();
+$('memberForm').onsubmit=async e=>{
+  e.preventDefault();
+  if(!reviewQueue||teamState!=='ready')return;
+  const edit=memberEdit,error=$('memberError');
+  const name=$('memberName').value.trim().replace(/\s+/g,' ');
+  const key=s=>s.normalize('NFKC').toLowerCase();
+  if(!name||key(name)==='off'||Object.hasOwn(Object.prototype,name)||/^m[a-z0-9]{20}$/i.test(name)){
+    error.textContent='Choose a different display name.';return;
+  }
+  if(PEOPLE.some(p=>p.id!==edit.id&&p.periods.some(x=>key(x.name)===key(name)))){
+    error.textContent='Another member uses or previously used this name.';return;
+  }
+  const period={name,team:$('memberTeam').value,minutes:Number($('memberHours').value)*60,
+    active:$('memberActive').checked,since:edit.id?today():$('memberStart').value};
+  $('memberSave').disabled=true;
+  try{
+    await db.saveMember(edit.id,period,edit.version);
+    if(memberEdit===edit){$('memberDialog').close();toast('Team updated')}
+  }catch(err){
+    if(memberEdit===edit)error.textContent=err.code==='edit-conflict'?'Team changed. Reopen the member and try again.':'Could not save. Check your connection and access.';
+  }finally{if(memberEdit===edit)$('memberSave').disabled=false}
+};
 $('typeChips').innerHTML=TYPES.map((t,i)=>`<input type="radio" name="l_type" id="l_type_${i}" value="${t.n}"><label class="chip np tchip" style="--tc:var(${t.v})" for="l_type_${i}">${t.n}</label>`).join('');
 $('l_fty').innerHTML+=TYPES.map(t=>`<option>${t.n}</option>`).join('');
 $('minChips').innerHTML=MINS.map(([m,l])=>`<input type="radio" name="l_min" id="l_min_${m}" value="${m}"><label class="chip np" for="l_min_${m}">${l}</label>`).join('');
 $('stChips').innerHTML=['Done','In progress'].map((s,i)=>`<input type="radio" name="l_st" id="l_st_${i}" value="${s}"${i?'':' checked'}><label class="chip np" for="l_st_${i}">${s}</label>`).join('');
-$('tPic').innerHTML=PEOPLE.map((p,i)=>`<input type="radio" name="t_pic" id="t_pic_${i}" value="${esc(p.n)}"><label class="chip" for="t_pic_${i}">${av(p.n)}${esc(p.s||p.n)}</label>`).join('');
 $('t_status').innerHTML=[...STAGES.map(s=>`<option value="${esc(s.k)}">${esc(s.l||s.k)}</option>`),`<optgroup label="Archive">${ARCH.map(a=>`<option value="${a}">${a}</option>`).join('')}</optgroup>`].join('');
 $('qup').innerHTML=QUP.map(q=>`<button type="button">${esc(q)}</button>`).join('');
 $('qup').addEventListener('click',e=>{if(e.target.tagName==='BUTTON')$('t_update').value=e.target.textContent});
 
 function logDefault(user){
   if(!user?.uid||!user.emailVerified)return '';
-  const saved=LS.get('by.'+user.uid,'');
+  const saved=byId(LS.get('by.'+user.uid,''))?.n;
   if(INTERNAL.includes(saved))return saved;
+  if(linkedMember)return INTERNAL.includes(byId(linkedMember)?.n)?byId(linkedMember).n:'';
   // A name is a suggestion only. Never use it to grant access or identify the audit actor.
   return rosterMatch(user,INTERNAL);
 }
@@ -1131,7 +1280,7 @@ duplicate.addEventListener('click',()=>{
   if(!previous||$('logBtn').disabled)return;
   if(hasEntryDetails&&!confirm('Replace the current draft with “'+previous.desc+'”?'))return;
   resetComposer();
-  $('l_by_'+previous.by).checked=true;
+  $('l_by_'+person(previous.by).id).checked=true;
   description.value=previous.desc;
   $('l_req').value=previous.reqBy||'';
   const type=TYPES.findIndex(t=>t.n===previous.type);
@@ -1148,7 +1297,8 @@ function resetComposer(entry=null){
   const by=entry?entry.by:logDefault(auth?.currentUser());
   $('rememberByLabel').hidden=!!entry;
   $('logf').reset();
-  if(INTERNAL.includes(by))$('l_by_'+by).checked=true;
+  handlerChoices(entry);
+  if(by&&$('l_by_'+(person(by).id||by)))$('l_by_'+(person(by).id||by)).checked=true;
   $('l_date').value=today();
   const n=new Date();$('l_time').value=pad(n.getHours())+':'+pad(n.getMinutes());
   editLog=null;$('logf').classList.remove('editing');$('cTitle').textContent='Log work';$('cSub').textContent='';
@@ -1525,33 +1675,45 @@ const typeTip=E=>typeParts(E).filter(p=>p.m).map(p=>p.t.n+': '+H(p.m)).join('\n'
 const bars=(E,max,trk)=>`<span class="bars${trk?' trk':''}">${typeParts(E).filter(p=>p.m).map(p=>`<i style="width:${p.m/max*100}%;background:var(${p.t.v})"></i>`).join('')}</span>`;
 // A person/date has a single shared leave record, even after overlapping edits.
 let leave=[],leaveState='loading';
-function capacity(from,to,wd=workdaysFrom(from,to)){
-  const off=new Map(INTERNAL.map(name=>[name,0]));
-  for(const {person,date,minutes} of leave){
-    if(date>=from&&date<=to&&ymd(pd(date))===date&&isWork(date)&&off.has(person))
-      off.set(person,off.get(person)+minutes);
+function capacity(from,to){
+  const people=[];
+  for(const p of PEOPLE){
+    let base=0,off=0,internal=false;
+    for(const [i,x] of p.periods.entries()){
+      const next=p.periods[i+1]?.since;
+      if(!x.active||x.team!=='Internal'||x.since>to||next<=from)continue;
+      const start=x.since>from?x.since:from,end=next&&next<=to?shift(next,-1):to;
+      if(start>end)continue;
+      internal=true;
+      base+=workdaysFrom(start,end)*x.minutes;
+    }
+    if(!internal)continue;
+    for(const l of leave){
+      if(l.person!==p.id||l.date<from||l.date>to||ymd(pd(l.date))!==l.date||!isWork(l.date))continue;
+      const x=effective(p,l.date);
+      if(x?.active&&x.team==='Internal')off+=l.minutes*x.minutes/DAY;
+    }
+    people.push({name:p.n,leave:off,available:base-off});
   }
-  const people=INTERNAL.map(name=>({name,leave:off.get(name),available:wd*DAY-off.get(name)}));
-  return {people,total:people.reduce((n,p)=>n+p.available,0)};
+  return {people,total:people.reduce((n,p)=>n+p.available,0),leave:people.reduce((n,p)=>n+p.leave,0)};
 }
-$('leavePerson').innerHTML=INTERNAL.map(n=>`<option>${esc(n)}</option>`).join('');
 function renderCapacity(){
   $('capacityPlan').hidden=!canLog||!['pulse','unplanned'].includes(view);
   if($('capacityPlan').hidden)return;
   const {people,total}=capacity(rFrom,rTo),L=counted(inRange(rFrom,rTo));
   const ready=leaveState==='ready',editable=canEditLog()&&ready;
   $('capacityTitle').textContent=`Team capacity · ${H(total)} available`+(ready?'':' · leave '+leaveState);
-  $('capacityNote').textContent=`${dspan(rFrom,rTo)} · 8h per working day`+(ready?'':' · Personal leave unavailable');
+  $('capacityNote').textContent=`${dspan(rFrom,rTo)} · Internal team · working days`+(ready?'':' · Personal leave unavailable');
   $('capacityRows').innerHTML=people.map(p=>{
     const m=sum(L.filter(l=>l.by===p.name));
-    return `<tr><td>${esc(p.name)}</td><td class="n">${ready?H(p.leave):'–'}</td><td class="n">${H(p.available)}</td><td class="n">${H(m)}${p.available?' · '+pct(m,p.available):''}</td></tr>`;
+    return `<tr><td>${esc(reportLabel(p.name))}</td><td class="n">${ready?H(p.leave):'–'}</td><td class="n">${H(p.available)}</td><td class="n">${H(m)}${p.available?' · '+pct(m,p.available):''}</td></tr>`;
   }).join('');
-  $('leaveForm').hidden=!editable;
+  $('leaveForm').hidden=!editable||!INTERNAL.length;
   showLeaveResult();
   if(!$('leaveFrom').value)$('leaveFrom').value=$('leaveTo').value=today();
   $('leaveHint').textContent=editable?'Replaces existing leave on working days.':'';
   const rows=leave.filter(l=>l.date>=rFrom&&l.date<=rTo&&isWork(l.date));
-  $('leaveList').textContent=rows.length?rows.map(l=>l.date+' · '+l.person+' · '+H(l.minutes)).join('\n'):'';
+  $('leaveList').textContent=rows.length?rows.map(l=>l.date+' · '+(byId(l.person)?.n||l.person)+' · '+(l.minutes===480?'Full day':'Half day')).join('\n'):'';
   $('leaveList').style.whiteSpace='pre-line';
 }
 let leaveRequest=null,leaveResult=null;
@@ -1591,14 +1753,18 @@ $('leaveForm').addEventListener('submit',async e=>{
     const reason=from===to&&HOL[from]?HOL[from]+' is a holiday.':'This range contains only weekends or holidays.';
     leaveMessage(reason+' Choose a working day. No changes made.',true);return;
   }
+  const member=byId(person),duration=minutes===480?'Full day':'Half day';
+  if(!member||minutes&&dates.some(d=>{
+    const x=effective(member,d);return !x?.active||x.team!=='Internal';
+  })){leaveMessage('Choose dates when this member was active and Internal.',true);return}
   const saved=new Map(leave.filter(l=>l.person===person).map(l=>[l.date,l.minutes]));
   const changed=dates.filter(date=>(saved.get(date)||0)!==minutes);
-  const label=person+' · '+dspan(from,to);
+  const label=member.n+' · '+dspan(from,to);
   if(!changed.length){
-    leaveMessage(label+(minutes?' already has '+H(minutes)+' leave per working day.':' has no leave to clear.'),false,dates);return;
+    leaveMessage(label+(minutes?' already has '+duration+' leave per working day.':' has no leave to clear.'),false,dates);return;
   }
-  const action=minutes?'Set '+H(minutes)+' leave per working day':'Clear leave';
-  if(!confirm(`${action} for ${person} from ${from} through ${to}? ${plural(changed.length,'working day')} will change.`))return;
+  const action=minutes?'Set '+duration+' leave per working day':'Clear leave';
+  if(!confirm(`${action} for ${member.n} from ${from} through ${to}? ${plural(changed.length,'working day')} will change.`))return;
   const request=leaveRequest={};
   const button=$('saveLeave');
   button.disabled=true;button.textContent='Saving…';
@@ -1606,7 +1772,7 @@ $('leaveForm').addEventListener('submit',async e=>{
   try{
     const change=await db.setLeave(person,changed,minutes);
     if(request!==leaveRequest)return;
-    leaveMessage(label+' · '+(minutes?H(minutes)+' leave per working day saved.':'Leave cleared.')+' '+plural(changed.length,'working day')+' updated.',false,dates);
+    leaveMessage(label+' · '+(minutes?duration+' leave per working day saved.':'Leave cleared.')+' '+plural(changed.length,'working day')+' updated.',false,dates);
     if(change)offerUndo(change,label+' · Leave '+(minutes?'updated':'cleared'),leaveResult);
   }catch(err){
     if(request!==leaveRequest)return;
@@ -1666,7 +1832,7 @@ function pulseBand(){
   <div class="axis"><span style="left:0">0h</span>${cap&&min>cap?`<span class="r" style="left:${cap/max*100}%">team time ${Math.round(cap/60)}h</span>`:`<span class="r" style="left:100%">team time ${Math.round(cap/60)}h</span>`}</div>
   <table class="tb"><thead><tr><th>Kind of work</th><th class="n">Requests</th><th class="n">Hours</th><th class="n">Share</th>${prev?`<th class="n">vs ${esc(prev.span)}</th>`:''}</tr></thead><tbody>${TYPES.map(t=>{const E=L.filter(l=>l.type===t.n),m=sum(E);return `<tr><td><span class="kind"><i class="dot" style="background:var(${t.v})"></i>${E.length?`<button type="button" class="lk" data-dr="${dr(t.n,l=>l.type===t.n)}">${t.n}</button>`:t.n}</span></td><td class="n sub">${E.length}</td><td class="n">${H(m)}</td><td class="n sub">${pct(m,min)}</td>${prev?`<td class="n sub">${diffText(m,sum(prev.L.filter(l=>l.type===t.n)))}</td>`:''}</tr>`}).join('')}</tbody></table>
   <div class="rnote">${cmp?`<p>${esc(cmp)}</p>`:''}
-  <p class="note">${leaveState!=='ready'?'Leave '+leaveState+' · Base hours only':wd?`${plural(wd,'working day')} · ${H(wd*TEAMDAY-cap)} leave · ${esc(holidayNote(rFrom,rTo))}`:'No working days'}</p>
+  <p class="note">${leaveState!=='ready'?'Leave '+leaveState+' · Base hours only':wd?`${plural(wd,'working day')} · ${H(capacity(rFrom,rTo).leave)} leave · ${esc(holidayNote(rFrom,rTo))}`:'No working days'}</p>
   ${long.length?`<p class="note"><button type="button" class="lk" data-dr="${dr('Not counted: over 8h',longQ)}">${long.length} ${long.length>1?'entries':'entry'} (${H(sum(long))})</button> left out for being over 8h.</p>`:''}</div></div></div>`}
 function breakdown(list){
   const parts=TYPES.map(t=>({...t,minutes:sum(list.filter(l=>l.type===t.n))}));
@@ -1737,10 +1903,8 @@ function band(){
 
 /* board */
 // Per-account preferences on this device. Never use log attribution as a ticket assignment.
-const reminderNames=PEOPLE.map(p=>p.n);
-$('remindFor').innerHTML='<option value="">Choose a person</option>'+
-  reminderNames.map(n=>`<option>${esc(n)}</option>`).join('')+'<option value="off">Off</option>';
-let reminders=null;
+let reminderNames=[],reminders=null;
+applyRoster(directory);
 function clearReminders(){
   reminders?.alert?.close();
   reminders=null;
@@ -1753,8 +1917,9 @@ function clearReminders(){
 }
 function reminderSession(user){
   const key='reminders.'+user.uid;
-  const guess=rosterMatch(user,reminderNames);
-  const saved=LS.get(key+'.person',guess);
+  const guess=linkedMember?byId(linkedMember)?.n:rosterMatch(user,reminderNames);
+  const id=LS.get(key+'.person',person(guess).id);
+  const saved=id==='off'?id:byId(id)?.n;
   return {key,person:reminderNames.includes(saved)||saved==='off'?saved:'',
     snooze:LS.get(key+'.snooze',''),desktop:LS.get(key+'.desktop',false)===true,opened:''};
 }
@@ -1822,7 +1987,7 @@ $('remindFor').addEventListener('change',e=>{
   reminders.alert?.close();reminders.alert=null;
   reminders.person=e.target.value;
   reminders.opened=reminders.snooze='';
-  LS.set(reminders.key+'.person',reminders.person);
+  LS.set(reminders.key+'.person',person(reminders.person).id||reminders.person);
   LS.set(reminders.key+'.snooze','');
   if(!reminderNames.includes(reminders.person))setDesktop(false);
   renderReminders();
@@ -1890,7 +2055,7 @@ $('board').addEventListener('keydown',e=>{
   if(e.target.matches('.card')&&['Enter',' '].includes(e.key)){e.preventDefault();e.target.click()}
 });
 function renderBoard(){
-  const counts={};tickets.filter(t=>!isClosed(t)).forEach(t=>counts[t.pic]=(counts[t.pic]||0)+1);
+  const counts=Object.create(null);tickets.filter(t=>!isClosed(t)).forEach(t=>counts[t.pic]=(counts[t.pic]||0)+1);
   $('picBar').innerHTML=`<button class="chip np" aria-pressed="${!pic}" data-p="">Everyone</button>`+PEOPLE.map(p=>`<button class="chip" aria-pressed="${pic===p.n}" data-p="${esc(p.n)}" data-tip="${esc((counts[p.n]||0)+' open tickets (not archived)')}">${av(p.n)}${esc(p.s||p.n)} <span class="muted">${counts[p.n]||0}</span></button>`).join('')+`<button class="chip np" id="devOnly" aria-pressed="${devOnly}" data-tip="Hide the waiting stages and show only On Development and SIT">Dev stages only</button><span style="flex:1"></span><button class="btn" id="copyT" type="button">Copy for Sheets</button><button class="btn" id="exportT" type="button">Export Excel</button><button class="btn pri" id="newT" type="button">New ticket</button>`;
   $('newT').hidden=!canEditBoard();
   $('picBar').insertAdjacentHTML('afterbegin',`<select class="in" id="mobilePerson" aria-label="Filter tickets by person">
@@ -1935,7 +2100,8 @@ function openT(id){
   $('tLink').hidden=!t;if(t)$('tLink').href=RM+encodeURIComponent(t.no);
   $('t_no').value=t?.no||'';$('t_no').readOnly=!!t;
   $('t_title').value=t?.title||'';$('t_status').value=t?.status||STAGES[0].k;
-  const pi=PEOPLE.findIndex(p=>p.n===(t?.pic||pic));if(pi>=0)$('t_pic_'+pi).checked=true;
+  ticketChoices(t);
+  const pi=PEOPLE.findIndex(p=>p.n===(t?.pic||pic));if(pi>=0&&$('t_pic_'+pi))$('t_pic_'+pi).checked=true;
   $('t_update').value=t?.update||'';$('t_blocked').checked=!!t?.blocked;$('t_kendala').value=t?.kendala||'';
   $('kWrap').hidden=!$('t_blocked').checked;
   $('tMeta').textContent=t?(t.updatedOn?`Last check-in ${fd(t.updatedOn)}. Saving counts as today's check-in.`:'No check-in yet. Saving counts as today\'s check-in.'):'';
@@ -1955,6 +2121,8 @@ $('tSave').addEventListener('click',async()=>{
   if(!no||!title||!p){$('tMeta').textContent='Enter a ticket number, title and PIC.';return}
   const status=$('t_status').value;
   const d={no,title,pic:p,team:person(p).team||'',status,blocked:$('t_blocked').checked,kendala:$('t_blocked').checked?$('t_kendala').value.trim():'',update:$('t_update').value.trim(),closed:ARCH.includes(status),updatedOn:today()};
+  if(editT?.pic===p){delete d.pic;delete d.team}
+  else d.memberId=person(p).id;
   if(!editT||editT.status!==status)d.statusSince=today();
   const btn=$('tSave');btn.disabled=true;
   try{
@@ -1980,7 +2148,7 @@ const colCap=(b,weekly)=>capacity(b.s<rFrom?rFrom:b.s,weekly&&b.end>rTo?rTo:b.en
 // this week and this month are drawn to their end, so the holidays still ahead can be seen
 const chartEnd=()=>rPreset==='week'?shift(rFrom,6):rPreset==='month'?shift(ymd(new Date(pd(rFrom).getFullYear(),pd(rFrom).getMonth()+1,1)),-1):rTo;
 function colChart(L,from,to,weekly){
-  const bs=buckets(from,weekly?to:chartEnd(),weekly),capM=weekly?TEAMDAY*5:TEAMDAY;
+  const bs=buckets(from,weekly?to:chartEnd(),weekly),capM=Math.max(0,...bs.map(b=>colCap(b,weekly)));
   bs.forEach(b=>{b.E=L.filter(l=>l.date>=b.s&&l.date<=b.end);b.tot=sum(b.E)});
   const top=Math.max(...bs.map(b=>b.tot)),avg=avgPace(L,from,to,weekly);
   const need=Math.max(capM*1.08,top*1.08)/60,step=[.5,1,2,4,5,6,8,10,20,30,40,50,100,200,500].find(x=>need/x<=5)||1000,ymax=need*60;
@@ -2018,7 +2186,7 @@ function renderLog(){
   $('logOptions').textContent=filters?`Filters (${filters}) & export`:'Filters & export';
   $('drillBox').innerHTML=drill?`<button type="button" class="drill" id="dropDrill" aria-label="Remove filter ${esc(drill.label)}" style="margin-bottom:10px"><span>From Pulse: ${esc(drill.label)}</span><b aria-hidden="true">×</b></button>`:'';
   $('logMore').innerHTML=L.length>shown?`<span>Showing ${shown} of ${L.length}</span><button class="btn" type="button" id="moreBtn">Show 25 more</button>`:(L.length>25?`<span>All ${L.length} entries shown</span><button class="btn ghost" type="button" id="lessBtn">Show fewer</button>`:'');
-  const row=l=>`<tr class="e${longQ(l)?' nc':''}" data-id="${esc(l.id)}"><td class="rq">${canEditLog()?`<button type="button" class="d" aria-label="Edit ${esc(l.desc)}">${esc(l.desc)}</button>`:`<strong>${esc(l.desc)}</strong>`}<div class="m"><span><i class="dot" style="background:${tc(l.type)};margin-right:6px"></i>${esc(l.type)}</span>${l.ticket?`<a href="${RM}${encodeURIComponent(l.ticket)}" target="_blank" rel="noopener">#${esc(l.ticket)}</a>`:''}${l.urgent?'<span class="tag red">Urgent</span>':''}${l.status&&l.status!=='Done'?`<span class="tag or">${esc(l.status)}</span>`:''}${l.delayed?`<span>delayed #${esc(l.delayed)}</span>`:''}${longQ(l)?'<span class="tag or">Not counted: over 8h</span>':''}</div></td><td class="by">${esc(l.by)}</td><td class="fr">${esc(l.reqBy||'')}</td><td class="tm">${esc(l.reqTime||'')}</td><td class="h">${H(+l.minutes||0)}</td></tr>`;
+  const row=l=>`<tr class="e${longQ(l)?' nc':''}" data-id="${esc(l.id)}"><td class="rq">${canEditLog()?`<button type="button" class="d" aria-label="Edit ${esc(l.desc)}">${esc(l.desc)}</button>`:`<strong>${esc(l.desc)}</strong>`}<div class="m"><span><i class="dot" style="background:${tc(l.type)};margin-right:6px"></i>${esc(l.type)}</span>${l.ticket?`<a href="${RM}${encodeURIComponent(l.ticket)}" target="_blank" rel="noopener">#${esc(l.ticket)}</a>`:''}${l.urgent?'<span class="tag red">Urgent</span>':''}${l.status&&l.status!=='Done'?`<span class="tag or">${esc(l.status)}</span>`:''}${l.delayed?`<span>delayed #${esc(l.delayed)}</span>`:''}${longQ(l)?'<span class="tag or">Not counted: over 8h</span>':''}</div></td><td class="by">${esc(l.originalLabel??l.by)}</td><td class="fr">${esc(l.reqBy||'')}</td><td class="tm">${esc(l.reqTime||'')}</td><td class="h">${H(+l.minutes||0)}</td></tr>`;
   $('logList').innerHTML=L.length?`<table class="log"><thead><tr><th>Request</th><th class="by">Handled by</th><th class="fr">Requested by</th><th class="tm">Time</th><th class="h">Hours</th></tr></thead>${Object.keys(groups).map(d=>`<tbody><tr class="dayr"><th colspan="5" scope="rowgroup">${d===today()?'Today':esc(fd(d))}<span>${H(dayTot[d])}</span></th></tr>${groups[d].map(row).join('')}</tbody>`).join('')}</table>`:`<div class="empty">${any?'No entries match these filters in this period.':'Nothing logged in this period.'}</div>`;
   markEditing();
 }
@@ -2060,17 +2228,18 @@ $('logf').addEventListener('submit',async e=>{
   const by=document.querySelector('input[name=l_by]:checked')?.value,type=document.querySelector('input[name=l_type]:checked')?.value,desc=$('l_desc').value.trim(),minutes=getMin();
   const miss=[!desc&&'desc',!by&&'by',!type&&'type',!minutes&&'min'].filter(Boolean);
   formErr(miss);
-  if(miss.length){({desc:$('l_desc'),by:$('l_by_'+INTERNAL[0]),type:$('l_type_0'),min:$('l_minc')})[miss[0]].focus();return}
+  if(miss.length){({desc:$('l_desc'),by:$('byChips').querySelector('input')||$('l_desc'),type:$('l_type_0'),min:$('l_minc')})[miss[0]].focus();return}
   if(!$('logf').checkValidity()){ $('more').open=true;$('logf').reportValidity();return }
   const sp=parseFloat($('l_sp').value);
   const d={date:$('l_date').value||today(),by,type,desc,minutes,ticket:digits($('l_ticket').value),reqBy:$('l_req').value.trim(),reqTime:$('l_time').value,urgent:$('l_urg').checked,status:document.querySelector('input[name=l_st]:checked')?.value||'Done',delayed:digits($('l_delayed').value),sp:isNaN(sp)?null:sp,appFix:$('l_fix').value,notes:$('l_notes').value.trim()};
+  if(editLog?.by===by)delete d.by;else d.memberId=person(by).id;
   const rememberUid=!editLog&&$('rememberBy').checked?auth.currentUser()?.uid:null;
   const btn=$('logBtn');btn.disabled=true;
   try{
     if(editLog && editLog.minutes!==minutes)d.longOk=false;
     if(editLog){const id=editLog.id,change=await db.doc('unplanned/'+id).update(d,editLog.revision??null);offerUndo(change,'Updated · '+desc.slice(0,48)+' · '+H(minutes));leaveEdit(id)}
     else{const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);await db.doc('unplanned/'+id).set({...d,ts:Date.now()});
-      if(rememberUid&&rememberUid===auth.currentUser()?.uid)LS.set('by.'+rememberUid,by);
+      if(rememberUid&&rememberUid===auth.currentUser()?.uid)LS.set('by.'+rememberUid,person(by).id);
       toast(`<i>+${H(minutes)}</i> logged for ${esc(by)}`);
       resetComposer();
       const expanded=$('logf').classList.contains('open');
@@ -2085,7 +2254,7 @@ $('logf').addEventListener('submit',async e=>{
 const TSVH=['Date','Ticket no.','Ticket link','Type','Description','Handled by','Minutes spent','Hours spent','Story points','Urgent','Request time','Requested by','Status','Delayed ticket no.','Delayed ticket link','Root cause / notes','App fix could remove it?'];
 const cell=v=>String(v??'').replace(/[\t\r\n]+/g,' ');
 $('copyLog').addEventListener('click',async()=>{const L=[...logs].sort((a,b)=>(a.date||'').localeCompare(b.date||''));
-  const rows=L.map(l=>{const d=pd(l.date);return[`${d.getMonth()+1}/${d.getDate()}/${d.getFullYear()}`,l.ticket,l.ticket?'#'+l.ticket:'',l.type,l.desc,l.by,l.minutes,(l.minutes/60).toFixed(1),l.sp??'',l.urgent?'TRUE':'FALSE',l.reqTime,l.reqBy,l.status,l.delayed,l.delayed?'#'+l.delayed:'',l.notes,l.appFix].map(cell).join('\t')});
+  const rows=L.map(l=>{const d=pd(l.date);return[`${d.getMonth()+1}/${d.getDate()}/${d.getFullYear()}`,l.ticket,l.ticket?'#'+l.ticket:'',l.type,l.desc,l.originalLabel??l.by,l.minutes,(l.minutes/60).toFixed(1),l.sp??'',l.urgent?'TRUE':'FALSE',l.reqTime,l.reqBy,l.status,l.delayed,l.delayed?'#'+l.delayed:'',l.notes,l.appFix].map(cell).join('\t')});
   try{await navigator.clipboard.writeText([TSVH.join('\t'),...rows].join('\n'));toast(`Copied ${rows.length} rows. Paste into the Log tab.`)}catch{toast('Copy was blocked by the browser')}});
 function filteredLogs(){
   const q=$('l_q').value.trim().toLowerCase(),fb=$('l_fby').value,ft=$('l_fty').value,fs=$('l_fst').value;
@@ -2097,7 +2266,7 @@ $('exportLog').addEventListener('click',()=>{
   const L=filteredLogs();
   const res=window.MarvelExporter.exportUnplannedExcel({
     filtered:L,all:logs,from:rFrom,to:rTo,isFiltered:L.length!==logs.length,
-    rmBase:RM,types:TYPES,internalPeople:INTERNAL,longQ,capacity:leaveState==='ready'?capacity(rFrom,rTo):null
+    rmBase:RM,types:TYPES,reportLabel,internalPeople:[...new Set([...capacity(rFrom,rTo).people.map(p=>p.name),...L.map(l=>l.by)])],longQ,capacity:leaveState==='ready'?capacity(rFrom,rTo):null
   });
   if(!res.exported){toast('Nothing to export for this filter');return}
   toast(`Exported ${res.rowCount} rows to <i>${esc(res.filename)}</i>${res.format==='csv'?' (CSV fallback)':''}`);
@@ -2130,10 +2299,11 @@ const heat=lv=>`background:var(--h${lv});color:var(--hi${lv})`;
 const ramp=w=>`<div class="ramp">Fewer ${w} <i class="z"></i>${[1,2,3,4].map(i=>`<i style="background:var(--h${i})"></i>`).join('')} More</div>`;
 function peopleHeat(L,wd){
   const available=new Map(capacity(rFrom,rTo,wd).people.map(p=>[p.name,p.available]));
-  const names=[...new Set([...INTERNAL,...L.map(l=>l.by).filter(Boolean)])];
+  const names=[...new Set([...available.keys(),...L.map(l=>l.by).filter(Boolean)])];
+  if(!names.length)return '<p>No members in this period.</p>';
   const rows=names.map(p=>{const E=L.filter(l=>l.by===p);return{p,E,m:sum(E),parts:typeParts(E)}}).sort((a,b)=>b.m-a.m),mx=Math.max(1,...rows.flatMap(r=>r.parts.map(x=>x.m))),tot=sum(L);
-  return `<p class="lead"><b>${esc(rows[0].p)}</b> handled the most: ${H(rows[0].m)}, or ${pct(rows[0].m,tot)} of the total.</p>
-  <table class="hp"><thead><tr><th></th>${TYPES.map(t=>`<th scope="col" title="${t.n}" aria-label="${t.n}"><i class="dot" style="background:var(${t.v})"></i><span class="fullType">${t.s}</span><span class="compactType">${({'Patching':'Patch','Prod case':'Prod','Regulatory':'Reg.'})[t.s]||t.s}</span></th>`).join('')}<th class="tot">Total</th></tr></thead><tbody>${rows.map(r=>`<tr><th scope="row">${r.E.length?`<button type="button" class="lk" data-dr="${dr('Handled by '+r.p,l=>l.by===r.p)}">${esc(r.p)}</button>`:esc(r.p)}</th>${r.parts.map(({t,m})=>{const n=r.E.filter(l=>l.type===t.n).length,nm=r.p+', '+t.n.toLowerCase();return m?`<td><button type="button" style="${heat(heatLv(m,mx))}" data-dr="${dr(nm,l=>l.by===r.p&&l.type===t.n)}" aria-label="${esc(nm)}, ${H(m)}" data-tip="${esc(nm+'\n'+plural(n,'request')+', '+H(m))}">${H(m)}</button></td>`:'<td class="z"></td>'}).join('')}<td class="tot">${H(r.m)}${available.get(r.p)?`<small>${pct(r.m,available.get(r.p))} of ${H(available.get(r.p))}</small>`:''}</td></tr>`).join('')}</tbody></table>${ramp('hours')}
+  return `<p class="lead"><b>${esc(reportLabel(rows[0].p))}</b> handled the most: ${H(rows[0].m)}, or ${pct(rows[0].m,tot)} of the total.</p>
+  <table class="hp"><thead><tr><th></th>${TYPES.map(t=>`<th scope="col" title="${t.n}" aria-label="${t.n}"><i class="dot" style="background:var(${t.v})"></i><span class="fullType">${t.s}</span><span class="compactType">${({'Patching':'Patch','Prod case':'Prod','Regulatory':'Reg.'})[t.s]||t.s}</span></th>`).join('')}<th class="tot">Total</th></tr></thead><tbody>${rows.map(r=>`<tr><th scope="row">${r.E.length?`<button type="button" class="lk" data-dr="${dr('Handled by '+r.p,l=>l.by===r.p)}">${esc(reportLabel(r.p))}</button>`:esc(reportLabel(r.p))}</th>${r.parts.map(({t,m})=>{const n=r.E.filter(l=>l.type===t.n).length,nm=r.p+', '+t.n.toLowerCase();return m?`<td><button type="button" style="${heat(heatLv(m,mx))}" data-dr="${dr(nm,l=>l.by===r.p&&l.type===t.n)}" aria-label="${esc(nm)}, ${H(m)}" data-tip="${esc(nm+'\n'+plural(n,'request')+', '+H(m))}">${H(m)}</button></td>`:'<td class="z"></td>'}).join('')}<td class="tot">${H(r.m)}${available.get(r.p)?`<small>${pct(r.m,available.get(r.p))} of ${H(available.get(r.p))}</small>`:''}</td></tr>`).join('')}</tbody></table>${ramp('hours')}
   <p class="unote">Percentages use each person’s available hours.</p>`}
 const reqKey=l=>(l.reqBy||'').trim().toLowerCase();
 // the same job logged twice often differs only by a policy or ticket number
@@ -2194,7 +2364,7 @@ $('copySum').addEventListener('click',async()=>{
   const f=periodFacts(),{L,min,cap}=f,ln=(t,a)=>a.length?['',t,...a.map(x=>'- '+x)]:[];
   const txt=[`Unplanned work, ${dspan(rFrom,rTo)}`,`${H(min)} from ${plural(L.length,'request')}, ${leaveState!=='ready'?'leave unavailable.':cap?`${pct(min,cap)} of team time (${H(cap)}).`:'0h available.'}`,...(paceFacts(f)?['Pace: '+paceText(paceFacts(f))+'.']:[]),compareText(f),
     ...ln('By kind',typeParts(L).filter(p=>p.m).map(p=>`${p.t.n}: ${H(p.m)} (${pct(p.m,min)})`)),
-    ...ln('By person',groupBy(L,l=>l.by).map(r=>`${r.k}: ${H(r.m)}`)),
+    ...ln('By person',groupBy(L,l=>reportLabel(l.by)).map(r=>`${r.k}: ${H(r.m)}`)),
     ...ln('Top requesters',groupBy(L,reqKey).slice(0,5).map(r=>`${r.k?commonest(r.E.map(l=>l.reqBy.trim())):'No name given'}: ${H(r.m)}, ${plural(r.E.length,'request')}`)),
     ...ln('Fix first',fixJobs(L).slice(0,5).map(r=>`${r.n}: ${r.E.length}×, ${H(r.m)}, app fix: ${r.fix||'not answered'}`)),
     ...(f.long.length?['',`Not counted: ${plural(f.long.length,'item')} over 8h (${H(sum(f.long))}).`]:[])].filter((x,i)=>x||i>3).join('\n');
@@ -2356,7 +2526,7 @@ function activityItem(e,latest){
     `<button type="button" class="btn pri" data-restore="${esc(e.id)}">Restore ${e.kind==='tickets'?'ticket':'work log'}</button>`:
     '<span class="muted">A newer version exists in Activity.</span>';
   const keys=[...new Set([...Object.keys(before),...Object.keys(after)])].filter(k=>
-    k!=='revision'&&k!=='updatedAt'&&k!=='ts'&&JSON.stringify(before[k])!==JSON.stringify(after[k]));
+    k!=='memberId'&&k!=='revision'&&k!=='updatedAt'&&k!=='ts'&&JSON.stringify(before[k])!==JSON.stringify(after[k]));
   const fields=keys.map(k=>`<div class="field"><b>${esc(Object.hasOwn(fieldNames,k)?fieldNames[k]:k)}</b><span>${activityValue(before[k])}</span><span>${activityValue(after[k])}</span></div>`).join('');
   const html=`<details><summary><strong class="${action.toLowerCase()}">${action}</strong> ${esc(title)}
     <span>${esc(e.email)} · ${activityTime.format(e.at.toDate())} WIB</span></summary>
@@ -2458,6 +2628,10 @@ function teardownSubs(){
   unsubs.forEach(u=>{try{u()}catch{}});
   unsubs=[];
   $('shortcutDialog').close();
+  $('memberDialog').close();memberEdit=null;teamState='ready';linkedMember=null;
+  $('memberForm').reset();$('memberHistory').textContent='';
+  editLog=editT=null;
+  applyRoster({version:0,entries:{}});
   $('tdlg').close();$('tform').reset();editT=null;dragId=null;
   $('findTicket').value='';
   $('logOptions').setAttribute('aria-expanded','false');
@@ -2473,11 +2647,12 @@ function accessRow(r){
   const preset=Object.keys(presets).find(k=>Object.keys(p).every(t=>presets[k][t]===p[t]));
   const select=(key,name,choices,value)=>`<label>${name}
     <select class="in" name="${key}" aria-label="${name} for ${esc(r.email)}">
-      ${choices.map(([v,label])=>`<option value="${v}" ${v===value?'selected':''}>${label}</option>`).join('')}
+      ${choices.map(([v,label])=>`<option value="${esc(v)}" ${v===value?'selected':''}>${esc(label)}</option>`).join('')}
     </select></label>`;
   const levels=[['none','None'],['view','View'],['edit','Edit']];
   return `<div class="access-row" data-uid="${esc(r.uid)}" data-team="${r.team}">
     <strong>${esc(r.email)}<small>${current?'Active':esc(r.status)}</small></strong>
+    ${select('memberId','Default member',[['','Unlinked'],...PEOPLE.filter(m=>m.active||m.id===r.memberId).map(m=>[m.id,m.n+(m.active?'':' (inactive)')])],r.memberId||'')}
     ${select('preset','Preset',[['','Custom'],...Object.keys(presets).map(k=>[k,k])],preset||'')}
     ${select('board','Sprint board',levels,p.board)}
     ${select('unplanned','Unplanned work',levels,p.unplanned)}
@@ -2490,6 +2665,7 @@ $('band').addEventListener('change',e=>{
   const row=e.target.closest('.access-row');
   if(!row)return;
   const {preset,board,unplanned,pulse}=Object.fromEntries([...row.querySelectorAll('select')].map(s=>[s.name,s]));
+  if(e.target.name==='memberId')return;
   if(e.target===preset){
     const p=presets[preset.value];
     if(p){board.value=p.board;unplanned.value=p.unplanned;pulse.value=p.pulse?'view':'none'}
@@ -2504,13 +2680,17 @@ function renderAccess(b){
     const pending=reviewQueue.filter(r=>r.status==='pending').length;
     // Ticket and log snapshots must not reset the reviewer's unsaved selections.
     const rows=new Map([...b.querySelectorAll('.access-row')].map(row=>[row.dataset.uid,row]));
-    b.innerHTML=`<div class="bhead"><b>Manage access</b><span role="status">${pending} pending</span></div>
-      <p>Save each person separately. View allows exports. Edit allows deletion.</p>
-      <p class="muted">Pulse requires Unplanned work access.</p>
+    b.innerHTML=`${memberPanel()}<div class="bhead"><b>Manage access</b><span role="status">${pending} pending</span></div>
+      <p>Default member suggests who handled the work. Edit includes deletion.</p>
       ${reviewQueue.map(accessRow).join('')||'<p class="muted">New requests will appear here.</p>'}`;
     b.querySelectorAll('.access-row').forEach((row,i)=>{
       const previous=rows.get(row.dataset.uid);
-      if(previous?.record===reviewQueue[i])row.replaceWith(previous);
+      if(previous?.record===reviewQueue[i]){
+        const old=previous.querySelector('[name=memberId]'),fresh=row.querySelector('[name=memberId]');
+        if([...fresh.options].some(o=>o.value===old.value))fresh.value=old.value;
+        old.replaceWith(fresh);
+        row.replaceWith(previous);
+      }
       else{
         row.record=reviewQueue[i];
         row.querySelector('[name=pulse]').disabled=row.querySelector('[name=unplanned]').value==='none';
@@ -2555,7 +2735,7 @@ function startSession(user){
     if(request){
       accessStatus=request.email===authEmail.toLowerCase()?request.status:'denied';
       grants=accessStatus==='denied'?null:accessFor(request);
-      if(grants)subscribeCollections();
+      if(grants){linkedMember=request.memberId||null;subscribeCollections()}
       else{boardReady=logReady=true;render()}
       return;
     }
@@ -2609,7 +2789,7 @@ $('band').addEventListener('click',async e=>{
       if(action==='approve'&&permissions.board==='none'&&permissions.unplanned==='none'){
         toast('Choose at least one tab or revoke access.');return;
       }
-      await db.reviewAccess(row.dataset.uid,action==='deny'?null:permissions,row.dataset.team==='true');
+      await db.reviewAccess(row.dataset.uid,action==='deny'?null:permissions,row.dataset.team==='true',action==='deny'?null:value('memberId')||null);
       toast('Access updated');
     }
   }catch{
@@ -2618,10 +2798,24 @@ $('band').addEventListener('click',async e=>{
 });
 
 function subscribeCollections(){
+  teamState='loading';
+  unsubs.push(db.watchMembers(data=>{
+    const first=teamState==='loading';
+    applyRoster(data);
+    teamState='ready';
+    if(first)subscribeWork();else route();
+  },()=>{
+    for(const stop of unsubs)stop();
+    teamState='unavailable';accessStatus='error';
+    canBoard=canLog=false;boardReady=logReady=true;
+    route();
+  }));
+}
+function subscribeWork(){
   if(MODE!=='internal'&&grants.board!=='none'){
     unsubs.push(db.collection('tickets').onSnapshot(s=>{
       canBoard=true;boardReady=true;
-      tickets=s.docs.map(d=>{const x={id:d.id,...d.data()};x.status=norm(x.status);return x});
+      tickets=s.docs.map(d=>{const x={id:d.id,...d.data()};x.status=norm(x.status);return resolveWork(x,'pic')});
       route();
     },err=>{
       tickets=[];canBoard=false;boardReady=true;
@@ -2641,7 +2835,7 @@ function subscribeCollections(){
     }));
     unsubs.push(db.collection('unplanned').onSnapshot(s=>{
       canLog=true;logReady=true;
-      logs=s.docs.map(d=>({id:d.id,...d.data()}));
+      logs=s.docs.map(d=>resolveWork({id:d.id,...d.data()},'by'));
       syncDuplicate();showMatches();
       route();
     },err=>{
@@ -2713,11 +2907,11 @@ async function boot(){
   const create=()=>window.FirebaseDb?.createFirebaseAdapter?.(window.firebase,CFG.firebaseConfig);
   try{
     let adapter=create();
-    if(!adapter?.db?.restoreActivity||!adapter?.db?.setLeave){
+    if(!adapter?.db?.restoreActivity||!adapter?.db?.setLeave||!adapter?.db?.watchMembers){
       await loadFreshAdapter();
       adapter=create();
     }
-    if(!adapter?.db?.restoreActivity||!adapter?.db?.setLeave)throw new Error('Incompatible Firebase adapter');
+    if(!adapter?.db?.restoreActivity||!adapter?.db?.setLeave||!adapter?.db?.watchMembers)throw new Error('Incompatible Firebase adapter');
     auth=adapter.auth;
     db=adapter.db;
   }catch{
@@ -2780,7 +2974,7 @@ if(!('closedBy' in shortcutDialog)){
 }
 
 function useShortcut(e){
-  if(e.defaultPrevented||e.isComposing||e.keyCode===229||authState!=='signed_in'||shortcutDialog.open)return;
+  if(e.defaultPrevented||e.isComposing||e.keyCode===229||authState!=='signed_in'||shortcutDialog.open||$('memberDialog').open)return;
   const ticket=$('tdlg').open,field=e.target;
   function run(action){
     e.preventDefault();

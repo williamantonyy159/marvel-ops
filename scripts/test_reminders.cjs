@@ -26,6 +26,7 @@ const tickets=[ticket,{...ticket,blocked:true},{...ticket,status:'Closed'},{...t
   {...ticket,pic:'Rani'},{...ticket,updatedOn:null},{...ticket,pic:'Slamet Yulianto'}];
 const db={
   restoreActivity(){},setLeave(){},
+  watchMembers(fn){fn({version:0,entries:{}});return ()=>{}},
   watchAccess(u,fn){
     fn({email:u.email,status:'approved',permissions:{board:u.role,unplanned:'none',pulse:false}});
     return ()=>{};

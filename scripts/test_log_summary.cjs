@@ -36,6 +36,7 @@ const db = {
     publishLeave();
   },
   restoreActivity(){},
+  watchMembers(fn){fn({version:0,entries:{}});return ()=>{}},
   watchAccess(account, fn){
     fn({email:account.email,status:'approved',permissions:{board:account.board,unplanned:account.unplanned,pulse:true}});
     return ()=>{};
@@ -74,6 +75,7 @@ async function submit(remember){
   assert.ok(shortcut('Enter',el('l_desc'),{ctrlKey:true}));
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(saved.by,'Rani');
+  assert.equal(saved.memberId,'Rani');
   assert.ok(el('openLog').hidden);
   assert.ok(el('logf').classList.contains('open'));
   assert.equal(el('l_desc').value,'');
@@ -305,6 +307,43 @@ async function run(){
   assert.deepEqual(rows.at(-1).slice(0,3),['Rani',28,4]);
   await apply('Rani',0);
   available(96);
+  // A person starts on Tuesday, works six hours and transfers out on Friday.
+  const id='m12345678901234567890';
+  let send;
+  const watchMembers=db.watchMembers;
+  const access=db.watchAccess;
+  db.watchAccess=(_,fn)=>{fn({email:user.email,status:'approved',memberId:id,
+    permissions:{board:'view',unplanned:'edit',pulse:true}});return ()=>{}};
+  const start={name:'Ayu',team:'Internal',active:true,minutes:360,since:'2027-01-05'};
+  const joined={version:1,entries:{[id]:[start]}};
+  db.watchMembers=fn=>{send=fn;fn(joined);return ()=>{}};
+  login('linked','William Example');
+  assert.equal(selected(),'Ayu');
+  assert.ok(el('tabAccess').hidden);
+  range(from,to);
+  available(114);
+  await apply(id,240,'2027-01-05','2027-01-05');
+  available(111);
+  const renamed={...start,name:'Ayu P',minutes:240,since:'2027-01-07'};
+  send({version:2,entries:{[id]:[start,renamed]}});
+  assert.equal(selected(),'Ayu P');
+  available(107);
+  send({version:3,entries:{[id]:[start,renamed,{...renamed,team:'Outsource',since:'2027-01-08'}]}});
+  available(103);
+  assert.equal(selected(),undefined);
+  range(from,'2027-01-05');
+  available(51);
+  assert.match(el('capacityRows').textContent,/Ayu3h3h/);
+  assert.doesNotMatch(el('capacityRows').textContent,/Ayu P/);
+  send({version:4,entries:{[id]:[start,renamed,{...renamed,active:false,since:'2027-01-08'}]}});
+  available(51);
+  assert.doesNotMatch(el('byChips').textContent,/Ayu/);
+  days.clear();
+  db.watchAccess=access;
+  db.watchMembers=watchMembers;
+  login('a','William Example','none');
+  range(from,to);
+  console.log('PASS: linked default, rename, reduced hours, leave, transfer and deactivation');
   for(const person of ['Pengky','William','Rani'])await apply(person,480);
   available(0);
   assert.doesNotMatch(el('capacityRows').textContent,/NaN|Infinity/);

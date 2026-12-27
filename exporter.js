@@ -104,7 +104,7 @@
         ticketNo ? linkCell('#' + ticketNo, rmBase + encodeURIComponent(ticketNo)) : strCell(''),
         strCell(l.type || ''),
         strCell(l.desc || ''),
-        strCell(l.by || ''),
+        strCell(l.originalLabel ?? l.by ?? ''),
         numCell(mins),
         numCell(hrs),
         numCell(l.sp),
@@ -153,7 +153,7 @@
       const sub = counted.filter((l) => l.by === p);
       const m = sumMin(sub);
       const share = totalMin > 0 ? Math.round((m / totalMin) * 1000) / 10 : 0;
-      rows.push([strCell(p), numCell(sub.length), numCell(m), numCell(roundHours(m)), numCell(share)]);
+      rows.push([strCell(opts.reportLabel?.(p) || p), numCell(sub.length), numCell(m), numCell(roundHours(m)), numCell(share)]);
     }
 
     rows.push([strCell(''), strCell(''), strCell(''), strCell(''), strCell('')]);
@@ -177,7 +177,7 @@
       rows.push(['Person', 'Leave (h)', 'Available (h)', 'Filtered hours', 'Utilization %'].map(strCell));
       for (const p of opts.capacity.people) {
         const used = sumMin(counted.filter(l => l.by === p.name));
-        rows.push([strCell(p.name), numCell(p.leave / 60), numCell(p.available / 60),
+        rows.push([strCell(opts.reportLabel?.(p.name) || p.name), numCell(p.leave / 60), numCell(p.available / 60),
           numCell(roundHours(used)), p.available ? numCell(Math.round(1000 * used / p.available) / 10) : strCell('')]);
       }
     }
