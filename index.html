@@ -1036,10 +1036,16 @@ main{padding-top:6px}
   <form id="globalForm">
     <div class="formTitle"><h2 id="globalTitle">Search tickets and logs</h2><button type="button" class="btn ghost" id="globalClose">Close</button></div>
     <div class="globalLine">
-      <input type="search" class="in" id="globalQuery" placeholder="Number, title, name or keyword" aria-label="Search terms" required autofocus>
+      <input type="search" class="in" id="globalQuery" placeholder="Number, title, name or keyword" aria-label="Search terms" autofocus>
       <button type="submit" class="btn pri" id="globalGo">Search</button>
     </div>
     <select class="in" id="globalScope" aria-label="Search in"></select>
+    <details id="searchOptions"><summary>Filters &amp; saved searches</summary>
+      <label>Owner or handler<select id="searchPerson" class="in"></select></label>
+      <label>Ticket stage or log status<select id="searchStatus" class="in"></select></label>
+      <button id="saveSearch" class="lk" type="button">Save search on this device</button>
+      <div id="searchHistory"></div>
+    </details>
     <div class="muted" role="status" id="globalStatus"></div>
     <div id="globalResults"></div>
   </form>
@@ -3721,7 +3727,7 @@ const toolsUI=window.MarvelProductivity?.({
 });
 const workspace=window.MarvelWorkspace?.({
   state:()=>({db,view,canBoard,canLog,logReady,reviewer:!!reviewQueue,people:PEOPLE,tickets,
-    user:auth?.currentUser(),linkedMember,editT,logs,windowKey:dateSession?.window?.key}),
+    stages:[...SK,...ARCH],user:auth?.currentUser(),linkedMember,editT,logs,windowKey:dateSession?.window?.key}),
   $,esc,LS,rosterMatch,health,wdays,today,shift,isWork,fd,stage,slabel,isClosed,openT,activityTime,
   resolveWork,ticketRow,completeBoard,completeLogs,H,sum,longQ,
   showOwner:name=>{

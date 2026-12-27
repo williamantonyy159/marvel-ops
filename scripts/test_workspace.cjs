@@ -103,6 +103,16 @@ async function run(){
   shortcut();
   await search('invoice');
   assert.equal(el('globalResults').children.length,6);
+  el('searchPerson').value='Rani';
+  el('searchStatus').value='UAT';
+  await search('');
+  assert.equal(el('globalResults').children.length,2);
+  el('saveSearch').click();
+  assert.match(el('searchHistory').textContent,/Saved/);
+  el('searchPerson').value=el('searchStatus').value='';
+  click('#searchHistory button');
+  assert.equal(el('searchStatus').value,'UAT');
+  el('searchPerson').value=el('searchStatus').value='';
   assert.ok(!el('globalResults').querySelector('img'));
   await search('invoice William');
   assert.equal(el('globalResults').children.length,3);

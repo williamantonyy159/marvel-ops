@@ -196,7 +196,52 @@ window.MarvelWorkspace = function({
   historyRows.onclick=e=>{if(e.target.closest('button'))loadHistory()};
   $('tdlg').addEventListener('close',()=>{if(!$('tdlg').open)setTicket(null)});
 
+  let recent=[];
+  const who=$('searchPerson'),phase=$('searchStatus');
+  const currentFilter=()=>({text:query.value.trim(),scope:scope.value,who:who.value,phase:phase.value});
+  const savedKey=()=>'search.'+state().user.uid;
+  const saved=()=>{
+    const rows=LS.get(savedKey(),[]);
+    return Array.isArray(rows)?rows.filter(x=>x&&typeof x.text==='string').slice(0,10):[];
+  };
+  function searchHistory(){
+    const slot=$('searchHistory');
+    slot.replaceChildren();
+    for(const [title,rows] of [['Saved',saved()],['Recent this session',recent]]){
+      const visible=rows.filter(r=>[...scope.options].some(o=>o.value===r.scope));
+      if(!visible.length)continue;
+      const heading=document.createElement('h3');heading.textContent=title;slot.append(heading);
+      for(const r of visible){
+        const line=document.createElement('div'),select=document.createElement('button');
+        select.type='button';select.className='lk';
+        select.textContent=[r.text,r.who,r.phase,r.scope].filter(Boolean).join(' · ');
+        select.onclick=()=>{
+          query.value=r.text;scope.value=r.scope;who.value=r.who;phase.value=r.phase;
+          invalidate();query.focus();
+        };
+        line.append(select);
+        if(title==='Saved'){
+          const remove=document.createElement('button');
+          remove.type='button';remove.className='lk';remove.textContent='Remove';
+          remove.onclick=()=>{LS.set(savedKey(),saved().filter(x=>JSON.stringify(x)!==JSON.stringify(r)));searchHistory()};
+          line.append(remove);
+        }
+        slot.append(line);
+      }
+    }
+  }
+  const remember=(r,rows,max)=>[r,...rows.filter(x=>JSON.stringify(x)!==JSON.stringify(r))].slice(0,max);
+  $('saveSearch').onclick=()=>{
+    const r=currentFilter();
+    if(!dialog.open||!state().user)return;
+    if(!r.text&&!r.who&&!r.phase){status.textContent='Enter a query or choose a filter first.';return}
+    LS.set(savedKey(),remember(r,saved(),10));searchHistory();
+    status.textContent=JSON.stringify(saved()[0])===JSON.stringify(r)?'Saved on this device.':'Could not save on this device.';
+  };
   function clearSearch(){
+    $('searchHistory').replaceChildren();
+    $('searchOptions').open=false;
+    who.replaceChildren();phase.replaceChildren();
     lookup=null;
     snapshots=null;
     query.value='';
@@ -219,6 +264,9 @@ window.MarvelWorkspace = function({
     scope.innerHTML=(canBoard&&logs?option('all','All work'):'')+
       (canBoard?option('board','Board and archive')+option('active','Active board')+option('archive','Archive'):'')+
       (logs?option('logs','Unplanned work'):'');
+    who.innerHTML=option('','Everyone')+state().people.map(p=>option(p.n,p.n)).join('');
+    phase.innerHTML=option('','Any status')+[...(canBoard?state().stages:[]),...(logs?['Done','In progress']:[])].map(v=>option(v,v)).join('');
+    searchHistory();
     status.textContent='Search across all dates. Choose a scope to narrow the search.';
     dialog.showModal();
     query.focus();
@@ -256,12 +304,13 @@ window.MarvelWorkspace = function({
     $('globalGo').disabled=false;
     status.textContent='Press Enter or select Search.';
   }
-  scope.onchange=query.oninput=invalidate;
+  scope.onchange=who.onchange=phase.onchange=query.oninput=invalidate;
   $('globalForm').onsubmit=async e=>{
     e.preventDefault();
     invalidate();
     const words=query.value.toLowerCase().trim().split(/\s+/).map(w=>w.replace(/^#/,'')).filter(Boolean);
-    if(!words.length){status.textContent='Enter a search term.';return}
+    const filter=currentFilter();
+    if(!words.length&&!filter.who&&!filter.phase){status.textContent='Enter a search term.';return}
     const {canBoard,canLog,logReady,tickets}=state();
     const type=scope.value;
     const board=type!=='logs', logs=type==='all'||type==='logs';
@@ -280,10 +329,13 @@ window.MarvelWorkspace = function({
     if(request!==lookup||!dialog.open)return;
     $('globalGo').disabled=false;
     if(!all||!entries){status.textContent='Search incomplete. Please try again.';return}
-    const found=all.filter(t=>(type!=='archive'||isClosed(t))&&
+    recent=remember(filter,recent,5);
+    searchHistory();
+    const accepts=(name,status)=>(!filter.who||filter.who===name)&&(!filter.phase||filter.phase===status);
+    const found=all.filter(t=>accepts(t.pic,t.status)&&(type!=='archive'||isClosed(t))&&
       matchText([t.no,t.title,t.pic,t.status,t.kendala,t.update],words))
       .sort((a,b)=>Number(b.no===words[0])-Number(a.no===words[0])||Number(isClosed(a))-Number(isClosed(b)));
-    const work=entries.filter(l=>matchText([l.desc,l.by,l.date,l.ticket,l.delayed,l.reqBy,l.type,l.status,l.notes],words))
+    const work=entries.filter(l=>accepts(l.by,l.status)&&matchText([l.desc,l.by,l.date,l.ticket,l.delayed,l.reqBy,l.type,l.status,l.notes],words))
       .sort((a,b)=>String(b.date).localeCompare(String(a.date)));
     request.matches=[...found.map(ticket=>({ticket})),...work.map(log=>({log}))];
     showResults();
@@ -316,7 +368,7 @@ window.MarvelWorkspace = function({
     if(view!=='board'||!canBoard){stopDaily();$('insights').hidden=true}
   }
   function reset(){
-    mode='';
+    mode='';recent=[];
     stopDaily();
     choice.replaceChildren();
     body.replaceChildren();

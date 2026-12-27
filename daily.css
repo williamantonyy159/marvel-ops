@@ -142,3 +142,7 @@ body:has(#timerDock:not([hidden])) #undoTray {bottom:84px}
 #activityRows .restorePreview {flex-basis:100%;padding:12px;background:var(--panel);overflow-wrap:anywhere}
 .restorePreview dl {display:grid;grid-template-columns:1fr 2fr;gap:8px}
 .restorePreview dd {margin:0;white-space:pre-wrap}
+#searchOptions summary {color:var(--h3);cursor:pointer}
+#searchOptions label {display:block;margin-top:10px;font-size:14px}
+#searchHistory>div {display:flex;gap:12px;justify-content:space-between}
+#searchHistory .lk {text-align:left;overflow-wrap:anywhere;padding-block:6px}
