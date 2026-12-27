@@ -278,6 +278,15 @@ async function run(){
   w.dispatchEvent(new w.Event('hashchange'));
   assert.ok(el('sprintReport').hidden);
   assert.ok(!el('copyManagement').hidden);
+  const segment=w.document.querySelector('.pulseSegment');
+  assert.match(segment.getAttribute('aria-label'),/Other/);
+  segment.click();
+  w.dispatchEvent(new w.Event('hashchange'));
+  assert.match(el('drillBox').textContent,/Other.*Back to Pulse/);
+  assert.match(el('logList').textContent,/Example/);
+  w.location.hash='pulse';
+  w.dispatchEvent(new w.Event('hashchange'));
+  assert.equal(w.document.activeElement.className,'pulseSegment');
   el('copyManagement').click();
   await new Promise(resolve=>setImmediate(resolve));
   assert.match(copied,/Complete · 1/);

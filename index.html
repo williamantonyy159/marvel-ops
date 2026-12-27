@@ -1570,6 +1570,15 @@ function route(){
 addEventListener('hashchange',()=>{
   route();
   document.documentElement.scrollTop=0;
+  if(view==='pulse'&&pulseOrigin){
+    const {index,label,top,from,to}=pulseOrigin;
+    pulseOrigin=null;drill=null;
+    if(from===rFrom&&to===rTo){
+      const match=DR[index]?.label===label?index:DR.findIndex(d=>d.label===label);
+      document.querySelector('[data-dr="'+match+'"]')?.focus({preventScroll:true});
+      document.documentElement.scrollTop=top;
+    }
+  }
 });
 function syncNotice(){
   const offline=navigator.onLine===false, failed=accessStatus==='error';
@@ -1889,6 +1898,7 @@ function boardHealth(list){const c={fresh:[],due:[],wait:[],blocked:[],done:[]};
 function healthBar(c){const order=['fresh','due','blocked'];
   return `<div class="sbar">${order.filter(k=>c[k].length).map(k=>`<i style="flex-grow:${c[k].length};flex-basis:0;background:${HEALTH[k].c}" data-tip="${esc(HEALTH[k].l+': '+c[k].length+'\n'+c[k].slice(0,8).map(t=>'#'+t.no+' '+pname(t.pic)).join('\n'))}"></i>`).join('')}</div>
   <div class="leg">${order.map(k=>`<span><i class="dot" style="background:${HEALTH[k].c}"></i><b>${c[k].length}</b> ${HEALTH[k].l}</span>`).join('')}<span class="muted">${c.wait.length} waiting</span></div>`}
+let pulseOrigin=null;
 const dr=(label,test)=>DR.push({label,test})-1;
 const pct=(a,b)=>{if(!b)return '–';const p=a/b*100;return p>0&&p<1?'<1%':Math.round(p)+'%'};
 const plural=(n,w)=>n+' '+w+(n===1?'':'s');
@@ -2049,8 +2059,9 @@ function pulseBand(){
   const f=periodFacts(),{L,min,cap,prev,long,wd}=f,max=Math.max(min,cap)||1,cmp=compareText(f);
   return `${holidayBar()}<div class="rep"><div><b class="big-n">${H(min)}</b>
   <p class="main">${plural(L.length,'request')}${cap?` · <b>${pct(min,cap)}</b> of team time`:''}</p>
+  ${min?`<button type="button" class="lk" data-dr="${dr('Counted work',l=>!longQ(l))}">Explore counted entries →</button>`:''}
   ${paceBox(f)}</div>
-  <div><div class="cap"><div class="sbar">${typeParts(L).filter(p=>p.m).map(p=>`<i style="flex:${p.m} 0 0;background:var(${p.t.v})"></i>`).join('')}${max>min?`<i style="flex:${max-min} 0 0"></i>`:''}</div>${cap&&min>cap?`<span class="mark" style="left:${cap/max*100}%"></span>`:''}</div>
+  <div><div class="cap"><div class="sbar">${typeParts(L).filter(p=>p.m).map(p=>`<button type="button" class="pulseSegment" style="flex:${p.m} 0 0;background:var(${p.t.v})" aria-label="Explore ${esc(p.t.n)}, ${H(p.m)}" data-dr="${dr(p.t.n,l=>l.type===p.t.n)}"></button>`).join('')}${max>min?`<i style="flex:${max-min} 0 0"></i>`:''}</div>${cap&&min>cap?`<span class="mark" style="left:${cap/max*100}%"></span>`:''}</div>
   <div class="axis"><span style="left:0">0h</span>${cap&&min>cap?`<span class="r" style="left:${cap/max*100}%">team time ${Math.round(cap/60)}h</span>`:`<span class="r" style="left:100%">team time ${Math.round(cap/60)}h</span>`}</div>
   <table class="tb"><thead><tr><th>Kind of work</th><th class="n">Requests</th><th class="n">Hours</th><th class="n">Share</th>${prev?`<th class="n">vs ${esc(prev.span)}</th>`:''}</tr></thead><tbody>${TYPES.map(t=>{const E=L.filter(l=>l.type===t.n),m=sum(E);return `<tr><td><span class="kind"><i class="dot" style="background:var(${t.v})"></i>${E.length?`<button type="button" class="lk" data-dr="${dr(t.n,l=>l.type===t.n)}">${t.n}</button>`:t.n}</span></td><td class="n sub">${E.length}</td><td class="n">${H(m)}</td><td class="n sub">${pct(m,min)}</td>${prev?`<td class="n sub">${diffText(m,sum(prev.L.filter(l=>l.type===t.n)))}</td>`:''}</tr>`}).join('')}</tbody></table>
   <div class="rnote">${cmp?`<p>${esc(cmp)}</p>`:''}
@@ -2078,7 +2089,12 @@ function logBand(){
   <details id="logBreakdown"${showBreakdown?' open':''}><summary>Breakdown</summary>${breakdown(L)}</details></div>
   <div class="periodFoot">${holidayBar()}${grants?.pulse?'<a href="#pulse">View in Pulse</a>':''}</div>
   ${long.length?`<details class="warnline"${warnOpen?' open':''}><summary><b>${long.length} ${long.length>1?'entries are':'entry is'} not counted (${H(sum(long))}).</b> Over 8h usually means elapsed time. Check the hours.</summary><div class="wls">${long.map(l=>`<div class="wrow"><span>${esc(l.desc)}, ${esc(fd(l.date))}, ${esc(l.by)}, <b>${H(+l.minutes)}</b></span>${canEditLog()?`<button type="button" class="wl" data-log="${esc(l.id)}">Fix hours</button><button type="button" class="ok" data-ok="${esc(l.id)}">Hours are right</button>`:''}</div>`).join('')}</div></details>`:''}`}
-document.addEventListener('click',e=>{const b=e.target.closest('[data-dr]');if(!b)return;drill=DR[+b.dataset.dr]||null;if(!drill)return;clearFilters();shown=25;location.hash='unplanned';setTimeout(()=>{$('logHead').focus({preventScroll:true});$('logHead').scrollIntoView({block:'start'})},60)});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-dr]');if(!b)return;drill=DR[+b.dataset.dr]||null;if(!drill)return;
+  const source=drill;
+  const index=+b.dataset.dr;
+  if(source.test!==longQ)drill={label:source.label,test:l=>!longQ(l)&&source.test(l)};
+  pulseOrigin={index,label:source.label,top:document.documentElement.scrollTop,from:rFrom,to:rTo};
+  clearFilters();shown=25;location.hash='unplanned';setTimeout(()=>{if(view!=='unplanned')return;$('logHead').focus({preventScroll:true});$('logHead').scrollIntoView({block:'start'})},60)});
 $('band').addEventListener('toggle',e=>{if(e.target.matches('.warnline'))warnOpen=e.target.open},true);
 $('band').addEventListener('toggle',e=>{
   if(e.target.id==='logBreakdown')showBreakdown=e.target.open;
@@ -2652,7 +2668,7 @@ function renderLog(){
   $('clearF').hidden=!any;
   const filters=['l_fty','l_fby','l_fst'].filter(id=>$(id).value).length;
   $('logOptions').textContent=filters?`Filters (${filters}) & export`:'Filters & export';
-  $('drillBox').innerHTML=drill?`<button type="button" class="drill" id="dropDrill" aria-label="Remove filter ${esc(drill.label)}" style="margin-bottom:10px"><span>From Pulse: ${esc(drill.label)}</span><b aria-hidden="true">×</b></button>`:'';
+  $('drillBox').innerHTML=drill?`<button type="button" class="drill" id="dropDrill" aria-label="Remove filter ${esc(drill.label)}" style="margin-bottom:10px"><span>From Pulse: ${esc(drill.label)}</span><b aria-hidden="true">×</b></button> <a class="lk" href="#pulse">Back to Pulse</a>`:'';
   $('logMore').innerHTML=L.length>shown?`<span>Showing ${shown} of ${L.length}</span><button class="btn" type="button" id="moreBtn">Show 25 more</button>`:(L.length>25?`<span>All ${L.length} entries shown</span><button class="btn ghost" type="button" id="lessBtn">Show fewer</button>`:'');
   const row=l=>`<tr class="e${longQ(l)?' nc':''}" data-id="${esc(l.id)}"><td class="rq">${canEditLog()?`<button type="button" class="d" aria-label="Edit ${esc(l.desc)}">${esc(l.desc)}</button>`:`<strong>${esc(l.desc)}</strong>`}<div class="m"><span><i class="dot" style="background:${tc(l.type)};margin-right:6px"></i>${esc(l.type)}</span>${l.ticket?`<a href="${RM}${encodeURIComponent(l.ticket)}" target="_blank" rel="noopener">#${esc(l.ticket)}</a>`:''}${l.urgent?'<span class="tag red">Urgent</span>':''}${l.status&&l.status!=='Done'?`<span class="tag or">${esc(l.status)}</span>`:''}${l.delayed?`<span>delayed #${esc(l.delayed)}</span>`:''}${longQ(l)?'<span class="tag or">Not counted: over 8h</span>':''}</div></td><td class="by">${esc(l.originalLabel??l.by)}</td><td class="fr">${esc(l.reqBy||'')}</td><td class="tm">${esc(l.reqTime||'')}</td><td class="h">${H(+l.minutes||0)}</td></tr>`;
   $('logList').innerHTML=L.length?`<table class="log"><thead><tr><th>Request</th><th class="by">Handled by</th><th class="fr">Requested by</th><th class="tm">Time</th><th class="h">Hours</th></tr></thead>${Object.keys(groups).map(d=>`<tbody><tr class="dayr"><th colspan="5" scope="rowgroup">${d===today()?'Today':esc(fd(d))}<span>${H(dayTot[d])}</span></th></tr>${groups[d].map(row).join('')}</tbody>`).join('')}</table>`:`<div class="empty">${any?'No entries match these filters in this period.':'Nothing logged in this period.'}</div>`;
@@ -3001,7 +3017,7 @@ function renderPulse(){
   const weekly=(pd(rTo)-pd(rFrom))/864e5>35,u=weekly?'week':'day';
   const bs=buckets(rFrom,rTo,weekly).map(b=>({...b,m:sum(L.filter(l=>l.date>=b.s&&l.date<=b.end))})),pk=bs.reduce((a,b)=>b.m>a.m?b:a);
   const peak=`Busiest: <b>${weekly?'week of '+esc(pk.lab):esc(fd(pk.s))}</b>, ${H(pk.m)}${colCap(pk,weekly)?`, or ${pct(pk.m,colCap(pk,weekly))} of the team’s ${H(colCap(pk,weekly))} that ${u}`:''}.`;
-  $('pgrid').innerHTML=`<section class="panel w8"><h2>Hours by ${u}</h2><p class="lead">${peak}</p>${colChart(L,rFrom,rTo,weekly)}<div class="leg">${TYPES.map(t=>`<span><i class="dot" style="background:var(${t.v})"></i>${t.n}</span>`).join('')}${avgPace(L,rFrom,rTo,weekly)?`<span><i class="ln"></i>Average pace ${H(avgPace(L,rFrom,rTo,weekly))} a ${weekly?'5-day week':'working day'}</span>`:''}${!weekly&&holidaysIn(rFrom,chartEnd()).length?'<span><i class="hsw"></i>Public holiday</span>':''}</div></section>
+  $('pgrid').innerHTML=`<section class="panel w8"><h2>Hours by ${u}</h2><p class="muted">Select a bar to open the matching work log.</p><p class="lead">${peak}</p>${colChart(L,rFrom,rTo,weekly)}<div class="leg">${TYPES.map(t=>`<span><i class="dot" style="background:var(${t.v})"></i>${t.n}</span>`).join('')}${avgPace(L,rFrom,rTo,weekly)?`<span><i class="ln"></i>Average pace ${H(avgPace(L,rFrom,rTo,weekly))} a ${weekly?'5-day week':'working day'}</span>`:''}${!weekly&&holidaysIn(rFrom,chartEnd()).length?'<span><i class="hsw"></i>Public holiday</span>':''}</div></section>
   <section class="panel w4"><h2>Hours by person</h2>${peopleHeat(L,workdaysFrom(rFrom,rTo))}</section>
   <section class="panel"><h2>Hours by requester</h2>${requesterTable(L)}</section>
   <section class="panel"><h2>Recurring requests</h2>${fixTable(L)}</section>
@@ -3159,7 +3175,7 @@ function teardownSubs(){
   $('archiveSearch').value='';
   $('archiveCount').textContent='';
   for(const id of ['ticketGrid','ticketRead','boardReport','mobilePerson','closedList','closedSum','logList','logSum','drillBox','reqList','pgrid'])$(id).replaceChildren();
-  tip.hidden=true;drill=null;DR=[];
+  tip.hidden=true;drill=null;pulseOrigin=null;DR=[];
   tickets=[];logs=[];syncDuplicate();canBoard=null;canLog=null;boardReady=false;logReady=false;
 }
 

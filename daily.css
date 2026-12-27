@@ -110,3 +110,7 @@ body:has(#tdlg[open]) {overflow:hidden}
 .quickTicket:is(:hover,:focus-visible){background:var(--sunk);color:var(--h3)}
 #ticketGrid .card:has(+.quickTicket) .no {padding-right:30px}
 #quickBlock {display:grid;gap:10px}
+.pulseSegment {border:0;padding:0;min-height:14px}
+.pulseSegment:is(:focus-visible,:hover){box-shadow:inset 0 0 0 2px var(--ink)}
+[data-view=pulse] [data-dr].lk {text-decoration:underline;text-underline-offset:3px}
+body[data-view=pulse] .cap .sbar {height:24px}
