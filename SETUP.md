@@ -163,3 +163,17 @@ New writes use an allowlist. Ordinary updates validate changed fields, keeping u
 - Validate the current roster and legacy field formats on an isolated copy. Test two editors, a deletion and a recovery. Confirm the backup workflow is healthy.
 - Coordinate a short pause on ticket and log writes. Publish and verify the rules first, then publish the matching adapter and page. Older tabs cannot write under the new rules. Reload all tabs before resuming work. Existing readers and leave workflows remain available.
 - For rollback pause edits, restore the prior rules and matching frontend, reload tabs and retest. Do not delete Activity, audit heads or revisions. Old clients cannot maintain revisions, so reconcile writes made during rollback before re-enabling version checks.
+
+## Report reads and retention
+
+Each signed-in session with work log access watches the earliest dated entry for comparison coverage, logs from the start of the preceding comparison through the selected end date, and leave for the chart dates. Bounds include both endpoints. All time loads all records. Switching periods replaces the listeners and rejects late results. Older autocomplete and duplicate suggestions load on demand in pages of 100 and stay in memory until the account or access changes. Copy all and Excel request a complete server snapshot outside All time. The workbook retains filtered results and the full log sheet when filters apply.
+
+Closed tickets display 25 at a time. The board still subscribes to all tickets so search, Excel, and sprint reporting can include historical and legacy records. Activity uses server-side cursors. Reports are calculated directly from source records. No separate summary collection or new scheduled service is needed at the current volume.
+
+With the Firestore emulator on 127.0.0.1 port 8181, run `node scripts/test_ranges.mjs`. It clears only the isolated demo-marvel-ranges database. The synthetic fixture has 247 logs and seven leave days. A one-week query returned 14 documents versus 254 unbounded. This measures a single window before comparison, permission, metadata and reconnect reads. The console reports elapsed time per query pair. Emulator timing does not predict production latency or billing.
+
+### Retention decisions
+
+- Operational records, notes, requester names, member periods and leave remain until an authorized change. Limit personal data in free text. Avoid credentials and sensitive customer information.
+- Deleting a ticket or log removes its live row. Reviewer-only Activity retains the before-image, editor UID and email, revisions and recovery links without automatic expiry. Preserve referenced activity and audit heads together. Removing an account does not erase prior activity. Review any erasure request against live records, historical snapshots, exports and backups.
+- Encrypted private Drive backups keep 190 days plus the nearest eligible older snapshot across scheduling gaps. Cleanup runs only on scheduled uploads after verification. Manual runs do not prune. The schedule is best effort. Monitor failures, Drive space and gaps and repeat an isolated restore after schema changes. See scripts/backup/README.md for the recovery procedure.

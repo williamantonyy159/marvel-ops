@@ -368,6 +368,7 @@ textarea.in{min-height:70px;resize:vertical}
       <button type="button" class="lk" id="duplicateLog" hidden>Duplicate previous</button></div>
       <input class="in big" id="l_desc" maxlength="10000" placeholder="Describe the request" aria-describedby="e_desc" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="descOptions" autocomplete="off">
       <div id="descOptions" role="listbox" aria-label="Past descriptions" hidden></div><p class="err" id="e_desc" hidden>Say what the request was.</p></div>
+    <button type="button" id="moreHistory" class="lk" hidden>Load older suggestions</button>
     <fieldset class="fs"><legend>Handled by</legend><div class="chips" id="byChips"></div><p class="err" id="e_by" hidden>Choose who handled it.</p>
       <label id="rememberByLabel" class="muted" hidden><input type="checkbox" id="rememberBy"> Use as default on this device</label>
     </fieldset>
@@ -917,7 +918,7 @@ main{padding-top:6px}
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script src="vendor/xlsx.full.min.js"></script>
 <script src="config.js"></script>
-<script id="firebaseAdapter" src="firebaseDb.js?v=members1"></script>
+<script id="firebaseAdapter" src="firebaseDb.js?v=ranges1"></script>
 <script src="exporter.js?v=members1"></script>
 <script src="holidays.js"></script>
 <script src="sprint.js"></script>
@@ -991,6 +992,7 @@ const canEditLog=()=>canLog===true&&grants?.unplanned==='edit';
 let drill=null,DR=[],warnOpen=false;
 let view='board',pic='',editLog=null,editT=null,devOnly=false,shown=25;
 let rPreset='week',rFrom='',rTo='';
+let dateSession=null,firstLog='',archiveLimit=25,archiveFilter='';
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem('mops.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('mops.'+k,JSON.stringify(v))}catch{}}};
 
 const undoTray=$('undoTray'),pendingUndo=new Map();
@@ -1095,6 +1097,7 @@ function applyRoster(data){
   INTERNAL=PEOPLE.filter(p=>p.active&&p.team==='Internal').map(p=>p.n);
   tickets=tickets.map(t=>resolveWork(t,'pic'));
   logs=logs.map(l=>resolveWork(l,'by'));
+  if(dateSession)for(const [id,row] of dateSession.older)dateSession.older.set(id,resolveWork(row,'by'));
   if(editLog)editLog=resolveWork(editLog,'by');
   if(editT)editT=resolveWork(editT,'pic');
   pic=byId(boardFilter)?.n||'';
@@ -1192,7 +1195,7 @@ function descriptionMatches(value){
   const terms=normalizeWords(value),query=terms.join(' ');
   if(terms.join('').length<2)return [];
   const matches=new Map();
-  for(const l of logs){
+  for(const l of suggestionRows()){
     const words=normalizeWords(l.desc),key=words.join(' ');
     if(key===query||!terms.every(t=>words.some(w=>w.startsWith(t))))continue;
     const time=loggedAt(l),match=matches.get(key);
@@ -1261,16 +1264,17 @@ description.addEventListener('keydown',e=>{
   option.scrollIntoView({block:'nearest'});
 });
 function previousLog(){
-  const by=$('logf').elements.l_by.value;
+  const by=document.querySelector('input[name=l_by]:checked')?.value;
   if(!by||editLog||!canEditLog())return null;
   let previous=null;
-  for(const l of logs){
+  for(const l of suggestionRows()){
     if(l.by===by&&l.desc&&(!previous||loggedAt(l)>loggedAt(previous)))previous=l;
   }
   return previous;
 }
 function syncDuplicate(){
   const previous=previousLog();
+  $('moreHistory').hidden=!canEditLog()||!dateSession||dateSession.done||rPreset==='all';
   duplicate.hidden=!previous;
   duplicate.title=previous?'Reuse '+previous.by+'’s last entry: '+previous.desc:'';
 }
@@ -1392,7 +1396,7 @@ function updateConn(){
   if(accessStatus==='verify'){$('conn').textContent='Verify email';return}
   if(accessStatus==='pending'){$('conn').textContent='Awaiting approval';return}
   if(view==='board'&&canBoard===true){$('conn').textContent=`${tickets.length} tickets · live${!canEditBoard()?' · View only':''}`;return}
-  if((view==='unplanned'||view==='pulse')&&canLog===true){$('conn').textContent=logReady?`${logs.length} entries · live${!canEditLog()?" · View only":""}`:'Loading entries…';return}
+  if((view==='unplanned'||view==='pulse')&&canLog===true){$('conn').textContent=logReady?`${inRange(rFrom,rTo).length} entries · live${!canEditLog()?" · View only":""}`:'Loading entries…';return}
   if((MODE==='board'&&boardReady)||(MODE==='internal'&&logReady)||(MODE==='auto'&&boardReady&&logReady)){$('conn').textContent='No access';return}
   $('conn').textContent='Checking access…';
 }
@@ -1411,7 +1415,7 @@ function syncNav(){
   navMotion=start.width?slideIndicator(navLine,start):null;
 }
 function render(){
-  applyPreset();syncRange();DR=[];$('capacityPlan').hidden=true;
+  applyPreset();syncDates();syncRange();DR=[];$('capacityPlan').hidden=true;
   if(authState!=='signed_in'||!canLog){$('rangeBar').hidden=true;closeEditor()}
   $('tabActivity').hidden=$('tabAccess').hidden=!reviewQueue;
   $('v-activity').hidden=!reviewQueue||view!=='activity';
@@ -1447,10 +1451,16 @@ function render(){
   $('unplBody').classList.toggle('readonly',!canEditLog());
   $('rangeBar').hidden=view==='board'||view==='access'||view==='activity'||!canLog;$('copySum').hidden=view!=='pulse';
   if(canEditBoard())renderReminders();
-  renderCapacity();
+  const pending=canLog&&(!logReady||leaveState==='loading');
+  for(const id of ['copyManagement','copySum','exportLog','copyLog'])$(id).disabled=!!pending;
+  if(!pending)renderCapacity();
   $('copyManagement').hidden=view!=='pulse'||!canBoard;
   updateConn();
   band();
+  if(pending&&['pulse','unplanned'].includes(view)){
+    for(const id of ['logList','logMore','logSum','pgrid','sprintData','reqList'])$(id).replaceChildren();
+    return;
+  }
   if(view==='activity'){if(!activity)loadActivity();return}
   if(view==='access')return;
   if(view==='board')renderBoard();else if(view==='unplanned')renderLog();else renderPulse();
@@ -1486,7 +1496,7 @@ function presetRange(k){const t=pd(today()),d=new Date(t);const mon=x=>{x.setDat
   if(k==='lastweek'){mon(d);d.setDate(d.getDate()-7);const e=new Date(d);e.setDate(e.getDate()+6);return[ymd(d),ymd(e)]}
   if(k==='month')return[ymd(new Date(t.getFullYear(),t.getMonth(),1)),today()];
   if(k==='30d'){d.setDate(d.getDate()-29);return[ymd(d),today()]}
-  const first=logs.map(l=>l.date).filter(Boolean).sort()[0]||today();
+  const first=firstLog||logs.map(l=>l.date).filter(Boolean).sort()[0]||today();
   const start=k==='all'&&view==='pulse'&&sprint?.time?sprint.changes.reduce((s,c)=>c.date<s?c.date:s,first):first;
   return[start,today()]}
 function applyPreset(){if(!['custom','weeks','months','blocks'].includes(rPreset))[rFrom,rTo]=presetRange(rPreset);if(!rFrom||!rTo)[rFrom,rTo]=presetRange('week');if(rFrom>rTo)[rFrom,rTo]=[rTo,rFrom]}
@@ -1788,7 +1798,7 @@ $('leaveForm').addEventListener('submit',async e=>{
 
 function periodFacts(){
   const A=inRange(rFrom,rTo),L=counted(A),min=sum(L),wd=workdaysFrom(rFrom,rTo),cap=capacity(rFrom,rTo,wd).total;
-  const pr=prevRange(),first=logs.reduce((a,l)=>l.date&&l.date<a?l.date:a,'9999');let prev=null;
+  const pr=prevRange(),first=firstLog||logs.reduce((a,l)=>l.date&&l.date<a?l.date:a,'9999');let prev=null;
   if(pr&&first<=pr[0]){const P=counted(inRange(...pr));prev={span:dspan(...pr),L:P,min:sum(P),wd:workdaysFrom(...pr)}}
   return{A,L,min,wd,cap,prev,long:A.filter(longQ)}}
 const diffText=(a,b)=>{const d=Math.round((a-b)/6)/10;return d?`${Math.abs(d)}h ${d>0?'more':'less'}`:'same'};
@@ -1801,7 +1811,7 @@ function compareText(f){
    end of the period, against the whole week or month before. Finished periods compare hours per working day. */
 function paceFacts(f){
   if(!f.wd||!f.L.length)return null;
-  const rate=f.min/f.wd,first=logs.reduce((a,l)=>l.date&&l.date<a?l.date:a,'9999');
+  const rate=f.min/f.wd,first=firstLog||logs.reduce((a,l)=>l.date&&l.date<a?l.date:a,'9999');
   const judge=(a,b)=>{const r=a/b;return r>1.1?'hi':r<.9?'lo':'eq'};
   if(rPreset==='week'||rPreset==='month'){
     const d=pd(rFrom),wk=rPreset==='week',end=wk?shift(rFrom,6):ymd(new Date(d.getFullYear(),d.getMonth()+1,0));
@@ -1891,7 +1901,7 @@ function band(){
     return;
   }
   if(view!=='board'&&canLog){
-    if(!logReady){b.innerHTML='<div class="bhead"><b>–</b><span>loading entries…</span></div>';return}
+    if(!logReady||leaveState==='loading'){b.innerHTML='<div class="bhead"><b>–</b><span>loading entries…</span></div>';return}
     b.innerHTML=view==='pulse'?pulseBand():logBand();return;
   }
   if(!boardReady){b.innerHTML='<div class="bhead"><b>–</b><span>loading tickets…</span></div>';return}
@@ -2068,9 +2078,11 @@ function renderBoard(){
     const cs=list.filter(t=>!isClosed(t)&&t.status===s.k).map(t=>({t,h:health(t)})).sort((a,b)=>rank[a.h]-rank[b.h]||((since(b.t.updatedOn)??99)-(since(a.t.updatedOn)??99)));
     return `<section class="col k-${s.kind}" data-s="${esc(s.k)}"><header><h3>${esc(s.l||s.k)}<b>${cs.length}</b></h3><small>${esc(s.sub)}</small></header><div class="cards">${cs.length?cs.map(x=>card(x.t,x.h)).join(''):`<div class="empty">${canEditBoard()?'Drop a card here':'No tickets'}</div>`}</div></section>`}).join('');
   findOnBoard();
+  if(archiveFilter!==pic){archiveFilter=pic;archiveLimit=25}
   const cl=list.filter(isClosed);
   $('closedSum').textContent=`Archive: Review, Complete, Closed (${cl.length})`;
-  $('closedList').innerHTML=cl.map(t=>`<div class="crow" data-id="${esc(t.id)}">${av(t.pic)}<b>#${esc(t.no)}</b><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.title)}</span><span class="tag">${esc(t.status)}</span></div>`).join('')||'<p class="muted">Nothing archived. Set a ticket\'s stage to Review, Complete or Closed to move it here.</p>';
+  $('closedList').innerHTML=cl.slice(0,archiveLimit).map(t=>`<div class="crow" data-id="${esc(t.id)}">${av(t.pic)}<b>#${esc(t.no)}</b><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.title)}</span><span class="tag">${esc(t.status)}</span></div>`).join('')||'<p class="muted">Nothing archived. Set a ticket\'s stage to Review, Complete or Closed to move it here.</p>';
+  if(cl.length>archiveLimit)$('closedList').insertAdjacentHTML('beforeend','<button class="btn" type="button" id="moreClosed">Show more tickets</button>');
 }
 function card(t,h){const H_=HEALTH[h];const w=h==='wait';return `<article class="card" role="button" tabindex="0" data-health="${h}" style="--hc:${w?'var(--line)':H_.c}" draggable="${canEditBoard()}" data-id="${esc(t.id)}" data-tip="${esc((t.update?'Latest: '+t.update:'No update text yet')+'\nStage: '+slabel(t.status)+(t.updatedOn?'\nLast check-in: '+fd(t.updatedOn):''))}"><div class="no">#${esc(t.no)} ${t.blocked?'<span class="tag red">Blocked</span>':''}</div><div class="tt">${esc(t.title)}</div>${t.blocked&&t.kendala?`<div class="kd">${esc(t.kendala)}</div>`:''}<div class="ft">${av(t.pic)}<span>${esc(pname(t.pic))}</span><span class="sp"></span>${w?`<span class="wt muted" style="font-size:12px">${esc(hText(t,h))}</span>`:`<span class="hl"><i class="dot ${h}" style="background:${H_.c}"></i>${esc(hText(t,h))}</span>`}</div></article>`}
 $('picBar').addEventListener('change',e=>{
@@ -2081,7 +2093,7 @@ $('picBar').addEventListener('change',e=>{
 });
 $('picBar').addEventListener('click',e=>{if(e.target.closest('#devOnly')){devOnly=!devOnly;LS.set('devOnly',devOnly);renderBoard();return}const b=e.target.closest('[data-p]');if(b){pic=b.dataset.p;renderBoard();return}if(e.target.id==='newT')openT(null);if(e.target.id==='copyT')copyTickets();if(e.target.id==='exportT')exportTickets()});
 $('board').addEventListener('click',e=>{const c=e.target.closest('.card');if(c)openT(c.dataset.id)});
-$('closedList').addEventListener('click',e=>{const c=e.target.closest('.crow');if(c)openT(c.dataset.id)});
+$('closedList').addEventListener('click',e=>{if(e.target.id==='moreClosed'){archiveLimit+=25;renderBoard();return}const c=e.target.closest('.crow');if(c)openT(c.dataset.id)});
 let dragId=null,dragRevision=null;
 $('board').addEventListener('dragstart',e=>{if(!canEditBoard())return;const c=e.target.closest('.card');if(!c)return;tip.hidden=true;dragId=c.dataset.id;dragRevision=tickets.find(t=>t.id===dragId)?.revision??null;c.classList.add('drag');e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',dragId)});
 $('board').addEventListener('dragend',e=>{e.target.closest?.('.card')?.classList.remove('drag');document.querySelectorAll('.col.over').forEach(c=>c.classList.remove('over'))});
@@ -2170,11 +2182,11 @@ $('logOptions').addEventListener('click',()=>{
   button.setAttribute('aria-expanded',button.getAttribute('aria-expanded')!=='true');
 });
 function renderLog(){
-  if(!canLog)return;
+  if(!canLog||!logReady)return;
   for(const button of $('band').querySelectorAll('[data-kind]')){
     button.setAttribute('aria-pressed',button.dataset.kind===$('l_fty').value);
   }
-  const reqs=[...new Set(logs.map(l=>(l.reqBy||'').trim()).filter(Boolean))].sort();
+  const reqs=[...new Set(suggestionRows().map(l=>(l.reqBy||'').trim()).filter(Boolean))].sort();
   $('reqList').innerHTML=reqs.map(r=>`<option value="${esc(r)}">`).join('');
   const L=filteredLogs().sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.ts||0)-(a.ts||0));
   const dayTot={};L.forEach(l=>dayTot[l.date]=(dayTot[l.date]||0)+(longQ(l)?0:(+l.minutes||0)));
@@ -2253,19 +2265,24 @@ $('logf').addEventListener('submit',async e=>{
 });
 const TSVH=['Date','Ticket no.','Ticket link','Type','Description','Handled by','Minutes spent','Hours spent','Story points','Urgent','Request time','Requested by','Status','Delayed ticket no.','Delayed ticket link','Root cause / notes','App fix could remove it?'];
 const cell=v=>String(v??'').replace(/[\t\r\n]+/g,' ');
-$('copyLog').addEventListener('click',async()=>{const L=[...logs].sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+$('copyLog').addEventListener('click',async()=>{
+  const all=await completeLogs();
+  if(!all)return;
+  const L=[...all].sort((a,b)=>(a.date||'').localeCompare(b.date||''));
   const rows=L.map(l=>{const d=pd(l.date);return[`${d.getMonth()+1}/${d.getDate()}/${d.getFullYear()}`,l.ticket,l.ticket?'#'+l.ticket:'',l.type,l.desc,l.originalLabel??l.by,l.minutes,(l.minutes/60).toFixed(1),l.sp??'',l.urgent?'TRUE':'FALSE',l.reqTime,l.reqBy,l.status,l.delayed,l.delayed?'#'+l.delayed:'',l.notes,l.appFix].map(cell).join('\t')});
   try{await navigator.clipboard.writeText([TSVH.join('\t'),...rows].join('\n'));toast(`Copied ${rows.length} rows. Paste into the Log tab.`)}catch{toast('Copy was blocked by the browser')}});
-function filteredLogs(){
+function filteredLogs(source=logs){
   const q=$('l_q').value.trim().toLowerCase(),fb=$('l_fby').value,ft=$('l_fty').value,fs=$('l_fst').value;
   const st={open:l=>l.status==='In progress',urgent:l=>l.urgent,long:longQ,nofix:l=>!l.appFix}[fs];
-  return inRange(rFrom,rTo).filter(l=>(!drill||drill.test(l))&&(!fb||l.by===fb)&&(!ft||l.type===ft)&&(!st||st(l))&&(!q||[l.desc,l.ticket,l.reqBy,l.type,l.notes].join(' ').toLowerCase().includes(q)));
+  return source.filter(l=>l.date>=rFrom&&l.date<=rTo&&(!drill||drill.test(l))&&(!fb||l.by===fb)&&(!ft||l.type===ft)&&(!st||st(l))&&(!q||[l.desc,l.ticket,l.reqBy,l.type,l.notes].join(' ').toLowerCase().includes(q)));
 }
-$('exportLog').addEventListener('click',()=>{
+$('exportLog').addEventListener('click',async()=>{
   if(!window.MarvelExporter){toast('Export helper failed to load');return}
-  const L=filteredLogs();
+  const all=await completeLogs();
+  if(!all)return;
+  const L=filteredLogs(all);
   const res=window.MarvelExporter.exportUnplannedExcel({
-    filtered:L,all:logs,from:rFrom,to:rTo,isFiltered:L.length!==logs.length,
+    filtered:L,all,from:rFrom,to:rTo,isFiltered:L.length!==all.length,
     rmBase:RM,types:TYPES,reportLabel,internalPeople:[...new Set([...capacity(rFrom,rTo).people.map(p=>p.name),...L.map(l=>l.by)])],longQ,capacity:leaveState==='ready'?capacity(rFrom,rTo):null
   });
   if(!res.exported){toast('Nothing to export for this filter');return}
@@ -2811,6 +2828,98 @@ function subscribeCollections(){
     route();
   }));
 }
+// Keep the selected period and its comparison live. All time deliberately
+// leaves both listeners unbounded so legacy rows remain available.
+
+function resetDates(){
+  const old=dateSession;
+  dateSession=null;firstLog='';archiveLimit=25;
+  old?.window?.stop.forEach(fn=>fn());
+  $('moreHistory').hidden=true;
+  $('moreHistory').disabled=false;
+}
+function beginDates(){
+  const session=dateSession={window:null,older:new Map(),cursor:null,done:false};
+  unsubs.push(resetDates);
+  unsubs.push(db.watchFirstLog(date=>{
+    if(session!==dateSession)return;
+    firstLog=date;session.ready=true;
+    applyPreset();
+    syncDates();
+    route();
+  },()=>{
+    if(session!==dateSession)return;
+    resetDates();canLog=false;logReady=true;accessStatus='error';route();
+  }));
+}
+function syncDates(){
+  const session=dateSession;
+  if(!session?.ready||session.failed)return;
+  const previous=prevRange();
+  const start=previous&&previous[0]<rFrom?previous[0]:rFrom;
+  const bounds=rPreset==='all'?null:[start,rTo];
+  const key=bounds?[start,rFrom,rTo,chartEnd()].join('/'):'all';
+  if(session.window?.key===key)return;
+  session.window?.stop.forEach(fn=>fn());
+  const current=session.window={key,start,stop:[]};
+  const live=()=>dateSession===session&&session.window===current&&!session.failed;
+  logReady=false;logs=[];leave=[];leaveState='loading';closeMatches();
+  const failed=()=>{
+    if(!live())return;
+    session.failed=true;current.stop.forEach(fn=>fn());
+    session.older.clear();logs=[];leave=[];canLog=false;logReady=true;
+    accessStatus='error';route();
+  };
+  current.stop.push(db.collection('leave',bounds?[rFrom,chartEnd()]:null).onSnapshot(s=>{
+    if(!live())return;
+    leave=s.docs.map(d=>d.data()).sort((a,b)=>a.date.localeCompare(b.date));
+    leaveState='ready';route();
+  },()=>{
+    if(!live())return;
+    leave=[];leaveState='unavailable';route();
+  }));
+  current.stop.push(db.collection('unplanned',bounds).onSnapshot(s=>{
+    if(!live())return;
+    canLog=true;logReady=true;
+    logs=s.docs.map(d=>resolveWork({id:d.id,...d.data()},'by'));
+    syncDuplicate();showMatches();route();
+  },failed));
+}
+function suggestionRows(){
+  if(!dateSession?.older.size||rPreset==='all'||dateSession.failed)return logs;
+  const rows=new Map(dateSession.older);
+  // Live dates supersede cached suggestions, including deletions.
+  for(const [id,l] of rows)if(l.date>=dateSession.window.start&&l.date<=rTo)rows.delete(id);
+  for(const row of logs)rows.set(row.id,row);
+  return [...rows.values()];
+}
+$('moreHistory').onclick=async()=>{
+  const session=dateSession,button=$('moreHistory');
+  if(!canEditLog()||!session||session.done||button.disabled)return;
+  button.disabled=true;
+  try{
+    const page=await db.historyPage(session.cursor);
+    if(session!==dateSession||!canEditLog())return;
+    for(const row of page.rows){
+      const {id,by,memberId,desc,reqBy,type,date,reqTime,ts}=row;
+      session.older.set(id,resolveWork({id,by,memberId,desc,reqBy,type,date,reqTime,ts},'by'));
+    }
+    session.cursor=page.cursor;session.done=!page.cursor;
+    syncDuplicate();renderLog();description.focus();showMatches();
+  }catch{if(session===dateSession)toast('Could not load older suggestions. Try again.')}
+  finally{if(session===dateSession)button.disabled=false}
+};
+async function completeLogs(){
+  const session=dateSession,range=session?.window;
+  if(!session||!canLog||!logReady)return null;
+  try{
+    if(range.key==='all')return logs.slice();
+    const rows=await db.exportLogs();
+    if(session!==dateSession||range!==session.window||!canLog)return null;
+    return rows.map(row=>resolveWork(row,'by'));
+  }catch{if(session===dateSession)toast('Could not load the full log. Try again.');return null}
+}
+
 function subscribeWork(){
   if(MODE!=='internal'&&grants.board!=='none'){
     unsubs.push(db.collection('tickets').onSnapshot(s=>{
@@ -2827,22 +2936,7 @@ function subscribeWork(){
   }
 
   if(MODE!=='board'&&grants.unplanned!=='none'){
-    unsubs.push(db.collection('leave').onSnapshot(s=>{
-      leave=s.docs.map(d=>d.data()).sort((a,b)=>a.date.localeCompare(b.date));
-      leaveState='ready';route();
-    },()=>{
-      leave=[];leaveState='unavailable';route();
-    }));
-    unsubs.push(db.collection('unplanned').onSnapshot(s=>{
-      canLog=true;logReady=true;
-      logs=s.docs.map(d=>resolveWork({id:d.id,...d.data()},'by'));
-      syncDuplicate();showMatches();
-      route();
-    },err=>{
-      logs=[];canLog=false;logReady=true;closeMatches();syncDuplicate();
-      accessStatus='error';
-      route();
-    }));
+    beginDates();
   }else{
     canLog=false;logReady=true;
   }
@@ -2907,11 +3001,11 @@ async function boot(){
   const create=()=>window.FirebaseDb?.createFirebaseAdapter?.(window.firebase,CFG.firebaseConfig);
   try{
     let adapter=create();
-    if(!adapter?.db?.restoreActivity||!adapter?.db?.setLeave||!adapter?.db?.watchMembers){
+    if(!adapter?.db?.restoreActivity||!adapter?.db?.setLeave||!adapter?.db?.watchFirstLog){
       await loadFreshAdapter();
       adapter=create();
     }
-    if(!adapter?.db?.restoreActivity||!adapter?.db?.setLeave||!adapter?.db?.watchMembers)throw new Error('Incompatible Firebase adapter');
+    if(!adapter?.db?.restoreActivity||!adapter?.db?.setLeave||!adapter?.db?.watchFirstLog)throw new Error('Incompatible Firebase adapter');
     auth=adapter.auth;
     db=adapter.db;
   }catch{

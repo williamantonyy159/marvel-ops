@@ -41,10 +41,13 @@ export async function cleanup(api,folder,now) {
       fields:'nextPageToken,incompleteSearch,files(id,name,ownedByMe,shared,createdTime,appProperties,sha256Checksum)',
       ...(pageToken ? {pageToken} : {})})
     check(!page.incompleteSearch,'Incomplete Drive listing')
-    for (const f of page.files??[]) if(expired(f,now)) old.push(f.id)
+    for (const f of page.files??[]) if(expired(f,now)) old.push(f)
     pageToken = page.nextPageToken
   } while(pageToken)
-  for(const id of old) await api('files/'+id,{}, {trashed:true},'PATCH')
+  // Keep the closest earlier snapshot across gaps in the daily schedule.
+  old.sort((a,b)=>Date.parse(b.createdTime)-Date.parse(a.createdTime))
+  old.shift()
+  for(const {id} of old) await api('files/'+id,{}, {trashed:true},'PATCH')
   return old.length
 }
 export async function upload(access,api,config,bytes,now) {

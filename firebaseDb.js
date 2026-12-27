@@ -232,8 +232,26 @@
         });
       },
 
-      collection(name) {
-        const ref = firestore.collection(name);
+      watchFirstLog(next, error) {
+        return listen(firestore.collection('unplanned').orderBy('date').limit(1),
+          snap => next(snap.docs[0]?.data().date || ''), error);
+      },
+      async historyPage(cursor = null) {
+        let query = firestore.collection('unplanned').orderBy('date','desc');
+        if (cursor) query = query.startAfter(cursor);
+        const snap = await query.limit(101).get({source:'server'});
+        const docs = snap.docs.slice(0,100);
+        return {rows:docs.map(d=>({ ...normalizeDocData(d.data()), id:d.id })),
+          cursor:snap.size>100 ? docs.at(-1) : null};
+      },
+      async exportLogs() {
+        // One consistent server snapshot, including legacy rows with no date.
+        const snap = await firestore.collection('unplanned').get({source:'server'});
+        return snap.docs.map(d=>({ ...normalizeDocData(d.data()), id:d.id }));
+      },
+      collection(name, bounds) {
+        let ref = firestore.collection(name);
+        if (bounds) ref = ref.where('date','>=',bounds[0]).where('date','<=',bounds[1]);
         return {
           onSnapshot(cb, errCb) {
             return listen(ref,

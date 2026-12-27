@@ -54,11 +54,13 @@ test('only trash old owned matching archives across pages',async()=>{
   const actions=[]
   const api=async (path,q,data,method)=>{
     if(method){actions.push([path,data,method]);return}
-    if(q.pageToken)return {files:[valid]}
+    if(q.pageToken)return {files:[valid,{...valid,id:'anchor',createdTime:'2026-12-27T02:00:00Z'}]}
     return {nextPageToken:'2',files:[{shared:true},{name:'other'},{ownedByMe:false},{appProperties:{}},
       {createdTime:'2027-01-01'},{sha256Checksum:'bad'}].map(x=>({...valid,...x}))}
   }
-  await cleanup(api,'folder',Date.parse(readTime)+191*86400000)
+  const now=Date.parse(readTime)+191*86400000
+  assert.equal(await cleanup(async()=>({files:[valid]}),'folder',now),0)
+  assert.equal(await cleanup(api,'folder',now),1)
   assert.deepEqual(actions,[['files/old',{trashed:true},'PATCH']])
 })
 test('Drive resumable upload, independent download, mismatch stops before retention',async t=>{

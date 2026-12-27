@@ -36,6 +36,8 @@ const db = {
     publishLeave();
   },
   restoreActivity(){},
+  watchFirstLog(fn){fn('2026-01-01');return ()=>{}},
+  async exportLogs(){return []},
   watchMembers(fn){fn({version:0,entries:{}});return ()=>{}},
   watchAccess(account, fn){
     fn({email:account.email,status:'approved',permissions:{board:account.board,unplanned:account.unplanned,pulse:true}});
@@ -303,6 +305,7 @@ async function run(){
     return {exported:true,rowCount:1,filename:'test.xlsx'};
   }};
   el('exportLog').click();
+  await new Promise(resolve=>setImmediate(resolve));
   assert.equal(rows.find(row=>row[0]==='Team hours available')[1],68);
   assert.deepEqual(rows.at(-1).slice(0,3),['Rani',28,4]);
   await apply('Rani',0);
@@ -395,6 +398,47 @@ async function run(){
   await new Promise(resolve=>setImmediate(resolve));
   assert.ok(el('sprintReport').hidden);
   assert.equal(el('sprintData').textContent,'');
+  // Exercise asynchronous changes, late snapshots and full-history exports.
+  const queries=[];
+  db.watchAccess=access;
+  db.collection=(name,bounds)=>({onSnapshot(fn){
+    const listener={name,bounds,send:rows=>fn({docs:rows.map(row=>({id:row.id,data:()=>row}))})};
+    queries.push(listener);
+    return ()=>{listener.stopped=true};
+  }});
+  const one={id:'1',date:from,by:'William',desc:'Current',minutes:30,type:'Other'};
+  const two={...one,id:'2',date:'2026-01-01',desc:'Historic item'};
+  db.exportLogs=async()=>[one,two];
+  db.historyPage=async()=>({rows:[two],cursor:null});
+  w.location.hash='unplanned';
+  login('range','William','none');
+  queries.at(-2).send([]);queries.at(-1).send([one]);
+  range(from,to);
+  const old=queries.at(-1);
+  assert.deepEqual([...old.bounds],['2026-12-28',to]);
+  assert.deepEqual([...queries.at(-2).bounds],[from,to]);
+  assert.ok(el('exportLog').disabled);
+  queries.at(-2).send([]);old.send([one]);
+  assert.ok(!el('exportLog').disabled);
+  el('moreHistory').click();
+  await new Promise(resolve=>setImmediate(resolve));
+  typeDescription('Hist');
+  assert.match(el('descOptions').textContent,/Historic item/);
+  let exported;
+  w.MarvelExporter.exportUnplannedExcel=opts=>{exported=opts;return {exported:true}};
+  el('exportLog').click();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(exported.all.length,2);
+  assert.equal(exported.filtered.length,1);
+  preset('all');
+  assert.ok(old.stopped);
+  assert.equal(queries.at(-1).bounds,null);
+  queries.at(-2).send([]);queries.at(-1).send([one,two]);
+  old.send([]);
+  assert.match(el('logList').textContent,/Historic item/);
+  onAuth(null);
+  assert.ok(queries.every(q=>q.stopped));
+  console.log('PASS: range changes, stale callbacks, on-demand history and complete export');
   console.log('PASS: reviewer history pages, working days, filters, retries and sign-out');
   console.log('PASS: full and half days, overlapping ranges, holidays, weekends, Excel, zero capacity and read-only access');
   console.log('PASS: account defaults, overrides, edits, management summary and board permissions');
