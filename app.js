@@ -594,6 +594,7 @@ function updateConn(){
   if(accessStatus==='verify'){$('conn').textContent='Verify email';return}
   if(accessStatus==='pending'){$('conn').textContent='Awaiting approval';return}
   if(view==='board'&&canBoard===true){$('conn').textContent=`${tickets.length} active tickets · live${!canEditBoard()?' · View only':''}`;return}
+  if(view==='pulse'&&canLog&&(!logReady||leaveState==='loading')){$('conn').textContent='Updating Pulse…';return}
   if((view==='unplanned'||view==='pulse')&&canLog===true){$('conn').textContent=logReady?`${inRange(rFrom,rTo).length} entries · live${!canEditLog()?" · View only":""}`:'Loading entries…';return}
   if((MODE==='board'&&boardReady)||(MODE==='internal'&&logReady)||(MODE==='auto'&&boardReady&&logReady)){$('conn').textContent='No access';return}
   $('conn').textContent='Checking access…';
@@ -620,16 +621,39 @@ function render(){
     if(elapsed>=100)window.MarvelDiagnostics?.record('render',elapsed);
   }
 }
+// Keep only the rendered report during a range switch. The new query still
+// starts from empty arrays, so calculations cannot combine two date windows.
+let displayedPulse=null;
+function holdPulse(){
+  if(view!=='pulse'||authState!=='signed_in'||!canLog||!grants?.pulse||
+     displayedPulse?.session!==dateSession||displayedPulse?.board!==canBoard)displayedPulse=null;
+  const holding=!!displayedPulse&&(!logReady||leaveState==='loading');
+  const status=$('pulseRefresh');
+  const wasHolding=!status.hidden;
+  if(holding!==wasHolding){
+    status.hidden=!holding;
+    status.textContent=holding?'Updating · Showing '+displayedPulse.label:'';
+    for(const id of ['band','capacityPlan','v-pulse']){
+      const region=$(id);
+      region.toggleAttribute('inert',holding);
+      if(holding)region.setAttribute('aria-busy','true');
+      else region.removeAttribute('aria-busy');
+    }
+  }
+  return holding;
+}
 function renderView(){
   ops?.sync();
   syncNotice();
-  workspace?.sync();
   toolsUI?.sync();
   plannerUI?.sync();
   if(view!=='board'||!canBoard)stopArchive();
   if(sprint&&!canReport())resetSprint();
   if(view!=='pulse'||!canBoard||!canLog||!logReady)stopDelayed();
-  applyPreset();syncDates();syncRange();DR=[];$('capacityPlan').hidden=true;
+  applyPreset();syncDates();syncRange();DR=[];
+  workspace?.sync();
+  const holding=holdPulse();
+  if(!holding)$('capacityPlan').hidden=true;
   if(authState!=='signed_in'||!canLog){$('rangeBar').hidden=true;closeEditor()}
   $('tabActivity').hidden=$('tabAccess').hidden=!reviewQueue;
   $('v-activity').hidden=!reviewQueue||view!=='activity';
@@ -671,6 +695,7 @@ function renderView(){
   if(!pending)renderCapacity();
   $('copyManagement').hidden=view!=='pulse'||!canBoard;
   updateConn();
+  if(holding)return;
   band();
   if(pending&&['pulse','unplanned'].includes(view)){
     for(const id of ['logList','logMore','logSum','pgrid','sprintData','reqList'])$(id).replaceChildren();
@@ -678,7 +703,10 @@ function renderView(){
   }
   if(view==='activity'){if(!activity)loadActivity();return}
   if(view==='access')return;
-  if(view==='board')renderBoard();else if(view==='unplanned')renderLog();else renderPulse();
+  if(view==='board')renderBoard();else if(view==='unplanned')renderLog();else{
+    renderPulse();
+    displayedPulse={session:dateSession,board:canBoard,label:rangeText(rFrom,rTo)};
+  }
 }
 
 /* ranges */
@@ -744,6 +772,7 @@ $('rangeBar').innerHTML=`<div class="seg" role="group" aria-label="Date presets"
   <button type="button" id="chooseDates" aria-expanded="false" aria-controls="rangeEditor"><span id="periodLabel" aria-live="polite" aria-atomic="true"></span></button>
   <button type="button" id="nextPeriod"></button>
 </div><span class="sp"></span><button class="btn" type="button" id="copySum">Copy summary</button><button class="btn" type="button" id="copyManagement" hidden>Copy management summary</button>
+<span id="pulseRefresh" role="status" hidden></span>
 <form id="rangeEditor" hidden>
   <label>From <input type="date" class="rfrom" required min="1000-01-01" max="9999-12-31"></label>
   <label>To <input type="date" class="rto" required min="1000-01-01" max="9999-12-31"></label>
@@ -2736,8 +2765,8 @@ const workspace=window.MarvelWorkspace?.({
 });
 const ops=window.MarvelOperations?.({
   $,esc,LS,openT,shift,today,wdays,H,capacity,isWork,longQ,resolveWork,completeBoard,offerUndo,toast,
-  state:()=>({db,auth,user:auth?.currentUser(),board:!!canBoard,log:!!canLog&&logReady,
-    edit:canEditBoard(),logEdit:canEditLog()&&logReady,pulse:!!grants?.pulse,reviewer:!!reviewQueue,
+  state:()=>({db,auth,user:auth?.currentUser(),board:!!canBoard,log:!!canLog,logReady,
+    edit:canEditBoard(),logEdit:canEditLog(),pulse:!!grants?.pulse,reviewer:!!reviewQueue,
     tickets,logs,editT,people:PEOPLE,from:rFrom,to:rTo,rm:RM,ticketRow,
     me:canBoard&&auth?.currentUser()?(linkedMember||PEOPLE.find(p=>p.n===mineName())?.id):null}),
   norm,workdaysFrom,prepareWorkbook,selectedLogs:filteredLogs,

@@ -535,7 +535,17 @@ async function run(){
   queries.at(-2).send([]);queries.at(-1).send([one,two]);
   old.send([]);
   assert.match(el('logList').textContent,/Historic item/);
+  w.location.hash='pulse';
+  w.dispatchEvent(new w.Event('hashchange'));
+  assert.ok(el('pgrid').childElementCount);
+  preset('lastweek');
+  assert.ok(el('v-pulse').hasAttribute('inert'));
   onAuth(null);
+  queries.at(-2).send([]);queries.at(-1).send([one]);
+  assert.ok(el('pulseRefresh').hidden);
+  assert.ok(el('v-pulse').hidden);
+  assert.equal(el('pgrid').childElementCount,0);
+  assert.ok(!el('band').hasAttribute('inert'));
   assert.ok(queries.every(q=>q.stopped));
   console.log('PASS: range changes, stale callbacks, on-demand history and complete export');
   console.log('PASS: reviewer history pages, working days, filters, retries and sign-out');

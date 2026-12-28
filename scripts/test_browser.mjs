@@ -189,6 +189,39 @@ try {
     assert.equal(await q('#l_minc').inputValue(),'30');
     await q('#tabPulse').click();
     await q('#pgrid .panel').first().waitFor();
+    // Simulate slow listeners in both orders, including callbacks from a superseded range.
+    const pulseTrace=await page.evaluate(()=>{
+      const $=id=>document.getElementById(id),t=window.pulseTest;
+      const counts=()=>[t.access,t.queue,t.inbox].join('/');
+      const initial=counts(),checks=[];
+      const choose=k=>document.querySelector('[data-preset="'+k+'"]').click();
+      t.hold=true;
+      for(const [index,k] of ['lastweek','month','30d','all','week'].entries()){
+        const old=$('pgrid').firstElementChild,summary=$('band').firstElementChild;
+        const height=$('band').offsetHeight;
+        const stable=()=>old===$('pgrid').firstElementChild&&summary===$('band').firstElementChild&&
+          $('band').offsetHeight===height&&!$('capacityPlan').hidden&&$('copySum').disabled&&
+          ['band','capacityPlan','v-pulse'].every(id=>$(id).inert)&&!$('pulseRefresh').hidden&&
+          $('tabPulse').getAttribute('aria-current')==='page'&&location.hash==='#pulse'&&counts()===initial;
+        choose(k);
+        checks.push(stable());
+        const callbacks=t.pending.splice(0);
+        if(index%2)callbacks.reverse();
+        callbacks[0]();checks.push(stable());
+        callbacks[1]();
+        checks.push(!$('v-pulse').inert&&$('pulseRefresh').hidden&&!$('copySum').disabled&&counts()===initial);
+      }
+      choose('lastweek');choose('30d');
+      const [oldLeave,oldLog,leave,log]=t.pending.splice(0);
+      oldLog();oldLeave();checks.push($('v-pulse').inert);
+      log();leave();
+      const current=$('pgrid').firstElementChild;
+      oldLeave();oldLog();
+      checks.push(current===$('pgrid').firstElementChild&&!$('v-pulse').inert&&counts()===initial);
+      t.hold=false;
+      return checks;
+    });
+    assert.deepEqual(pulseTrace,Array(17).fill(true));
     await q('#tabBoard').click();
     await q('#newT').click();
     await q('#ticketTemplate').selectOption('incident');

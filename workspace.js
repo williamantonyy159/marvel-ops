@@ -367,7 +367,8 @@ window.MarvelWorkspace = function({
 
   function sync(){
     const {user,view,canBoard,canLog,logReady,reviewer}=state();
-    $('globalButton').hidden=!user||!(canBoard||canLog&&logReady);
+    $('globalButton').hidden=!user||!(canBoard||canLog);
+    $('globalButton').disabled=!canBoard&&!logReady;
     if(dialog.open&&($('globalButton').hidden||snapshots?.boardAccess!==!!canBoard||
         snapshots?.logAccess!==!!(canLog&&logReady)))closeSearch();
     if(!reviewer||!canBoard)setTicket(null);

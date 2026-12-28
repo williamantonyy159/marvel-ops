@@ -218,3 +218,17 @@ body:has(#timerDock:not([hidden])) #undoTray {bottom:84px}
   #managementPrint caption {break-after:avoid}
   #managementPrint p {color:#374151}
 }
+
+/* Keep the date picker usable while the previous Pulse report is read-only. */
+#rangeBar {position:relative}
+#pulseRefresh {
+  position:absolute;top:calc(100% + 5px);left:0;z-index:2;pointer-events:none;
+  background:var(--panel);color:var(--ink);border:1px solid var(--line);
+  padding:5px 10px;border-radius:6px;font-size:14px;
+}
+body[data-view=pulse] :is(#band,#capacityPlan,#v-pulse)[inert] {opacity:.55}
+@media (prefers-reduced-motion:no-preference) {
+  #pulseRefresh:not([hidden]) {animation:pulseNotice .1s .15s backwards}
+  body[data-view=pulse] :is(#band,#capacityPlan,#v-pulse)[inert] {transition:opacity .1s .15s}
+}
+@keyframes pulseNotice {from {opacity:0}}

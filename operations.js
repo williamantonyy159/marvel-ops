@@ -503,7 +503,7 @@ window.MarvelOperations=function({$,esc:e,LS,state,openT,norm,workdaysFrom,prepa
     if(!confirm('Apply changes to '+rows.length+' entries?\n\n'+preview.join('\n')))return;
     const failed=[];
     for(const l of rows){
-      if(run!==token||!state().logEdit)return;
+      if(run!==token||!state().logEdit||!state().logReady)return;
       try{
         const change=await s.db.doc('unplanned/'+l.id).update(patch,l.revision??null);
         if(run===token)offerUndo(change,'Updated '+l.desc.slice(0,40));
@@ -725,8 +725,10 @@ window.MarvelOperations=function({$,esc:e,LS,state,openT,norm,workdaysFrom,prepa
         body.innerHTML=button('opsBack','Back')+'<h3>Select sprint</h3>'+list(plans.map((p,i)=>link('plan',i,p.name+' · '+p.start+' to '+p.end)),'Save a sprint under Plan first.');break;
       }
       case 'copyOps':await navigator.clipboard.writeText(report);if(run===token)say('Copied.');break;
-      case 'changeLogs':if(s.logEdit)edits(s);break;
-      case 'writeLogs':if(s.logEdit)await writeLogs(s,run);break;
+      case 'changeLogs':
+        if(!s.logReady)return say('Wait for the selected period to load, then try again.');
+        if(s.logEdit)edits(s);break;
+      case 'writeLogs':if(s.logEdit&&s.logReady)await writeLogs(s,run);break;
       case 'syncRM':if(s.edit)redmine();break;
       case 'compareRM':{
         const f=$('rmFile').files[0];if(!f||f.size>5242880)return say('Choose JSON up to 5 MiB.');
