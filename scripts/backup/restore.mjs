@@ -11,8 +11,8 @@ export async function drill(data,port=8184) {
     method:'POST',headers:{Authorization:'Bearer owner','Content-Type':'application/json'},
     body:JSON.stringify(body)
   })).json()
-  for(let i=0;i<data.documents.length;i+=50) {
-    const chunk=data.documents.slice(i,i+50)
+  for(let i=0;i<data.documents.length;i+=20) {
+    const chunk=data.documents.slice(i,i+20)
     const docs=chunk.map(row=>({name:db+'/'+row.path,fields:row.fields}))
     await post('commit',{writes:docs.map(update=>({update,currentDocument:{exists:false}}))})
     const rows=await post('batchGet',{documents:docs.map(d=>d.name)})

@@ -493,6 +493,7 @@ textarea.in{min-height:70px;resize:vertical}
       <button type="button" class="lk" id="duplicateLog" hidden>Duplicate previous</button></div>
       <input class="in big" id="l_desc" maxlength="10000" placeholder="Describe the request" aria-describedby="e_desc" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="descOptions" autocomplete="off">
       <div id="descOptions" role="listbox" aria-label="Past descriptions" hidden></div><p class="err" id="e_desc" hidden>Say what the request was.</p></div>
+    <button type="button" class="lk" hidden id="useEstimate"></button>
     <details id="recentTemplates" hidden><summary>Recent templates</summary>
       <p class="muted">Reuse the description, requester and work type. Enter time separately.</p>
       <div id="templateRows"></div>
@@ -1058,6 +1059,9 @@ main{padding-top:6px}
   <div class="opsLine"><button type="button" class="btn" id="teamTicket" aria-haspopup="dialog" hidden>Discussion &amp; tasks</button><span id="editingNotice" role="status"></span><span id="duplicateTitle" role="status"></span></div>
   <div id="ticketRead" hidden></div>
   <div id="ticketFields">
+  <label id="templateLabel" hidden class="lab">Start from a template
+    <select id="ticketTemplate" class="in"><option value="">Blank ticket</option><option value="dev">Development</option><option value="incident">Production incident</option><option value="bug">Bug fix</option></select>
+  </label>
   <div class="row2" style="margin:0"><div><label class="lab" for="t_no">Ticket #</label><input class="in" id="t_no" maxlength="32" inputmode="numeric"></div>
   <div><label class="lab" for="t_status">Stage</label><select class="in" id="t_status"></select></div></div>
   <div><label class="lab" for="t_title">Title</label><input class="in" id="t_title" maxlength="500"></div>
@@ -1092,7 +1096,7 @@ main{padding-top:6px}
   <div id="opsStatus" role="status"></div><div id="opsBody"></div>
 </dialog>
 <script src="config.js"></script>
-<script id="firebaseAdapter" src="firebaseDb.js?v=ops1"></script>
+<script id="firebaseAdapter" src="firebaseDb.js?v=ops2"></script>
 <script src="exporter.js?v=members1"></script>
 <script src="holidays.js"></script>
 <script src="sprint.js?v=p0v1"></script>
@@ -1102,7 +1106,7 @@ main{padding-top:6px}
 <script src="reads.js?v=1"></script>
 <script src="reports.js?v=1"></script>
 <script src="operations-core.js?v=1"></script>
-<script src="operations.js?v=1"></script>
-<script src="app.js?v=ops1"></script>
+<script src="operations.js?v=2"></script>
+<script src="app.js?v=ops2"></script>
 </body>
 </html>

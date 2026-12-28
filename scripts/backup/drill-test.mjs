@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 const value=stringValue=>({stringValue});
 const documents=Array.from({length:55},(_,i)=>({path:'tickets/'+i,fields:{no:value(String(i))}}));
 documents.push(
+  {path:'boardPreferences/demo',fields:{views:value('[]')}},
   {path:'boardNotes/a',fields:{ticket:value('1'),kind:value('file')}},
   {path:'boardFiles/a',fields:{data:value('QUJD')}},
   {path:'unplanned/x',fields:{ticket:value('2')}},

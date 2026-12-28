@@ -141,16 +141,50 @@
     }
 
     const db = {
-      watchBoardWork(kind, value, next, error) {
-        let q=firestore.collection(kind==='presence'?'boardEditors':'boardNotes');
-        if(kind==='inbox')q=q.where('mention','==',value);
-        else if(kind==='graph')q=q.where('kind','in',['task','dependency']);
-        else q=q.where('ticket','==',value);
-        return listen(q,snap=>next(snap.docs.map(d=>({...d.data(),id:d.id,at:d.data().at.toMillis()}))),error);
+      watchPreferences(next,error){
+        return listen(firestore.collection('boardPreferences').doc(fbAuth.currentUser.uid),
+          snap=>next(snap.data()||{}),error);
       },
-      async boardWork(){
-        const s=await firestore.collection('boardNotes').where('kind','in',['task','dependency']).get({source:'server'});
-        return s.docs.map(d=>({...d.data(),id:d.id}));
+      async savePreferences(field,value){
+        const ref=firestore.collection('boardPreferences').doc(fbAuth.currentUser.uid);
+        if(field==='views')return ref.set({views:JSON.stringify(value)},{merge:true});
+        await firestore.runTransaction(async tx=>{
+          const before=(await tx.get(ref)).data()?.seen;
+          const seen=new Map(before?JSON.parse(before):[]);
+          seen.set(value.member,Math.max(value.at,seen.get(value.member)||0));
+          tx.set(ref,{seen:JSON.stringify([...seen])},{merge:true});
+        });
+      },
+      watchBoardWork(kind,value,next,error,size=25){
+        const presence=kind==='presence',field=kind==='inbox'?'mention':'ticket';
+        const q=firestore.collection(presence?'boardEditors':'boardNotes').where(field,'==',value);
+        const decode=snap=>snap.docs.map(d=>({...d.data(),id:d.id,at:d.data().at.toMillis()}));
+        if(presence)return listen(q,snap=>next(decode(snap)),error);
+        // Keep the newest window live. The extra row tells us if older work exists.
+        let stop=listen(q.orderBy('at','desc').limit(size+1),snap=>{
+          next(decode(snap).slice(0,size),snap.size>size);
+        },err=>{
+          if(err.code!=='failed-precondition')return error?.(err);
+          // Legacy projects can still read during composite index creation.
+          stop=listen(q,snap=>{
+            const rows=decode(snap).sort((a,b)=>b.at-a.at||b.id.localeCompare(a.id));
+            next(rows.slice(0,size),rows.length>size);
+          },error);
+        });
+        return ()=>stop();
+      },
+      async boardWork(kind){
+        const col=firestore.collection('boardNotes');
+        const read=async k=>{
+          const q=k==='task'?col.where('done','==',false):col.where('kind','==',k);
+          return (await q.get({source:'server'})).docs.map(d=>({...d.data(),id:d.id,at:d.data().at.toMillis()}));
+        };
+        return kind?read(kind):(await Promise.all([read('task'),read('dependency')])).flat();
+      },
+      async removeAttachment(id){
+        const batch=firestore.batch();
+        for(const collection of ['boardNotes','boardFiles'])batch.delete(firestore.collection(collection).doc(id));
+        await batch.commit();
       },
       async presence(ticket,author){
         const ref=firestore.collection('boardEditors').doc(fbAuth.currentUser.uid);

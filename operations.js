@@ -1,5 +1,5 @@
 'use strict';
-window.MarvelOperations=function({$,esc:e,LS,state,openT,filters,apply,shift,today,wdays,H,capacity,isWork,longQ,resolveWork,completeBoard,offerUndo,toast}){
+window.MarvelOperations=function({$,esc:e,LS,state,openT,selectedLogs,filters,apply,shift,today,wdays,H,capacity,isWork,longQ,resolveWork,completeBoard,offerUndo,toast}){
   const C=window.OpsCore;
   const button=(id,text)=>`<button type="button" class="btn" id="${id}">${text}</button>`;
   const option=(k,l)=>`<option value="${e(k)}">${e(l)}</option>`;
@@ -10,6 +10,29 @@ window.MarvelOperations=function({$,esc:e,LS,state,openT,filters,apply,shift,tod
   const modal=$('opsDialog'),body=$('opsBody'),notice=$('opsStatus');
   let page='',token,activeTicket,inbox=[],scope='',stopInbox,stopPresence,stopNotes,heartbeat,editingUntil=0;
   let editorUid=null,notes=[],editors=[],reply='',bulk=[],mapping=[],planList=[],viewFilters=[],report='';
+  let stopPrefs,inboxMore=false,inboxLimit=25,noteLimit=25,historyCache,accountSession;
+  const seenKey=()=>pref('seen.'+state().me);
+  function savePref(field,value){
+    const s=state(),session=accountSession;
+    if(!s.db.savePreferences)return;
+    s.db.savePreferences(field,value).catch(()=>{
+      if(session===accountSession)toast('Saved on this device only. Check your connection.');
+    });
+  }
+  function saveViews(views){
+    LS.set(pref('filters'),views);showViews();savePref('views',views);
+  }
+  function followInbox(s,key){
+    stopInbox?.();
+    stopInbox=s.db.watchBoardWork('inbox',s.me,(rows,more)=>{
+      if(key!==scope)return;
+      inboxMore=!!more;
+      inbox=rows.filter(n=>n.kind==='comment').sort((a,b)=>b.at-a.at);
+      updateBadge();
+      if($('mentionList'))showInbox();
+    },()=>{if(key===scope){inbox=[];updateBadge();$('opsButton').title='Mention inbox unavailable';
+      if($('mentionList'))$('mentionList').textContent='Mentions unavailable.'}},inboxLimit);
+  }
   function say(s){notice.textContent=s}
   function clear(){
     busy=false;token={};page='';stopNotes?.();stopNotes=null;notes=[];bulk=[];mapping=[];planList=[];reply='';report='';
@@ -27,9 +50,9 @@ window.MarvelOperations=function({$,esc:e,LS,state,openT,filters,apply,shift,tod
     return token;
   }
   function updateBadge(){
-    const last=inbox.length?LS.get(pref('seen'),0):0;
+    const last=inbox.length?LS.get(seenKey(),0):0;
     const n=inbox.filter(x=>x.at>last).length;
-    $('opsCount').textContent=n?' ('+(n>99?'99+':n)+')':'';
+    $('opsCount').textContent=n?' ('+(n>99?'99+':inboxMore&&n===inbox.length?n+'+':n)+')':'';
     $('opsButton').setAttribute('aria-label',n?'Operations, '+n+' unread mentions':'Operations');
   }
   function stopTicket(){
@@ -40,6 +63,7 @@ window.MarvelOperations=function({$,esc:e,LS,state,openT,filters,apply,shift,tod
     $('editingNotice').textContent=$('duplicateTitle').textContent='';
   }
   function reset(){
+    stopPrefs?.();stopPrefs=null;accountSession={};inboxLimit=25;inboxMore=false;historyCache=null;
     prepared=null;retryAfter=0;close();stopTicket();stopInbox?.();stopInbox=null;scope='';inbox=[];viewFilters=[];
     $('opsButton').hidden=true;
     $('opsButton').title='';updateBadge();
@@ -53,12 +77,27 @@ window.MarvelOperations=function({$,esc:e,LS,state,openT,filters,apply,shift,tod
     reset();scope=key;if(!previous)lastUse=Date.now();$('opsButton').hidden=false;
     if(s.board&&$('tdlg').open&&s.editT)ticket(s.editT);
     if(s.board&&s.me&&s.db.watchBoardWork){
-      stopInbox=s.db.watchBoardWork('inbox',s.me,rows=>{
-        if(key!==scope)return;
-        inbox=rows.filter(n=>n.kind==='comment').sort((a,b)=>b.at-a.at);
-        updateBadge();
-        if(page==='home')showInbox();
-      },()=>{if(key===scope){inbox=[];$('opsButton').title='Mention inbox unavailable'}});
+      if(LS.get(seenKey(),null)===null)LS.set(seenKey(),LS.get(pref('seen'),0));
+      followInbox(s,key);
+    }
+    if(s.board&&s.db.watchPreferences){
+      const session=accountSession;
+      stopPrefs=s.db.watchPreferences(data=>{
+        if(session!==accountSession)return;
+        try{
+          if(data.views){
+            const saved=JSON.parse(data.views);
+            if(Array.isArray(saved))LS.set(pref('filters'),saved.filter(x=>x&&typeof x.name==='string'&&
+              typeof x.pic==='string'&&typeof x.stageFilter==='string').slice(0,15));
+            if(page==='home')showViews();
+          }
+          if(s.me&&data.seen){
+            const at=new Map(JSON.parse(data.seen)).get(s.me);
+            if(Number.isFinite(at))LS.set(seenKey(),Math.max(at,LS.get(seenKey(),0)));
+            updateBadge();
+          }
+        }catch{toast('Could not read synced preferences.')}
+      },()=>{if(session===accountSession)$('opsButton').title='Preferences available locally only'});
     }
   }
   function presence(publish=true){
@@ -91,7 +130,7 @@ window.MarvelOperations=function({$,esc:e,LS,state,openT,filters,apply,shift,tod
   function thread(){
     const s=state(),t=activeTicket;if(!t||!s.board)return;
     const run=start('Team work · #'+t.no,'thread');
-    body.innerHTML=`<p>${e(t.title)}</p><div id="noteRows"></div>${s.edit?`
+    body.innerHTML=`<p>${e(t.title)}</p><div id="noteRows"></div><button type="button" class="btn" id="olderNotes" hidden>Show older ticket activity</button>${s.edit?`
       <h3>Discussion</h3><p id="replyTo"></p>
       <textarea class="in" aria-label="Comment" id="noteText" maxlength="2000" placeholder="Write a comment"></textarea>
       <div class="opsLine"><select class="in" id="mention" aria-label="Mention a teammate">${option('','@ Mention')+s.people.filter(p=>p.active).map(p=>option(p.id,'@'+p.n)).join('')}</select>${button('postNote','Post comment')}</div>
@@ -99,14 +138,18 @@ window.MarvelOperations=function({$,esc:e,LS,state,openT,filters,apply,shift,tod
       <div class="opsLine"><label>Due <input type="date" class="in" id="taskDue"></label>
       <select id="repeatTask" aria-label="Repeat" class="in">${[0,1,7,14,28].map((n,i)=>option(n,['Once','Daily','Weekly','Every two weeks','Every four weeks'][i])).join('')}</select>${button('addTask','Add task')}</div>
       <h3>Dependencies</h3><div class="opsLine"><select id="depends" class="in" aria-label="Waiting on">${option('','Waiting on…')+s.tickets.filter(x=>x.id!==t.id).map(x=>option(x.id,'#'+x.no+' '+x.title)).join('')}</select>${button('addEdge','Link ticket')}</div>
-      <h3>Attachments</h3><p>All board readers can download files. Use PNG, JPEG or PDF up to 128 KiB. Keep sensitive information out.</p>
+      <h3>Attachments</h3><p>All board readers can download files. Use PNG, JPEG or PDF up to 256 KiB. Keep sensitive information out.</p>
       <input id="opsFile" type="file" aria-label="Choose attachment" accept=".png,.jpg,.jpeg,.pdf">${button('attach','Attach file')}`:''}`;
-    say('Loading team work…');
-    stopNotes=s.db.watchBoardWork('ticket',t.id,rows=>{
+    noteLimit=25;followThread(s,t,run);
+  }
+  function followThread(s,t,run){
+    stopNotes?.();say('Loading team work…');
+    stopNotes=s.db.watchBoardWork('ticket',t.id,(rows,more)=>{
       if(run!==token)return;
+      $('olderNotes').hidden=!more;
       notes=rows.sort((a,b)=>a.at-b.at);
       renderNotes();say('');
-    },()=>{if(run===token)say('Team work unavailable. Check your connection and board access.')});
+    },()=>{if(run===token)say('Team work unavailable. Check your connection and board access.')},noteLimit);
   }
   function renderNotes(){
     const s=state(),byId=new Map(notes.map(x=>[x.id,x]));
@@ -118,22 +161,22 @@ window.MarvelOperations=function({$,esc:e,LS,state,openT,filters,apply,shift,tod
         <p>${target?'<b>@'+e(target.n)+'</b> ':''}${e(n.body)}</p>${s.edit?link('reply',n.id,'Reply'):''}`;
     };
     const edit=n=>s.edit?' '+link('remove',n.id,'Remove'):'';
-    $('noteRows').innerHTML='<h3>Discussion</h3>'+list(rows('comment').map(comment),'No comments yet.')+
+    $('noteRows').innerHTML=($('olderNotes').hidden?'':'<p>Showing recent activity only. Load older entries below for earlier tasks, links and files.</p>')+'<h3>Discussion</h3>'+list(rows('comment').map(comment),'No comments yet.')+
       '<h3>Tasks</h3>'+list(rows('task').map(n=>`${n.done?'Done · ':''}${e(n.body)} ${e(n.due)} ${n.repeat?' · Every '+n.repeat+' days':''} ${s.edit?link('toggle',n.id,n.done?'Reopen':n.repeat?'Complete and advance':'Complete'):''}${edit(n)}`))+
       '<h3>Waiting on</h3>'+list(rows('dependency').map(n=>e(n.body)+edit(n)))+
-      '<h3>Files</h3>'+list(rows('file').map(n=>link('file',n.id,n.body)));
+      '<h3>Files</h3>'+list(rows('file').map(n=>link('file',n.id,n.body)+(s.edit&&(s.reviewer||n.uid===s.user.uid)?' '+link('removeFile',n.id,'Remove file'):'')));
   }
   $('teamTicket').onclick=thread;
   function showInbox(){
-    $('mentionList').innerHTML=state().me?list(inbox.map(n=>link('goto',n.ticket,'#'+n.ticket)+' · '+e(n.author)+' · '+e(n.body)),'No mentions.'):'Select yourself in Today to follow mentions.';
+    $('mentionList').innerHTML=state().me?list(inbox.map(n=>link('goto',n.ticket,'#'+n.ticket)+' · '+e(n.author)+' · '+e(n.body)),'No mentions.')+(inboxMore?button('olderInbox','Show older mentions'):''):'Select yourself in Today to follow mentions.';
   }
   function home(){
     const s=state();start('Operations','home');
     const canReport=s.board&&s.log&&s.pulse;
-    body.innerHTML=`<div class="opsLine">${s.board?button('brief','Morning briefing')+button('standup','Daily stand-up')+button('risks','Risk & SLA'):''}
+    body.innerHTML=`<div class="opsLine">${s.board?button('personal','My workspace')+button('brief','Morning briefing')+button('standup','Daily stand-up')+button('risks','Risk & SLA'):''}
       ${canReport?button('weekly','Weekly report')+button('sprintsOps','Sprint review'):''}
-      ${s.logEdit?button('changeLogs','Bulk edit work logs'):''}${s.board&&s.edit?button('syncRM','Redmine import'):''}</div>
-      ${s.board?`<h3>Mentions</h3><div id="mentionList"></div>${button('readInbox','Mark read')}
+      ${s.reviewer&&s.board?button('storageOps','Usage & retention'):''}${s.logEdit?button('changeLogs','Bulk edit work logs'):''}${s.board&&s.edit?button('syncRM','Redmine import'):''}</div>
+      ${s.board?`<h3>Mentions</h3><div id="mentionList"></div>${button('readInbox','Mark all read')}
       <h3>Saved board filters</h3><div class="opsLine"><input class="in" id="viewName" aria-label="Filter name" maxlength="60" placeholder="Filter name">${button('saveView','Save current filters')}</div><div id="savedViews"></div>
       <h3>Automatic briefings</h3><label><input type="checkbox" id="autoBrief" ${LS.get(pref('auto'),false)?'checked':''}> Prepare briefings and stand-ups${canReport?', Friday reports and closing-day sprint reviews':''} while this tab is visible.</label><div id="briefReady"></div>`:''}
       <h3>Session</h3><label>Sign out after inactivity <select class="in" id="idleTime">${[0,15,30,60,120].map(m=>option(m,m?m+' min':'Off')).join('')}</select></label>
@@ -181,15 +224,38 @@ window.MarvelOperations=function({$,esc:e,LS,state,openT,filters,apply,shift,tod
   }
 
   const minutes=rows=>rows.reduce((n,x)=>n+Number(x.minutes||0),0);
+  async function personal(s,run){
+    const name=s.people.find(p=>p.id===s.me)?.n;
+    if(!name)return say('Choose yourself in Today to open My workspace.');
+    const mine=s.tickets.filter(t=>t.pic===name);
+    const ids=new Set(mine.map(t=>t.id));
+    const tasks=mine.length?(await s.db.boardWork('task')).filter(r=>r.kind==='task'&&!r.done&&ids.has(r.ticket)):[];
+    if(run!==token)return;
+    const day=today(),item=t=>link('goto',t.id,'#'+t.no+' '+t.title);
+    const task=r=>link('goto',r.ticket,'#'+r.ticket+' '+r.body)+' · '+e(r.due||'No date');
+    tasks.sort((a,b)=>(a.due||'z').localeCompare(b.due||'z'));
+    page='personal';
+    $('opsTitle').textContent='My workspace · '+name;
+    body.innerHTML=button('opsBack','Back')+'<h3>Blocked</h3>'+list(mine.filter(t=>t.blocked).map(t=>item(t)+' · '+e(t.kendala)))+
+      '<h3>Overdue tasks</h3>'+list(tasks.filter(r=>r.due&&r.due<day).map(task))+
+      '<h3>Other open tasks</h3>'+list(tasks.filter(r=>!r.due||r.due>=day).map(task))+
+      '<h3>Active assignments</h3>'+list(mine.map(t=>item(t)+' · '+e(t.status)))+
+      '<h3>Mentions</h3><div id="mentionList"></div>';
+    showInbox();
+  }
   async function weekly(s){
     const day=today(),start=shift(day,-((new Date(day).getUTCDay()+6)%7)),first=shift(start,-21);
+    const session=accountSession;
+    if(historyCache?.day===day&&Date.now()-historyCache.time<60000)
+      return [...historyCache.lines,'','Cached for up to one minute.'];
     const {logs,leave}=await s.db.planningInputs(start,day,first,day);
+    if(session!==accountSession)return [];
     const valid=logs.filter(l=>!longQ(l));
     const week=valid.filter(l=>l.date>=start);
     const capacityNow=capacity(start,day,leave).total;
     const breakdown=C.groups(week,l=>l.type).map(([k,ls])=>k+' · '+H(minutes(ls)));
     const incidents=C.incidents(valid);
-    return [start+' to '+day,'Board now · '+s.tickets.length+' active · '+s.tickets.filter(t=>t.blocked).length+' blocked',
+    const lines=[start+' to '+day,'Board now · '+s.tickets.length+' active · '+s.tickets.filter(t=>t.blocked).length+' blocked',
       'Week to date · '+week.length+' requests · '+H(minutes(week))+' unplanned · '+H(capacityNow)+' internal capacity',
       ...breakdown,'','Weekly trend · last row is week to date',
       ...[0,7,14,21].map(i=>{
@@ -198,6 +264,7 @@ window.MarvelOperations=function({$,esc:e,LS,state,openT,filters,apply,shift,tod
       }),'','Recurring production cases · four calendar weeks through today',
       ...(incidents.length?incidents.slice(0,12).map(i=>i.label+' · '+i.count+' cases · '+H(i.minutes)):['No repeated descriptions']),
       logs.filter(longQ).length+' long entries excluded across the period pending confirmation.'];
+    historyCache={time:Date.now(),day,lines};return lines;
   }
   async function sprintReport(s,plan,existingWork){
     const {start,end}=plan;
@@ -269,32 +336,87 @@ window.MarvelOperations=function({$,esc:e,LS,state,openT,filters,apply,shift,tod
   for(const event of ['keydown','pointerdown'])document.addEventListener(event,()=>{lastUse=Date.now()},{passive:true});
   setInterval(schedule,60000);
   document.addEventListener('visibilitychange',schedule);
-  function edits(s){
+  function edits(s,retry,patch){
     start('Bulk edit work logs','bulk');
-    bulk=s.logs.filter(x=>x.date>=s.from&&x.date<=s.to);
-    body.innerHTML=`<p>${e(s.from)} to ${e(s.to)} · All entries in range, including filtered rows. Select up to 25.</p>
+    bulk=selectedLogs().filter(x=>!retry||retry.has(x.id));
+    body.innerHTML=button('opsBack','Back')+`<p>${e(s.from)} to ${e(s.to)} · ${bulk.length} matching current work-log filters. Select up to 25.</p>
       <div class="opsLine"><label>Status <select class="in" id="bulkLogStatus">${option('','Keep status')+option('Done','Done')+option('In progress','In progress')}</select></label>
       <label>Type <select class="in" id="bulkLogType">${option('','Keep type')+['Data patching','Production case','Regulatory task','Other'].map(x=>option(x,x)).join('')}</select></label>
       ${button('writeLogs','Review changes')}</div>`+list(bulk.map((l,i)=>`<label><input type="checkbox" data-entry="${i}"> ${e(l.date)} · ${e(l.by)} · ${e(l.desc)} · ${e(l.status)} · ${e(l.type)}</label>`));
+    if(retry){
+      $('bulkLogType').value=patch.type||'';$('bulkLogStatus').value=patch.status||'';
+      say('Review the latest values and reselect entries. '+(retry.size-bulk.length)+' no longer match.');
+    }
   }
   async function writeLogs(s,run){
     const rows=[...body.querySelectorAll('[data-entry]:checked')].map(x=>bulk[x.dataset.entry]);
+    const current=new Set(selectedLogs().map(l=>l.id));
+    if(rows.some(l=>!current.has(l.id)))return say('Some entries no longer match. Reopen bulk edit to refresh.');
     const patch={};
     if($('bulkLogType').value)patch.type=$('bulkLogType').value;
     if($('bulkLogStatus').value)patch.status=$('bulkLogStatus').value;
     if(!rows.length||rows.length>25||!Object.keys(patch).length)return say('Choose 1–25 entries and a change.');
-    if(!confirm('Apply '+Object.values(patch).join(' and ')+' to '+rows.length+' entries?'))return;
+    const preview=rows.map(l=>l.date+' · '+l.by+' · '+l.desc.slice(0,55)+' · '+
+      Object.keys(patch).map(k=>(l[k]||'—')+' → '+patch[k]).join(', '));
+    if(!confirm('Apply changes to '+rows.length+' entries?\n\n'+preview.join('\n')))return;
     const failed=[];
     for(const l of rows){
       if(run!==token||!state().logEdit)return;
       try{
         const change=await s.db.doc('unplanned/'+l.id).update(patch,l.revision??null);
         if(run===token)offerUndo(change,'Updated '+l.desc.slice(0,40));
-      }catch{failed.push(l.date+' · '+l.desc)}
+      }catch{failed.push(l)}
     }
     if(run!==token)return;
     $('writeLogs').disabled=true;
-    say('Updated '+(rows.length-failed.length)+' of '+rows.length+(failed.length?'. Reopen to review failed or changed entries. '+failed.join(' / '):'. Close to access Undo.'));
+    if(failed.length){
+      body.insertAdjacentHTML('afterbegin',button('retryEntries','Review failed entries'));
+      $('retryEntries').onclick=()=>edits(state(),new Set(failed.map(l=>l.id)),patch);
+    }
+    say('Updated '+(rows.length-failed.length)+' of '+rows.length+(failed.length?'. Failed or changed: '+failed.map(l=>l.date+' · '+l.desc).join(' / '):'. Close to access Undo.'));
+  }
+  function storage(s){
+    start('Firestore usage & retention','storage');
+    body.innerHTML=button('opsBack','Back')+
+      '<h3>Document costs</h3><p>Open a seven-day usage JSON export from scripts/usage.mjs. Data stays in this tab. Estimates exclude free quotas, storage, indexes, backups and network charges.</p>'+
+      '<input id="usageJson" type="file" accept=".json" aria-label="Usage report JSON">'+button('viewUsage','View usage')+
+      '<div id="usageResult" aria-live="polite"></div><h3>Attachment retention</h3>'+
+      '<p>Review files older than the selected age. Only file labels are loaded. Removal requires confirmation for each file.</p>'+
+      '<label>Review after <select class="in" id="retentionDays">'+[30,90,180,365].map(d=>option(d,d+' days')).join('')+'</select></label> '+
+      button('reviewFiles','Review older files')+'<div id="fileReview"></div>'+
+      '<h3>Reconciliation</h3><p>Each scheduled backup checks audit links, duplicate ticket numbers, missing tickets and attachments. Review the counts in the latest successful backup summary.</p>'+
+      '<a class="lk" target="_blank" rel="noopener" href="https://github.com/williamantonyy159/marvel-ops/actions/workflows/backup.yml">Backup runs</a>';
+    $('retentionDays').value=String(LS.get(pref('retentionDays'),180));
+    $('retentionDays').onchange=()=>{
+      LS.set(pref('retentionDays'),Number($('retentionDays').value));
+      $('fileReview').replaceChildren();say('');
+    };
+  }
+  async function usageReport(run){
+    const file=$('usageJson').files[0];
+    $('usageResult').replaceChildren();
+    const invalid='Choose a valid Marvel Ops usage JSON export.';
+    if(!file||file.size>32768)return say(invalid);
+    let r;
+    try{r=JSON.parse(await file.text())}catch{if(run===token)say(invalid);return}
+    if(run!==token)return;
+    const fields=['read','write','delete'];
+    if(r?.project!=='marvel-ops-4d6c2'||Date.parse(r.end)-Date.parse(r.start)!==7*86400000||
+       !fields.every(k=>r.counts?.[k]===null||Number.isSafeInteger(r.counts?.[k])&&r.counts[k]>=0))return say(invalid);
+    const cost=r.operationEstimateUSD;
+    $('usageResult').innerHTML='<p>'+e(new Date(r.start).toLocaleString())+' – '+e(new Date(r.end).toLocaleString())+'</p>'+
+      list(fields.map(k=>k+'s · '+(r.counts[k]?.toLocaleString()??'No samples')))+
+      '<strong>'+(Number.isFinite(cost)&&cost>=0&&fields.every(k=>r.counts[k]!=null)?
+        'Estimated document cost · USD '+cost.toFixed(6):'Estimate unavailable · check rates and samples')+'</strong>';
+  }
+  async function reviewFiles(s,run){
+    const days=Number($('retentionDays').value);
+    const files=await s.db.boardWork('file');
+    if(run!==token||days!==Number($('retentionDays').value))return;
+    notes=files.filter(f=>f.kind==='file'&&f.at<Date.now()-days*86400000).sort((a,b)=>a.at-b.at);
+    $('fileReview').innerHTML='<p>'+notes.length+' of '+files.length+' files older than '+days+' days</p>'+
+      list(notes.map(f=>e(new Date(f.at).toLocaleDateString())+' · '+link('goto',f.ticket,'#'+f.ticket)+' · '+
+        link('file',f.id,f.body)+' · '+link('removeFile',f.id,'Remove file')));
   }
   function redmine(){
     start('Import Redmine titles','redmine');
@@ -327,6 +449,14 @@ window.MarvelOperations=function({$,esc:e,LS,state,openT,filters,apply,shift,tod
   async function action(b,run){
     const s=state(),id=b.dataset.key,a=b.dataset.op;
     const row=notes.find(n=>n.id===id);
+    if(b.id==='olderNotes'&&activeTicket){noteLimit+=25;followThread(s,activeTicket,run);return}
+    if(a==='removeFile'&&row?.kind==='file'&&s.edit){
+      if(confirm('Permanently remove '+row.body+' for everyone? This cannot be undone.')){
+        await s.db.removeAttachment(id);
+        if(run===token&&page==='storage')await reviewFiles(s,run);
+      }
+      return;
+    }
     if(a==='file'&&row){
       const data=await s.db.attachment(id);
       if(run!==token)return;
@@ -360,14 +490,14 @@ window.MarvelOperations=function({$,esc:e,LS,state,openT,filters,apply,shift,tod
       if(b.id==='addEdge'){
         const target=$('depends').value,t=s.tickets.find(x=>x.id===target);
         if(!t)return say('Choose a ticket.');
-        const graph=await s.db.boardWork();
+        const graph=await s.db.boardWork('dependency');
         if(run!==token)return;
         if(C.cycle(graph,base.ticket,target))return say('This link would create a circular dependency.');
         await add({kind:'dependency',target,body:'#'+t.no+' '+t.title});
       }
       if(b.id==='attach'){
         const file=$('opsFile').files[0];
-        if(!file||file.size>131072)return say('Select a file up to 128 KiB.');
+        if(!file||file.size>262144)return say('Select a file up to 256 KiB.');
         const bytes=new Uint8Array(await file.arrayBuffer());
         let binary='';for(const byte of bytes)binary+=String.fromCharCode(byte);
         const data=btoa(binary);
@@ -385,7 +515,7 @@ window.MarvelOperations=function({$,esc:e,LS,state,openT,filters,apply,shift,tod
       close();openT(id,s.ticketRow(t));return;
     }
     if(a==='filter'&&s.board){const v=viewFilters[id];close();apply(v);return}
-    if(a==='forget'){LS.set(pref('filters'),viewFilters.filter((_,i)=>i!==Number(id)));showViews()}
+    if(a==='forget'){saveViews(viewFilters.filter((_,i)=>i!==Number(id)))}
     if(a==='prepared'&&prepared)output('Morning briefing',prepared.lines);
     if(a==='plan'&&s.pulse&&s.board&&s.log){
       say('Loading sprint scope and work logs…');
@@ -400,11 +530,20 @@ window.MarvelOperations=function({$,esc:e,LS,state,openT,filters,apply,shift,tod
     }
     switch(b.id){
       case 'opsBack':home();break;
-      case 'readInbox':LS.set(pref('seen'),Math.max(0,...inbox.map(n=>n.at)));updateBadge();break;
+      case 'storageOps':if(s.reviewer&&s.board)storage(s);break;
+      case 'viewUsage':if(s.reviewer&&page==='storage')await usageReport(run);break;
+      case 'reviewFiles':if(s.reviewer&&page==='storage')await reviewFiles(s,run);break;
+      case 'readInbox':{
+        if(!inbox.length||!s.me)break;
+        const at=inbox[0].at;
+        LS.set(seenKey(),at);updateBadge();savePref('seen',{member:s.me,at});break;
+      }
+      case 'personal':await personal(s,run);break;
+      case 'olderInbox':inboxLimit+=25;followInbox(s,scope);break;
       case 'saveView':{
         const name=$('viewName').value.trim();
         if(!name)return say('Name this view.');
-        LS.set(pref('filters'),[{...filters(),name},...viewFilters.filter(x=>x.name!==name)].slice(0,15));showViews();break;
+        saveViews([{...filters(),name},...viewFilters.filter(x=>x.name!==name)].slice(0,15));break;
       }
       case 'brief':case 'standup':case 'risks':{
         const work=b.id==='standup'?[]:await s.db.boardWork();

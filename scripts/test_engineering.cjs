@@ -73,3 +73,19 @@ test('Usage aggregates paged counters and never assumes missing rates or samples
   assert.equal(estimate({...data.counts,read:null},rates),null);
   assert.equal(estimate(data.counts,{}),null);
 });
+
+test('Missing composite indexes preserve recent-first windows and detach fallback listeners',()=>{
+  const {createFirebaseAdapter}=require('../firebaseDb.js');
+  let fail,receive,stopped=false;
+  const ordered={limit(n){assert.equal(n,3);return this},onSnapshot(opts,cb,err){fail=err;return ()=>{}}};
+  const q={where(field,op,id){assert.deepEqual([field,op,id],['mention','==','Rani']);return this},
+    orderBy(field,dir){assert.deepEqual([field,dir],['at','desc']);return ordered},
+    onSnapshot(opts,cb){receive=cb;return ()=>{stopped=true}}};
+  const {db}=createFirebaseAdapter({initializeApp:()=>({}),auth:()=>({}),firestore:()=>({collection:()=>q})},{});
+  let result;
+  const stop=db.watchBoardWork('inbox','Rani',(rows,more)=>{result={ids:rows.map(r=>r.id),more}},assert.fail,2);
+  fail({code:'failed-precondition'});
+  receive({metadata:{},docs:[1,4,2].map(n=>({id:String(n),data:()=>({at:{toMillis:()=>n}})}))});
+  assert.deepEqual(result,{ids:['4','2'],more:true});
+  stop();assert.ok(stopped);
+});

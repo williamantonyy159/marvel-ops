@@ -7,13 +7,19 @@
   }));
   const rows=[{by:'William',desc:'Invoice check',date:today,minutes:30,type:'Other',status:'Done'}];
   const noop=()=>{};
-  const notes=[],listeners=new Set();
+  const notes=Array.from({length:27},(_,i)=>({kind:'comment',ticket:'2',mention:'William',
+    author:'Sam',uid:'example',body:'Earlier comment '+i,id:'old'+i,at:Date.now()-50000+i})),listeners=new Set();
   window.testWrites=[];
+  window.testPrefs={};
   const db={
-    doc(path){return {async update(patch,version){window.testWrites.push([path,patch,version])}}},
+    async savePreferences(key,data){window.testPrefs[key]=data},
+    doc(path){return {async update(patch,version){if(window.failOnce){window.failOnce=false;throw Error('conflict')}window.testWrites.push([path,patch,version])}}},
     async presence(){},
-    watchBoardWork(kind,id,fn){
-      const update=()=>fn(notes.filter(r=>kind==='inbox'?r.mention===id:kind==='ticket'&&r.ticket===id));
+    watchBoardWork(kind,id,fn,error,limit=25){
+      const update=()=>{
+        const rows=notes.filter(r=>kind==='inbox'?r.mention===id:kind==='ticket'&&r.ticket===id);
+        fn(rows.slice(-limit),rows.length>limit);
+      };
       listeners.add(update);update();return ()=>listeners.delete(update);
     },
     async boardWork(){return notes},

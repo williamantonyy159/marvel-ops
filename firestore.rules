@@ -274,7 +274,17 @@ service cloud.firestore {
           || (d.kind=='file' && getAfter(/databases/$(database)/documents/boardFiles/$(id)).data.uid==request.auth.uid)
         );
     }
+    match /boardPreferences/{uid}{
+      allow get: if boardRead() && uid==request.auth.uid;
+      allow create,update: if boardRead() && uid==request.auth.uid
+        && request.resource.data.keys().hasOnly(['views','seen'])
+        && text(request.resource.data.get('views',''),16000)
+        && text(request.resource.data.get('seen',''),16000);
+    }
+    function ownsFile(uid){return boardEdit() && (uid==request.auth.uid || isReviewer());}
     match /boardNotes/{id}{
+      allow delete: if resource.data.kind=='file' && ownsFile(resource.data.uid)
+        && !existsAfter(/databases/$(database)/documents/boardFiles/$(id));
       allow read: if boardRead();
       allow create: if boardEdit() && validNote(request.resource.data,id)
         && (request.resource.data.kind=='dependency'||id.matches('[a-zA-Z0-9]{20}'))
@@ -290,9 +300,11 @@ service cloud.firestore {
       allow delete: if boardEdit() && resource.data.kind in ['task','dependency'];
     }
     match /boardFiles/{id}{
+      allow delete: if ownsFile(resource.data.uid)
+        && !existsAfter(/databases/$(database)/documents/boardNotes/$(id));
       allow get: if boardRead();
       allow create: if boardEdit() && request.resource.data.keys().hasOnly(['uid','data'])
-        && request.resource.data.uid==request.auth.uid && text(request.resource.data.data,174764)
+        && request.resource.data.uid==request.auth.uid && text(request.resource.data.data,349528)
         && getAfter(/databases/$(database)/documents/boardNotes/$(id)).data.kind=='file'
         && getAfter(/databases/$(database)/documents/boardNotes/$(id)).data.uid==request.auth.uid;
     }

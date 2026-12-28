@@ -1,3 +1,4 @@
+import {appendFile} from 'node:fs/promises'
 import {audit} from './integrity.mjs'
 import {check, digest, reader, snapshot, seal} from './snapshot.mjs'
 import {drive, oauth, verifyFolder, upload, cleanup} from './drive.mjs'
@@ -20,6 +21,12 @@ async function main() {
   const now=Date.parse(data.readTime)
   await upload(access_token,api,config,bytes,now)
   console.log('Verified encrypted archive in private Drive.')
+  if(process.env.GITHUB_STEP_SUMMARY){
+    const rows=Object.entries(findings).map(([name,n])=>'| '+name+' | '+n+' |')
+    const summary=['## Reconciliation',data.readTime,'','| Check | Findings |','| --- | ---: |',...rows,'',
+      'Counts are advisory. External or deleted ticket references may be intentional.','']
+    await appendFile(process.env.GITHUB_STEP_SUMMARY,summary.join('\n'))
+  }
   if(process.env.SCHEDULED==='true') {
     await cleanup(api,config.folder,now)
     console.log('Retention check complete.')

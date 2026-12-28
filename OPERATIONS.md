@@ -5,12 +5,19 @@
 Open **Operations** in the header (**Ops** on phones). The available actions follow your existing board, work-log and Pulse permissions.
 
 - Open a saved ticket and choose **Discussion & tasks**. Board editors can post comments, reply and select one @mention from the active roster. Comments are shared with everyone who has board access. Names are display labels. The account suffix helps distinguish contributors. Readers can view discussions and download attachments.
-- Follow mentions in Operations. Linked accounts follow their linked member. Other users can select a person in Today. The inbox and unread count are personal conveniences. They confer no extra access. Marking messages read and saving board filters are device-specific.
+- Follow mentions in Operations. Linked accounts follow their linked member. Other users can select a person in Today. Saved filters and mention read times sync across signed-in devices through a private preference document. Read times are separate per followed member. The most recent saved filter list wins if two devices edit at once. A local copy remains available if sync fails. The inbox grants no additional permissions. **Mark all read** includes older mentions. The badge shows a lower bound when additional unread results may exist.
 - Checklists support one-off tasks and recurring tasks every 1, 7, 14 or 28 calendar days. Completing a repeat advances to the first scheduled date after today. No tickets are created in the background. Create a dependency from a ticket to another active ticket. The app rejects self-links and cycles it can see. Concurrent links from two users can still require manual correction.
-- Upload PNG, JPEG or PDF files up to 128 KiB each. Files are retrieved on demand. Only download trusted files. The format check does not scan for malware. Comments and files persist with the ticket number, even after a ticket is archived or deleted. Do not upload sensitive records. An editing indicator expires after 90 seconds without a heartbeat. Revision checks still control saves.
+- Upload PNG, JPEG or PDF files up to 256 KiB each. Files are retrieved on demand. Only download trusted files. The format check does not scan for malware. Archiving or deleting a ticket leaves comments and files associated with the number. The uploader with edit access or the reviewer can remove the file and label together. There is no Undo for this action. Encrypted archives retain historical copies until normal expiry. Do not upload sensitive records. An editing indicator expires after 90 seconds without a heartbeat. Revision checks still control saves.
 - A matching normalized title on another active ticket triggers a warning while typing. This is advisory. The ticket number remains the unique identifier.
-- **Bulk edit work logs** uses the entire selected date range, including filtered-out rows. Select up to 25 entries and choose a status or category. Review the confirmation. Each write checks its original revision, creates Activity and has its own short Undo window. Closing the dialog stops subsequent writes. Earlier changes remain saved.
+- **Bulk edit work logs** uses the active work-log filters and date range, including matches beyond the visible page. Select up to 25 entries and choose a status or category. Review the before and after values. **Review failed entries** reloads only failed IDs still matching your filters. Reselect them after reviewing current values. Each write checks its original revision, creates Activity and has its own short Undo window. Closing the dialog stops subsequent writes. Earlier changes remain saved.
 - **Redmine import** compares a local issue or issues JSON export with the active board. Alternatively fetch one numeric ID from the existing issue host using your browser session if the server permits credentialed cross-origin reads. Confirm a title individually. No API key is stored and no changes are sent to Redmine.
+
+## Daily workflow
+
+- Open **Operations → My workspace** for active assignments, blockers, pending tasks on your tickets, overdue items and mentions. Use Today to choose a roster member if your account has no linked member.
+- The existing three-dot card menu changes owner, stage and blocker. **New ticket** offers development, production incident and bug templates. Applying one populates the title and check-in for editing.
+- In Unplanned work, **Duplicate** opens a new draft for today with the prior handler when available, description, requester, category and minutes. Review the time before saving. Ticket references and status do not carry over. **Duplicate previous** keeps its existing behavior of leaving duration blank.
+- When a description matches loaded history, the optional suggestion uses the most frequent matching category and that category’s median duration. Unconfirmed long entries are excluded. Accepting fills the form without saving it.
 
 ## Reports and scheduling
 
@@ -21,11 +28,20 @@ Open **Operations** in the header (**Ops** on phones). The available actions fol
 - Existing check-in reminders prioritize blockers, missing updates and four or more working days without an update. Existing snooze and desktop notification choices still apply.
 - **Session** offers optional inactivity sign-out. It signs out the Firebase session and may sign out other tabs. It is a browser timer, not an enforced server expiry. Password users can request a reset from the email sign-in form.
 
+Repeated weekly reports reuse a session-local summary for up to one minute. A cached result is labelled. Changing accounts or access clears it.
+
 ## Operating the service
+
+The inbox and discussion start with the latest 25 records. Expanding increases the live window by 25 and resubscribes. The ticket limit covers comments, tasks, files and links together. Load older activity for missing context. Reports query dependencies and open tasks separately from discussion history.
+
+For bounded server reads, create the two collection indexes in [firestore.indexes.json](firestore.indexes.json) in the default Firestore database. Each uses boardNotes with either ticket or mention ascending, then at descending. The rules publishing identity cannot create indexes. Add these individually, preserving other indexes. Until ready, the fallback reads all matching records and limits the display locally.
+
+Reviewers can open **Operations → Usage & retention** and load the JSON output from `node scripts/usage.mjs usage.json`. The dashboard reads the file locally and shows the report interval, counts and estimated document costs. It does not request credentials. Choose a local attachment review age of 30, 90, 180 or 365 days. Reviews fetch file labels and timestamps without the contents. Removal is manual. The scheduled backup run summary lists reconciliation findings without ticket contents. A warning does not trigger a repair.
+
 
 The automated Chrome checks exercise synthetic desktop and phone workflows and scan the Operations menu with axe. They do not sign in to production, read actual tickets or contact Redmine. Production check summaries compare boot samples with recent cached samples for each width. Runner timings are synthetic. Excel's library loads when requested, with the existing CSV fallback.
 
-The encrypted snapshot includes boardNotes, boardFiles and boardEditors. Reconciliation reports aggregate findings only. Review the [recovery runbook](scripts/backup/README.md) for manual verification, limits and incident steps. Regression restores use synthetic records and a disposable emulator.
+The encrypted snapshot includes boardNotes, boardFiles, boardEditors and boardPreferences. Reconciliation reports aggregate findings only. Review the [recovery runbook](scripts/backup/README.md) for manual verification, limits and incident steps. Regression restores use synthetic records and a disposable emulator.
 
 For a read-only seven-day document-operation report run `node scripts/usage.mjs` with a short-lived Google Cloud Monitoring read token in MONITORING_TOKEN. The optional environment variables READ_USD_PER_100K, WRITE_USD_PER_100K and DELETE_USD_PER_100K set applicable regional rates. Missing prices or samples return a null estimate. This excludes free quotas, backups, storage, networking and index costs. Check Cloud Billing for the invoice. Keep tokens out of the repository, browser and chat.
 
@@ -40,3 +56,8 @@ For a read-only seven-day document-operation report run `node scripts/usage.mjs`
 | Adjustable stage warnings and transparent pace estimates | Hard-coded business SLAs or opaque scoring | Let managers verify the inputs and review exceptions. |
 | Local, opt-in drafts and one-way title review | Background email, automatic closure or bidirectional sync | Avoid sending team information or overwriting work without review. |
 | Isolated recovery tests and read-only audits | Automatic production repair | Preserve the live dataset and keep private recovery keys offline. |
+| My workspace inside Operations | A new landing page | Keep the board and existing navigation in place. |
+| Optional category and median duration | Automatically fill and submit | Preserve review when work varies. |
+| Live windows of 25 | Fixed pages or loading everything | Let new items appear immediately while limiting the initial display. |
+| Review individual attachments | Automatic age-based deletion | Preserve records unless an authorized user confirms removal. |
+| Import aggregate usage JSON | Collect cloud credentials in the browser | Keep monitoring tokens out of the web app. |

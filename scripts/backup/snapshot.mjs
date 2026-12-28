@@ -3,7 +3,7 @@ import { gzipSync, gunzipSync } from 'node:zlib'
 
 export const project = 'marvel-ops-4d6c2'
 export const root = 'projects/' + project + '/databases/(default)/documents'
-export const groups = ['tickets','unplanned','teamAccess','accessRequests','leave','leaveVersions','activity','members','sprints','sprintItems','boardNotes','boardFiles','boardEditors','audit']
+export const groups = ['tickets','unplanned','teamAccess','accessRequests','leave','leaveVersions','activity','members','sprints','sprintItems','boardNotes','boardFiles','boardEditors','boardPreferences','audit']
 export const digest = bytes => createHash('sha256').update(bytes).digest('hex')
 export function check(ok, message) {
   if (!ok) throw new Error(message)
@@ -36,7 +36,7 @@ export function validate(snapshot) {
     paths.add(path)
     actual[audit?'audit':parts[0]]++
   }
-  check(groups.every(g=>actual[g]===counts[g] || (['members','sprints','sprintItems','boardNotes','boardFiles','boardEditors'].includes(g) && !(g in counts) && actual[g]===0)), 'Manifest count mismatch')
+  check(groups.every(g=>actual[g]===counts[g] || (['members','sprints','sprintItems','boardNotes','boardFiles','boardEditors','boardPreferences'].includes(g) && !(g in counts) && actual[g]===0)), 'Manifest count mismatch')
   for (const {path, fields} of documents) {
     if (path.startsWith('sprintItems/')) check(paths.has('sprints/'+fields.sprint?.stringValue),'Missing sprint')
     if (path.endsWith('/audit/head')) check(paths.has('activity/'+fields.eventId?.stringValue),'Missing audit target')
@@ -64,9 +64,10 @@ export async function snapshot(read) {
   check(total<=10000 && counts.tickets && counts.unplanned && counts.teamAccess,'Review snapshot size or empty core collections')
   const documents = []
   for (const group of groups) {
+    const limit=group==='boardFiles'?20:250
     let cursor
     do {
-      const query = {...queries[group],orderBy:[{field:{fieldPath:'__name__'},direction:'ASCENDING'}],limit:250}
+      const query = {...queries[group],orderBy:[{field:{fieldPath:'__name__'},direction:'ASCENDING'}],limit}
       if (cursor) query.startAt={values:[{referenceValue:cursor}],before:false}
       const rows = await read('runQuery',{readTime,structuredQuery:query})
       const docs = rows.filter(row=>row.document).map(row=>row.document)
@@ -75,7 +76,7 @@ export async function snapshot(read) {
         documents.push({path:doc.name.slice(root.length+1),fields:doc.fields??{}})
       }
       check(documents.length<=total,'Unexpected query result size')
-      cursor = docs.length===250 ? docs.at(-1).name : null
+      cursor = docs.length===limit ? docs.at(-1).name : null
     } while (cursor)
   }
   return validate({version:1,database:root,readTime,counts,documents})
