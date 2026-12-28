@@ -355,7 +355,14 @@
         await firestore.runTransaction(async tx=>{
           const current=await tx.get(ref);
           if ((current.data()?.version??0)!==plan.version) throw Object.assign(new Error('Sprint changed'),{code:'edit-conflict'});
-          tx.set(ref,{name,goal,start,end,version,updatedAt:sdk.firestore.FieldValue.serverTimestamp()});
+          // Older plans have no snapshot. Freeze their pre-edit values, never the edited draft.
+          const priorPlan=current.data();
+          const baseline=priorPlan?.baseline??{
+            version:priorPlan?.version??1,legacy:!!priorPlan,
+            start:priorPlan?.start??start,end:priorPlan?.end??end,
+            estimates:Object.fromEntries((priorPlan?previous:items).map(i=>[i.ticket,i.estimate]))
+          };
+          tx.set(ref,{name,goal,start,end,version,baseline,updatedAt:sdk.firestore.FieldValue.serverTimestamp()});
           for (const {ticket,estimate,actual} of items) {
             const old=prior.get(ticket);
             if (old && old.estimate===estimate && old.actual===actual) continue;

@@ -30,6 +30,22 @@ Open **Operations** in the header (**Ops** on phones). The available actions fol
 
 Repeated weekly reports reuse a session-local summary for up to one minute. A cached result is labelled. Changing accounts or access clears it.
 
+## Management reports
+
+**Plan → Save sprint** freezes the ticket numbers, estimated minutes, dates and version of the first saved plan. For an existing plan, the first save after this release freezes the preceding saved version, labelled **First tracked scope**. Earlier history cannot be recovered from that plan. No migration rewrites old plans. Refresh an older open tab before saving so it sends the baseline. The baseline travels inside the sprint document in encrypted backups.
+
+**Operations → Sprint review** compares current commitments with this frozen scope. Added and removed tickets and revised estimates represent the net change. A ticket added and later removed between reviews will not appear. Completion uses today's status, including for removed tickets, and missing records are labelled. Reported effort uses only entries with actuals for the matched comparison. An explicit zero is counted.
+
+- Delivery confidence is a rule-based signal. A complete scope shows Complete now. Missing scope or no elapsed working days yields Unknown. Remaining work on the last working day, open blockers and overallocated internal staff flag risk. Otherwise the completed share of estimated minutes is compared with the elapsed share of working days, including today. The label describes pace. It does not estimate a statistical probability.
+- The workload table uses current ticket owners, sprint estimates and recorded interruptions divided by internal hours after leave. Amber starts at 85% and red means above 100%. Zero available hours with assigned work displays No capacity. Use these indicators for planning.
+- Both Sprint review and Risk & SLA show a follow-up list. The ticket owner handles a direct blocker and the dependency owner handles a waiting ticket. Select the affected ticket number to review it. Escalation stays inside the app.
+
+**Operations → Monthly report** is available to the reviewer with board, log and Pulse access because delivery history uses reviewer-only Activity records. Select a month and choose **Build report**. The six-month window ends on the selected month's last day or today for the current month. The initial history fetch can be large. Later runs in the same session reuse the Activity checkpoint.
+
+- Team trends use the first observed completion per retained ticket, excluding undone moves. Average cycle time uses only recorded development starts and counts working days before delivery. Empty history may understate delivery. The Measured column shows cycle coverage.
+- Monthly load shows unplanned work only. The team request total includes all handlers. Unconfirmed entries over eight hours are excluded. Sprint effort lists saved plans ending in this window and counts each plan separately, including carry-over. Matched hours equal current estimates on tickets with reported actuals. Variance equals actual minus matched hours.
+- **Download Excel** exports four worksheets. **Print / Save PDF** opens the browser's print dialog. Select Save as PDF for a file. Both formats contain internal data.
+
 ## Operating the service
 
 The inbox and discussion start with the latest 25 records. Expanding increases the live window by 25 and resubscribes. The ticket limit covers comments, tasks, files and links together. Load older activity for missing context. Reports query dependencies and open tasks separately from discussion history.
@@ -61,3 +77,8 @@ For a read-only seven-day document-operation report run `node scripts/usage.mjs`
 | Live windows of 25 | Fixed pages or loading everything | Let new items appear immediately while limiting the initial display. |
 | Review individual attachments | Automatic age-based deletion | Preserve records unless an authorized user confirms removal. |
 | Import aggregate usage JSON | Collect cloud credentials in the browser | Keep monitoring tokens out of the web app. |
+| Freeze the first saved scope inside each sprint | Separate snapshot collection or a manual lock | Commit scope and baseline together and include both in existing backups. |
+| Show net scope differences and a pace label | Full edit history or a probability score | Keep each result traceable to observed data. |
+| Use counts and percentages with heatmap shading | Color alone or developer rankings | Show coverage, workload and capacity without ranking people. |
+| Show an owner follow-up queue | Automatically message assignees | Let a reviewer verify the blocker before escalating. |
+| Local Excel and browser PDF | Upload reports to a document service | Keep internal records in the current session. |

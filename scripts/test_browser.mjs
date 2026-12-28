@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import XLSX from '../vendor/xlsx.full.min.js';
+import {readFile,writeFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {chromium} from 'playwright-core';
 
@@ -97,6 +98,34 @@ try {
     await q('#sprintsOps').click();
     await q('[data-op=plan]').first().click();
     await q('#opsBody pre').getByText(/Sprint review/).waitFor();
+    assert.match(await q('#opsBody pre').innerText(),/Original commitment/);
+    assert.match(await q('#opsBody pre').innerText(),/Removed · #2/);
+    await q('.mgTable').waitFor();
+    await q('#opsBack').click();
+    await q('#monthlyOps').click();
+    await q('#buildMonth').click();
+    await q('#mgReport').waitFor();
+    assert.equal(await q('#mgReport .mgTable').count(),3);
+    assert.ok(await q('#opsDialog').evaluate(d=>d.scrollWidth<=d.clientWidth+1));
+    const capture=page.waitForEvent('download');
+    await q('#mgExcel').click();
+    const file=await capture;
+    const book=XLSX.read(await readFile(await file.path()),{type:'buffer'});
+    assert.deepEqual(book.SheetNames,['Overview','Team trends','Unplanned load','Sprint effort']);
+    assert.equal(book.Sheets['Sprint effort'].D2.v,3);
+    assert.equal(book.Sheets['Sprint effort'].E2.v,2);
+    assert.equal(book.Sheets['Sprint effort'].H2,undefined);
+    await page.evaluate(()=>{window.print=()=>{window.preview=document.querySelector('#managementPrint').cloneNode(true)}});
+    await q('#mgPrint').click();
+    await page.evaluate(()=>document.body.append(window.preview));
+    await page.emulateMedia({media:'print'});
+    assert.ok(await q('#managementPrint').isVisible());
+    assert.ok(await q('#opsDialog').isHidden());
+    const pdf=await page.pdf({format:'A4',printBackground:true});
+    assert.ok(pdf.byteLength>5000);
+    if(process.env.REPORT_DIR)await writeFile(process.env.REPORT_DIR+'/management-'+width+'.pdf',pdf);
+    await page.emulateMedia({media:'screen'});
+    await page.evaluate(()=>window.preview.remove());
     await q('#opsBack').click();
     await page.addScriptTag({path:'node_modules/axe-core/axe.min.js'});
     const violations=await page.evaluate(async()=>{

@@ -1,5 +1,5 @@
 'use strict';
-window.MarvelOperations=function({$,esc:e,LS,state,openT,selectedLogs,filters,apply,shift,today,wdays,H,capacity,isWork,longQ,resolveWork,completeBoard,offerUndo,toast}){
+window.MarvelOperations=function({$,esc:e,LS,state,openT,norm,workdaysFrom,prepareWorkbook,selectedLogs,filters,apply,shift,today,wdays,H,capacity,isWork,longQ,resolveWork,completeBoard,offerUndo,toast}){
   const C=window.OpsCore;
   const button=(id,text)=>`<button type="button" class="btn" id="${id}">${text}</button>`;
   const option=(k,l)=>`<option value="${e(k)}">${e(l)}</option>`;
@@ -35,7 +35,7 @@ window.MarvelOperations=function({$,esc:e,LS,state,openT,selectedLogs,filters,ap
   }
   function say(s){notice.textContent=s}
   function clear(){
-    busy=false;token={};page='';stopNotes?.();stopNotes=null;notes=[];bulk=[];mapping=[];planList=[];reply='';report='';
+    monthlyData=null;busy=false;token={};page='';stopNotes?.();stopNotes=null;notes=[];bulk=[];mapping=[];planList=[];reply='';report='';
     body.replaceChildren();say('');
   }
   function close(){clear();if(modal.open)modal.close()}
@@ -63,7 +63,7 @@ window.MarvelOperations=function({$,esc:e,LS,state,openT,selectedLogs,filters,ap
     $('editingNotice').textContent=$('duplicateTitle').textContent='';
   }
   function reset(){
-    stopPrefs?.();stopPrefs=null;accountSession={};inboxLimit=25;inboxMore=false;historyCache=null;
+    stopPrefs?.();stopPrefs=null;checkpoint=null;accountSession={};inboxLimit=25;inboxMore=false;historyCache=null;
     prepared=null;retryAfter=0;close();stopTicket();stopInbox?.();stopInbox=null;scope='';inbox=[];viewFilters=[];
     $('opsButton').hidden=true;
     $('opsButton').title='';updateBadge();
@@ -174,7 +174,7 @@ window.MarvelOperations=function({$,esc:e,LS,state,openT,selectedLogs,filters,ap
     const s=state();start('Operations','home');
     const canReport=s.board&&s.log&&s.pulse;
     body.innerHTML=`<div class="opsLine">${s.board?button('personal','My workspace')+button('brief','Morning briefing')+button('standup','Daily stand-up')+button('risks','Risk & SLA'):''}
-      ${canReport?button('weekly','Weekly report')+button('sprintsOps','Sprint review'):''}
+      ${canReport?button('weekly','Weekly report')+button('sprintsOps','Sprint review')+(s.reviewer?button('monthlyOps','Monthly report'):''):''}
       ${s.reviewer&&s.board?button('storageOps','Usage & retention'):''}${s.logEdit?button('changeLogs','Bulk edit work logs'):''}${s.board&&s.edit?button('syncRM','Redmine import'):''}</div>
       ${s.board?`<h3>Mentions</h3><div id="mentionList"></div>${button('readInbox','Mark all read')}
       <h3>Saved board filters</h3><div class="opsLine"><input class="in" id="viewName" aria-label="Filter name" maxlength="60" placeholder="Filter name">${button('saveView','Save current filters')}</div><div id="savedViews"></div>
@@ -266,7 +266,144 @@ window.MarvelOperations=function({$,esc:e,LS,state,openT,selectedLogs,filters,ap
       logs.filter(longQ).length+' long entries excluded across the period pending confirmation.'];
     historyCache={time:Date.now(),day,lines};return lines;
   }
-  async function sprintReport(s,plan,existingWork){
+  let monthlyData,checkpoint;
+  const hours=n=>Math.round(n/60*100)/100;
+  function scopeLines(plan,summary){
+    const x=summary.scope;
+    const ids=a=>a.map(id=>'#'+id).join(', ')||'None';
+    const lines=['Actuals on '+summary.reported+' of '+summary.count+' tickets · '+
+      (summary.reported?H(summary.actual)+' vs '+H(summary.matched)+' estimated on those tickets':'No reported hours')];
+    if(!x)return [...lines,'Baseline unavailable. The next save captures the previous saved scope.'];
+    const b=plan.baseline;
+    const diff=summary.planned-x.minutes;
+    return [...lines,'', (b.legacy?'First tracked scope':'Original commitment')+' · v'+b.version+' · '+b.start+' to '+b.end,
+      x.finished+' of '+x.original+' baseline tickets complete now · '+x.missing+' missing',
+      H(x.minutes)+' committed · '+(diff>=0?'+':'−')+H(Math.abs(diff))+' net estimate change',
+      'Added · '+ids(x.added),'Removed · '+ids(x.removed),
+      'Re-estimated · '+(x.changed.map(r=>'#'+r.id+' '+H(r.from)+' → '+H(r.to)).join(', ')||'None')];
+  }
+  function table(title,headers,rows,heat=false){
+    const cell=(value,i)=>{
+      const level=heat&&i>0&&typeof value==='number'?(value>100?'over':value>=85?'near':value>=50?'within':value?'light':'empty'):'';
+      return '<td class="'+level+'">'+e(value??'—')+(level?'%':'')+'</td>';
+    };
+    return '<div class="mgScroll" tabindex="0" role="region" aria-label="'+e(title)+'"><table class="mgTable"><caption>'+e(title)+
+      '</caption><thead><tr>'+headers.map(h=>'<th scope="col">'+e(h)+'</th>').join('')+'</tr></thead><tbody>'+
+      rows.map(row=>'<tr>'+row.map(cell).join('')+'</tr>').join('')+'</tbody></table></div>';
+  }
+  function utilization(n,available){
+    if(available<=0)return n?'No capacity':'—';
+    const pct=n/available*100;
+    if(pct>0&&pct<0.01)return '<0.01%';
+    return Math.round(pct*100)/100;
+  }
+  function loadTable(owners){
+    return table('Internal workload · share of available hours',['Owner','Planned','Unplanned','Total'],
+      owners.map(p=>[p.name,...[p.planned,p.interrupted,p.planned+p.interrupted].map(n=>utilization(n,p.available))]),true);
+  }
+  function blockList(rows){
+    return '<h3>Blocker follow-up</h3>'+list(rows.map(r=>link('goto',r.ticket,'#'+r.ticket)+' · <b>'+e(r.owner)+'</b> · '+e(r.action)),'No unresolved blockers.')+
+      '<p class="muted">Follow up with the listed owner. No messages are sent.</p>';
+  }
+  function monthForm(){
+    start('Monthly management report','monthly');
+    const month=today().slice(0,7);
+    body.innerHTML=button('opsBack','Back')+'<div class="opsLine"><label>Through month <input class="in" type="month" id="mgMonth" min="2000-06" max="'+month+'" value="'+month+'"></label>'+
+      button('buildMonth','Build report')+'</div><p class="muted">Six months of work logs, saved sprints and recorded deliveries. The first run reads ticket history.</p><div id="mgResult"></div>';
+    $('mgMonth').onchange=()=>{monthlyData=null;$('mgResult').replaceChildren()};
+  }
+  async function buildMonth(s,run){
+    const month=$('mgMonth').value,day=today();
+    if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||month<'2000-06'||month>day.slice(0,7))return say('Select a valid month through this month.');
+    const periods=C.monthWindow(month),last=periods.at(-1);
+    if(last.end>day)last.end=day;
+    const first=periods[0].start,end=last.end;
+    monthlyData=null;$('mgResult').replaceChildren();
+    say('Loading recorded deliveries, work logs and sprint estimates…');
+    const current=()=>run===token&&$('mgMonth')?.value===month;
+    const [history,inputs,plans]=await Promise.all([
+      SprintReport.refresh(checkpoint,(...args)=>s.db.activityPage(...args),norm,current),
+      s.db.planningInputs(first,end,first,end),s.db.listSprints()
+    ]);
+    if(!current())return;
+    checkpoint=history;
+    const selected=plans.filter(p=>p.end>=first&&p.end<=end).sort((a,b)=>a.end.localeCompare(b.end));
+    const comparisons=[];
+    for(let i=0;i<selected.length;i+=4){
+      const part=selected.slice(i,i+4);
+      const scope=await Promise.all(part.map(p=>s.db.readSprint(p)));
+      if(!current())return;
+      part.forEach((p,j)=>{
+        const v=C.comparison(p,scope[j],[]),x=v.scope;
+        comparisons.push([p.name,p.end,v.count,x?hours(x.minutes):null,hours(v.planned),
+          v.reported,v.reported?hours(v.matched):null,v.reported?hours(v.actual):null,
+          v.reported?hours(v.actual-v.matched):null]);
+      });
+    }
+    const {deliveries}=SprintReport.analyze([...history.moves.values()],history.byId,first,end,
+      (a,b)=>workdaysFrom(a,shift(b,-1)));
+    const logs=inputs.logs.filter(l=>!longQ(l)).map(l=>resolveWork(l,'by'));
+    const trends=C.trends(periods,deliveries,logs);
+    const team=periods.map(p=>capacity(p.start,p.end,inputs.leave).people);
+    const names=[...new Set(team.flat().map(p=>p.name))];
+    const load=names.map(name=>[name,...periods.map((p,i)=>{
+      const person=team[i].find(x=>x.name===name);
+      if(!person)return null;
+      return utilization(minutes(logs.filter(l=>l.by===name&&l.date>=p.start&&l.date<=p.end)),person.available);
+    })]);
+    const latest=trends.at(-1);
+    const heading='Marvel Ops · '+new Date(last.start).toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'})+
+      (end===day?' · through '+day:'');
+    const summary=latest.delivered+(latest.delivered===1?' recorded delivery':' recorded deliveries')+
+      ' · '+latest.requests+(latest.requests===1?' request':' requests')+' · '+H(latest.minutes)+' unplanned';
+    const highlights=[['Deliveries',latest.delivered],['Average cycle',latest.cycle==null?'No data':latest.cycle+' days'],
+      ['Requests',latest.requests],['Unplanned',H(latest.minutes)]];
+    const notes=['Delivery counts use the first observed completion per retained ticket. Gaps in activity history can undercount deliveries.',
+      'Cycle is the average working days from development to delivery for the measured tickets. A dash means unavailable.',
+      'Load shows unplanned hours as a percentage of leave-adjusted internal capacity. '+(inputs.logs.length-logs.length)+' unconfirmed long entries excluded.',
+      'Sprints are grouped by current end date. Matched estimates and variance use only tickets with reported actuals. Positive variance means more hours than estimated.'];
+    const sheets=[
+      ['Team trends',['Month','Delivered','Cycle days','Measured','Requests','Unplanned h'],trends.map(r=>[r.month,r.delivered,r.cycle,r.samples,r.requests,hours(r.minutes)])],
+      ['Unplanned load',['Owner',...trends.map(r=>r.month)],load,true],
+      ['Sprint effort',['Sprint','End','Tickets','Baseline h','Plan h','Reported','Matched h','Actual h','Variance h'],comparisons]
+    ];
+    monthlyData={month,heading,summary,sheets,notes};
+    $('mgResult').innerHTML='<div class="opsLine">'+button('mgPrint','Print / Save PDF')+button('mgExcel','Download Excel')+'</div>'+
+      '<article id="mgReport"><h2>'+e(heading)+'</h2><dl class="mgHighlights">'+
+      highlights.map(([k,v])=>'<div><dt>'+e(k)+'</dt><dd>'+e(v)+'</dd></div>').join('')+'</dl>'+
+      sheets.map(([title,headers,rows,heat])=>rows.length?table(title,headers,rows,heat):'<p>No '+e(title.toLowerCase())+' records in this period.</p>').join('')+
+      notes.map(n=>'<p class="muted">'+e(n)+'</p>').join('')+'</article>';
+    say('');
+  }
+  async function workbook(run){
+    const data=monthlyData;
+    await prepareWorkbook();
+    if(run!==token||!data||monthlyData!==data)return;
+    const X=window.XLSX;
+    if(!X)return say('Excel library unavailable. Retry or use Print / Save PDF.');
+    const book=X.utils.book_new();
+    const add=(name,rows)=>{
+      const sheet=X.utils.aoa_to_sheet(rows);
+      sheet['!cols']=rows[0].map((_,i)=>({wch:i?16:name==='Overview'?115:32}));
+      X.utils.book_append_sheet(book,sheet,name);
+      return sheet;
+    };
+    add('Overview',[[data.heading],[data.summary],...data.notes.map(n=>[n])]);
+    for(const [name,headers,rows,heat] of data.sheets){
+      const sheet=add(name,[headers,...rows]);
+      if(heat)for(const [key,cell] of Object.entries(sheet)){
+        if(!key.startsWith('!')&&cell.t==='n')cell.z='0.00"%"';
+      }
+    }
+    X.writeFile(book,'Marvel-Ops-'+data.month+'.xlsx');
+  }
+  function printMonthly(){
+    const copy=$('mgReport').cloneNode(true);
+    copy.id='managementPrint';copy.hidden=true;
+    document.body.append(copy);
+    try{window.print()}finally{copy.remove()}
+  }
+  async function sprintReport(s,plan,existingWork,detail){
     const {start,end}=plan;
     const [board,items,inputs,work]=await Promise.all([completeBoard(),s.db.readSprint(plan),
       s.db.planningInputs(start,end,start,end),existingWork||s.db.boardWork()]);
@@ -277,11 +414,16 @@ window.MarvelOperations=function({$,esc:e,LS,state,openT,selectedLogs,filters,ap
     const available=capacity(start,end,inputs.leave);
     const m=C.sprint({items,board,days,elapsed,available,logs});
     const active=m.rows.filter(r=>r.t&&!C.delivered(r.t)).map(r=>r.t);
+    const escalations=C.escalations(active,work,board);
+    if(detail)Object.assign(detail,{owners:m.owners,escalations});
+    const comparison=C.comparison(plan,items,board);
     const risks=C.risk(active,work,today(),wdays,LS.get(pref('sla'),5),board);
     const late=m.done.filter(r=>r.t.statusSince>end);
-    const open=m.rows.filter(r=>!C.delivered(r.t));
+    const open=m.rows.filter(r=>r.t&&!C.delivered(r.t));
     const lines=[plan.name+' · '+start+' to '+end,plan.goal||'',
-      'Current scope · '+items.length+' tickets · '+m.done.length+' complete or closed · '+open.length+' outstanding',
+      'Delivery confidence · '+C.confidence(m,days,elapsed,escalations.length),
+      ...scopeLines(plan,comparison),'',
+      'Current scope · '+items.length+' tickets · '+m.done.length+' complete or closed · '+open.length+' outstanding · '+m.unknown+' missing',
       'Planned · '+H(m.total)+' estimated · '+H(m.actual)+' reported on '+m.measured+' of '+items.length+' items',
       'Unplanned · '+H(m.used)+' across all handlers · '+(inputs.logs.length-logs.length)+' long entries excluded',
       'Internal capacity · '+H(available.total)+' after leave',
@@ -297,7 +439,7 @@ window.MarvelOperations=function({$,esc:e,LS,state,openT,selectedLogs,filters,ap
       '','Retrospective and closure draft','Completed now · '+(m.done.map(x=>'#'+x.ticket).join(', ')||'None'),
       'Current completion stage entered after end · '+(late.map(x=>'#'+x.ticket).join(', ')||'None'),
       'Review for carry-over · '+(open.map(x=>'#'+x.ticket+' '+(x.t?.title||'Missing record')).join(', ')||'None'),
-      'Next action · '+(risks.length?'Review the first blocker or overdue item with its owner.':open.length?'Confirm remaining scope and next owners.':'Check actual hours before archiving.'),
+      'Next action · '+(m.unknown?'Check missing tickets before interpreting progress.':risks.length?'Review the first blocker or overdue item with its owner.':open.length?'Confirm remaining scope and next owners.':'Check actual hours before archiving.'),
       'This uses current stage data. It does not reconstruct the board on the closing date.');
     return lines;
   }
@@ -519,8 +661,12 @@ window.MarvelOperations=function({$,esc:e,LS,state,openT,selectedLogs,filters,ap
     if(a==='prepared'&&prepared)output('Morning briefing',prepared.lines);
     if(a==='plan'&&s.pulse&&s.board&&s.log){
       say('Loading sprint scope and work logs…');
-      const lines=await sprintReport(s,planList[id]);
-      if(run===token)output('Sprint review',lines);
+      const detail={};
+      const lines=await sprintReport(s,planList[id],null,detail);
+      if(run===token){
+        output('Sprint review',lines);
+        body.querySelector('pre').insertAdjacentHTML('beforebegin',loadTable(detail.owners)+blockList(detail.escalations));
+      }
     }
     if(a==='import'&&s.edit){
       const {row,title}=mapping[id];
@@ -553,15 +699,21 @@ window.MarvelOperations=function({$,esc:e,LS,state,openT,selectedLogs,filters,ap
         const title=b.textContent;
         output(title,brief(s,b.id,work,board));
         if(b.id==='risks'){
+          const blockers=blockList(C.escalations(s.tickets,work,board));
+          body.querySelector('pre').insertAdjacentHTML('beforebegin',blockers);
           body.insertAdjacentHTML('afterbegin',`<label>Stage SLA in working days <input class="in" type="number" min="1" max="365" id="slaLimit" value="${e(LS.get(pref('sla'),5))}"></label> ${button('slaChange','Apply')}`);
           $('slaChange').onclick=()=>{
             const v=Number($('slaLimit').value);
             if(!Number.isInteger(v)||v<1||v>365)return say('Enter 1–365 working days.');
-            LS.set(pref('sla'),v);output(title,brief(s,'risks',work,board));
+            LS.set(pref('sla'),v);output(title,brief(s,'risks',work,board));body.querySelector('pre').insertAdjacentHTML('beforebegin',blockers);
           };
         }
         break;
       }
+      case 'monthlyOps':if(s.reviewer&&s.board&&s.log&&s.pulse)monthForm();break;
+      case 'buildMonth':if(page==='monthly'&&s.reviewer)await buildMonth(s,run);break;
+      case 'mgExcel':if(monthlyData&&s.reviewer)await workbook(run);break;
+      case 'mgPrint':if(monthlyData&&s.reviewer)printMonthly();break;
       case 'weekly':{
         const lines=await weekly(s);
         if(run===token)output('Weekly management report',lines);break;

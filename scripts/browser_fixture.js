@@ -38,7 +38,7 @@
       next({docs:(name==='leave'?[]:rows).map((row,i)=>({id:String(i),data:()=>row}))});
       return noop;
     }}},
-    restoreActivity:noop,setLeave:noop,listSprints:async()=>[{id:'1',start:today,end:today,name:'Test sprint',version:1}],activityPage:async()=>({events:[]})
+    restoreActivity:noop,setLeave:noop,listSprints:async()=>[{id:'1',start:today,end:today,name:'Test sprint',version:2,baseline:{version:1,legacy:false,start:today,end:today,estimates:{1:120,2:60}}}],activityPage:async()=>({events:[]})
   };
   window.MARVEL_OPS_CONFIG={firebaseConfig:{apiKey:'test',projectId:'demo'}};
   window.firebase={};

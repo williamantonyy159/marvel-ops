@@ -322,10 +322,21 @@ service cloud.firestore {
       allow write: if can('board', ['edit']) && recorded('tickets', ticketId);
     }
 
+    function validBaseline(b) {
+      return b is map && b.keys().hasOnly(['version','legacy','start','end','estimates'])
+        && b.estimates is map && b.estimates.size()<=500
+        && b.version is int && b.legacy is bool
+        && (resource==null
+          ? (!b.legacy && b.version==1 && b.start==request.resource.data.start && b.end==request.resource.data.end)
+          : ('baseline' in resource.data
+            ? b==resource.data.baseline
+            : b.legacy && b.version==resource.data.version && b.start==resource.data.start && b.end==resource.data.end));
+    }
     match /sprints/{id} {
       allow read: if can('board',['view','edit']);
       allow create, update: if can('board',['edit']) && id.matches('[a-zA-Z0-9]{20}')
-        && request.resource.data.keys().hasOnly(['name','goal','start','end','version','updatedAt'])
+        && request.resource.data.keys().hasOnly(['name','goal','start','end','version','updatedAt','baseline'])
+        && validBaseline(request.resource.data.baseline)
         && text(request.resource.data.name,100) && request.resource.data.name.trim().size()>0
         && text(request.resource.data.goal,500)
         && day(request.resource.data.start) && day(request.resource.data.end)

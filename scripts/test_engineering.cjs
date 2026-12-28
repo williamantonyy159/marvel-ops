@@ -89,3 +89,36 @@ test('Missing composite indexes preserve recent-first windows and detach fallbac
   assert.deepEqual(result,{ids:['4','2'],more:true});
   stop();assert.ok(stopped);
 });
+
+test('Commitment comparisons retain removed tickets, missing records and zero-hour actuals',()=>{
+  const plan={baseline:{estimates:{1:90,2:180,4:30}}};
+  const rows=[{ticket:'1',estimate:120,actual:0},{ticket:'3',estimate:60,actual:null}];
+  const result=C.comparison(plan,rows,[{id:'1',status:'SIT'},{id:'2',status:'Closed'}]);
+  assert.deepEqual(result.scope,{added:['3'],removed:['2','4'],changed:[{id:'1',from:90,to:120}],
+    original:3,finished:1,missing:1,minutes:300});
+  assert.equal(result.matched,120);
+  assert.equal(result.actual,0);
+  assert.equal(result.reported,1);
+  assert.equal(C.comparison({},rows,[]).scope,undefined);
+  assert.equal(C.comparison({baseline:{estimates:{1:-1}}},rows,[]).scope,undefined);
+});
+test('Confidence flags blockers and insufficient scope, with the dependency owner named',()=>{
+  const m={total:100,finished:50,owners:[]};
+  assert.equal(C.confidence(m,10,5,0),'On pace');
+  assert.equal(C.confidence(m,10,6,0),'Behind pace');
+  assert.match(C.confidence(m,10,5,1),/blockers/);
+  assert.match(C.confidence({...m,unknown:1},10,5,0),/Unknown/);
+  assert.match(C.confidence({...m,owners:[{margin:-1}]},10,4,0),/capacity/);
+  const edges=['2','3','4'].map(target=>({kind:'dependency',ticket:'1',target}));
+  const owners=C.escalations([{id:'1',pic:'A',blocked:true}],edges,[{id:'2',pic:'B'},{id:'3',status:'Complete'}]);
+  assert.deepEqual(owners.map(x=>x.owner),['A','B','Unassigned']);
+});
+test('Monthly trends cross year and leap day, omit absent cycles and include measured zero',()=>{
+  const periods=C.monthWindow('2024-02');
+  assert.equal(periods[0].start,'2023-09-01');
+  assert.equal(periods[5].end,'2024-02-29');
+  const rows=C.trends(periods,[0,null,3].map(cycle=>({date:'2024-02-29',cycle})),[{date:'2024-01-31',minutes:90}]);
+  assert.equal(rows[4].cycle,null);
+  assert.equal(rows[4].minutes,90);
+  assert.deepEqual(rows[5],{month:'2024-02',delivered:3,samples:2,cycle:1.5,requests:0,minutes:0});
+});

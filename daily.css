@@ -186,3 +186,35 @@ body:has(#timerDock:not([hidden])) #undoTray {bottom:84px}
   header #signOutBtn,header #opsButton {padding-inline:5px}
   header h1 {font-size:16px}
 }
+
+/* Management tables scroll within a phone dialog. Every shade also has a number. */
+#opsBody,#mgResult,#mgReport {min-width:0}
+#opsBody {grid-template-columns:minmax(0,1fr)}
+.mgScroll {overflow:auto;max-width:100%;margin:12px 0}
+.mgTable {width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px}
+.mgTable caption {text-align:left;font-size:16px;font-weight:600;padding:6px 0}
+.mgTable th,.mgTable td {padding:9px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+.mgTable :is(th,td):first-child {text-align:left;white-space:normal;min-width:110px;overflow-wrap:anywhere}
+.mgTable .over {background:#fee4e2;color:#912018;font-weight:600}
+.mgTable .near {background:#fff2d2;color:#704000}
+.mgTable .within {background:#c7ebdc;color:#174d39}
+.mgTable .light {background:#eaf6f1;color:#174d39}
+.mgTable .empty {background:#f6f7f9;color:#525966}
+.mgHighlights {display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:8px;margin:12px 0}
+.mgHighlights div {padding:10px;border:1px solid var(--line);border-radius:8px}
+.mgHighlights dt {font-size:13px}
+.mgHighlights dd {font-size:19px;font-weight:600;margin:4px 0 0}
+@media print {
+  body:has(#managementPrint)>:not(#managementPrint) {display:none!important}
+  body:has(#managementPrint),html:has(#managementPrint) {height:auto!important;overflow:visible!important;margin:0!important;padding:0!important}
+  #managementPrint[hidden] {display:block!important;padding:10mm;overflow-wrap:anywhere;print-color-adjust:exact;color:#162030;background:white;font:10pt/1.45 system-ui}
+  #managementPrint .mgScroll {overflow:visible}
+  #managementPrint .mgHighlights div {border-color:#cbd5e1}
+  #managementPrint .mgHighlights dt {font-size:9pt}
+  #managementPrint .mgHighlights dd {font-size:13pt}
+  #managementPrint .mgTable {font-size:8pt}
+  #managementPrint :is(th,td) {white-space:normal;min-width:0;padding:4px;border-bottom:1px solid #cbd5e1}
+  #managementPrint tr {break-inside:avoid}
+  #managementPrint caption {break-after:avoid}
+  #managementPrint p {color:#374151}
+}

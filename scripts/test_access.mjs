@@ -229,6 +229,24 @@ try {
   const revised=await ownerApi.saveSprint(plan,[{...planned[0],actual:144},...planned.slice(2)],planned);
   assert.equal((await guestApi.readSprint(revised)).find(x=>x.ticket==='101').actual,144);
   assert.equal((await guestApi.readSprint(revised)).length,31);
+  const frozen=(await guestApi.listSprints())[0].baseline;
+  assert.equal(frozen.estimates['102'],120);
+  assert.equal(frozen.legacy,false);
+  assert.equal(frozen.version,1);
+  await assertFails(updateDoc(doc(owner,'sprints/'+plan.id),{
+    version:3,updatedAt:serverTimestamp(),baseline:{...frozen,estimates:{}}}));
+  const legacyId='LegacyExample0000001';
+  await env.withSecurityRulesDisabled(async ctx=>{
+    await setDoc(doc(ctx.firestore(),'sprints/'+legacyId),{...draftPlan,version:4});
+    await setDoc(doc(ctx.firestore(),'sprintItems/'+legacyId+'_101'),{...planned[0],sprint:legacyId});
+  });
+  await ownerApi.saveSprint({...draftPlan,version:4,id:legacyId,end:'2027-01-16'},[planned[1]],[planned[0]]);
+  const legacyBaseline=(await ownerApi.listSprints()).find(p=>p.id===legacyId).baseline;
+  assert.deepEqual(legacyBaseline,{start:draftPlan.start,end:draftPlan.end,version:4,legacy:true,estimates:{101:120}});
+  await env.withSecurityRulesDisabled(async ctx=>{
+    await deleteDoc(doc(ctx.firestore(),'sprintItems/'+legacyId+'_102'));
+    await deleteDoc(doc(ctx.firestore(),'sprints/'+legacyId));
+  });
   await assert.rejects(guestApi.saveSprint(plan,planned,planned),{code:'edit-conflict'});
   await assert.rejects(guestApi.readSprint(plan),{code:'edit-conflict'});
   await assertFails(guestApi.saveSprint({...draftPlan,end:'2027-01-01'},[],[]));

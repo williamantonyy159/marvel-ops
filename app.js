@@ -2740,7 +2740,7 @@ const ops=window.MarvelOperations?.({
     edit:canEditBoard(),logEdit:canEditLog()&&logReady,pulse:!!grants?.pulse,reviewer:!!reviewQueue,
     tickets,logs,editT,people:PEOPLE,from:rFrom,to:rTo,rm:RM,ticketRow,
     me:canBoard&&auth?.currentUser()?(linkedMember||PEOPLE.find(p=>p.n===mineName())?.id):null}),
-  selectedLogs:filteredLogs,
+  norm,workdaysFrom,prepareWorkbook,selectedLogs:filteredLogs,
   filters:()=>({pic,stageFilter,devOnly,blockedOnly}),
   apply:v=>{
     if(!canBoard)return;
