@@ -5,6 +5,7 @@
     id:String(i+1),no:String(i+1),title,pic:'William',status:'SIT',
     blocked:i===1,kendala:i===1?'Needs confirmation':'',updatedOn:today,statusSince:today
   }));
+  let currentTickets=tickets;
   const rows=[{by:'William',desc:'Invoice check',date:today,minutes:30,type:'Other',status:'Done'}];
   const noop=()=>{};
   const notes=Array.from({length:27},(_,i)=>({kind:'comment',ticket:'2',mention:'William',
@@ -27,14 +28,23 @@
     async boardWork(){return notes},
     async addNote(n){notes.push({...n,id:String(notes.length+1),at:Date.now()});listeners.forEach(f=>f())},
     async changeTask(old,patch){Object.assign(old,patch);listeners.forEach(f=>f())},
-    async allTickets(){return tickets},
+    async allTickets(){return currentTickets},
     async planningInputs(){return {logs:rows,leave:[]}},
     async readSprint(){return [{ticket:'1',estimate:120,actual:null}]},
 
     watchAccess(user,next){pulseTest.access++;next(null);return noop},
     watchQueue(next){pulseTest.queue++;next([]);return noop},
     watchMembers(next){next({version:0,entries:{}});return noop},
-    watchTickets(stages,closed,limit,next){next(closed?[]:tickets);return noop},
+    watchTickets(stages,closed,limit,next){
+      if(!closed)window.testLateStage=enabled=>{
+        currentTickets=enabled?tickets.map((t,i)=>({
+          ...t,status:i===1?'Deploy Approval':t.status,
+          statusSince:i===1?new Date(Date.now()-30*86400000).toLocaleDateString('sv-SE'):today,updatedOn:i===0?null:today
+        })):tickets;
+        next(currentTickets);
+      };
+      next(closed?[]:tickets);return noop
+    },
     watchFirstLog(next){next(today);return noop},
     collection(name){return {onSnapshot(next){
       const send=()=>next({docs:(name==='leave'?[]:rows).map((row,i)=>({id:String(i),data:()=>row}))});

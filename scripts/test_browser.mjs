@@ -44,6 +44,49 @@ try {
     const q=selector=>page.locator(selector);
     await q('.card').first().waitFor();
     assert.equal(await q('.card').count(),3);
+    // Leave the first seven stages empty after filtering, then simulate a snapshot.
+    await page.evaluate(()=>window.testLateStage(true));
+    await q('#dueOnly').click();
+    assert.equal(await q('.card').count(),1);
+    assert.equal(await q('.card').first().getAttribute('data-health'),'due');
+    if(width>700){
+      await q('#opsButton').click();
+      await q('#viewName').fill('Due now');
+      await q('#saveView').click();
+      await q('[data-op=filter]').waitFor();
+      await q('#opsClose').click();
+      await q('#clearBoard').click();
+      await q('#opsButton').click();
+      await q('[data-op=filter]').first().click();
+      assert.equal(await q('#dueOnly').getAttribute('aria-pressed'),'true');
+      await q('#showMore').click();
+      const download=page.waitForEvent('download');
+      await q('#exportT').click();
+      const workbook=XLSX.read(await readFile(await (await download).path()),{type:'buffer'});
+      const active=XLSX.utils.sheet_to_json(workbook.Sheets['Active board'],{header:1});
+      assert.equal(active.length,2);
+      assert.ok(active[1].includes('Invoice'));
+    }
+    await q('#blockedOnly').click();
+    assert.equal(await q('#dueOnly').getAttribute('aria-pressed'),'false');
+    await q('.card .aging').waitFor();
+    if(width>700){
+      const card=await q('.card').boundingBox();
+      assert.ok(card.x>=0&&card.x+card.width<=width,'the match should be in view');
+      const left=await q('#ticketGrid').evaluate(e=>e.scrollLeft);
+      await page.evaluate(()=>window.testLateStage(true));
+      assert.equal(await q('#ticketGrid').evaluate(e=>e.scrollLeft),left);
+      await q('#lanePrev').click();
+      await q('#laneNext span').filter({hasText:/^1$/}).waitFor();
+      await q('#laneNext').click();
+    }
+    await q('#clearBoard').click();
+    await page.evaluate(()=>window.testLateStage(false));
+    await q('#tabPulse').click();
+    await q('#timerDock').waitFor();
+    assert.ok(await q('#timerDock').evaluate(e=>e.closest('header')&&getComputedStyle(e).position!=='fixed'));
+    await q('#tabBoard').click();
+    await q('.card').first().waitFor();
     await q('#blockedOnly').click();
     assert.equal(await q('.card').count(),1);
     await q('.card').first().click();
@@ -76,7 +119,7 @@ try {
     await q('#opsButton').click();
     await q('#viewName').fill('My filter');
     await q('#saveView').click();
-    await q('[data-op=filter]').waitFor();
+    await q('[data-op=filter]').filter({hasText:'My filter'}).waitFor();
     assert.equal(await page.evaluate(()=>window.testPrefs.views[0].name),'My filter');
     await q('#personal').click();
     await q('#opsTitle').getByText(/My workspace/).waitFor();

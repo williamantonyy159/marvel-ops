@@ -78,7 +78,7 @@ label[for=l_st_1]::before{--ic:var(--i-cdash)}
 <link rel="stylesheet" href="workspace.css?v=1">
 <link rel="stylesheet" href="productivity.css?v=2">
 <link rel="stylesheet" href="planner.css?v=1">
-<link rel="preload" as="style" href="daily.css?v=pulse1">
+<link rel="preload" as="style" href="daily.css?v=lanes1">
 </head>
 <body>
 
@@ -165,7 +165,12 @@ header .sp{flex:1}
       <path d="M7.65 7.65a2.37 2.37 0 0 1 4.73.2c0 1.95-2.38 1.95-2.38 3.6M10 14h.01"/>
     </svg>
   </button>
-  <button type="button" class="hbtn" id="signOutBtn" hidden>Sign out</button>
+<aside id="timerDock" hidden aria-label="Work timer">
+  <span id="dockElapsed"></span>
+  <button class="btn" id="dockToggle" type="button">Start timer</button>
+  <button class="lk" id="dockReview" type="button" hidden>Review time</button>
+</aside>
+  <button type="button" class="hbtn" id="signOutBtn" hidden title="Sign out"><span>Sign out</span><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none"><path d="M10 3H4v18h6M9 12h12m-5-5 5 5-5 5"/></svg></button>
 </div></header>
 
 <style>
@@ -377,6 +382,7 @@ details.closed summary{min-height:40px;display:flex;align-items:center;cursor:po
     <div class="boardQuick">
       <button class="chip" id="myTickets">Mine</button>
       <button class="chip" id="blockedOnly">Blocked</button>
+      <button class="chip" id="dueOnly" title="Check-in due"><span class="wideLabel">Check-in due</span><span class="shortLabel">Due</span> <span id="dueCount"></span></button>
       <button class="chip" id="showFilters" aria-expanded="false" aria-controls="filterPanel">Filters</button>
       <button class="chip" id="showMore" aria-expanded="false" aria-controls="morePanel">More</button>
     </div>
@@ -401,6 +407,10 @@ details.closed summary{min-height:40px;display:flex;align-items:center;cursor:po
       </div>
     </div>
     <div class="viewChoices">
+      <div id="laneNav" hidden>
+        <button class="chip" id="lanePrev" aria-controls="ticketGrid">&#8592; <span></span></button>
+        <button class="chip" id="laneNext" aria-controls="ticketGrid"><span></span> &#8594;</button>
+      </div>
       <button class="chip" id="layoutSwitch"></button>
       <button type="button" id="compactBoard" class="chip" aria-pressed="false">Compact</button>
     </div>
@@ -1035,7 +1045,7 @@ main{padding-top:6px}
     <button type="submit" class="btn pri" id="bulkApply" disabled>Apply changes</button>
   </form>
 </dialog>
-<link rel="stylesheet" href="daily.css?v=pulse1">
+<link rel="stylesheet" href="daily.css?v=lanes1">
 <dialog id="globalSearch" aria-labelledby="globalTitle">
   <form id="globalForm">
     <div class="formTitle"><h2 id="globalTitle">Search tickets and logs</h2><button type="button" class="btn ghost" id="globalClose">Close</button></div>
@@ -1080,11 +1090,6 @@ main{padding-top:6px}
   <div class="muted" id="tMeta" style="font-size:13px"></div>
   <div class="acts" style="margin:0"><button class="btn pri" id="tSave" type="button">Save check-in</button><button class="btn ghost" type="button" id="tCancel">Cancel</button><span class="sp"></span><button class="btn danger" type="button" id="tDel">Delete</button></div>
 </form></dialog>
-<aside id="timerDock" hidden aria-label="Work timer">
-  <span id="dockElapsed"></span>
-  <button class="btn" id="dockToggle" type="button">Start timer</button>
-  <button class="lk" id="dockReview" type="button" hidden>Review time</button>
-</aside>
 <div id="undoTray" role="status" aria-live="polite" aria-relevant="additions"></div>
 <div class="toast" id="toast" role="status"></div>
 <div id="tip" hidden></div>
@@ -1102,12 +1107,12 @@ main{padding-top:6px}
 <script src="holidays.js"></script>
 <script src="sprint.js?v=p0v1"></script>
 <script src="workspace.js?v=pulse1"></script>
-<script src="productivity.js?v=3"></script>
+<script src="productivity.js?v=lanes1"></script>
 <script src="planner.js?v=2"></script>
 <script src="reads.js?v=1"></script>
 <script src="reports.js?v=1"></script>
 <script src="operations-core.js?v=p8"></script>
-<script src="operations.js?v=pulse1"></script>
-<script src="app.js?v=pulse1"></script>
+<script src="operations.js?v=lanes1"></script>
+<script src="app.js?v=lanes1"></script>
 </body>
 </html>

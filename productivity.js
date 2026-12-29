@@ -183,6 +183,7 @@ window.MarvelProductivity=function({$,esc,LS,today,openT,openForm,getMin,offerUn
     $('timerDock').hidden=!state().log||inline;
     $('dockElapsed').textContent=active?$('elapsed').textContent:'';
     $('dockToggle').textContent=active?$('clockToggle').textContent:'Start timer';
+    $('dockToggle').title=$('dockToggle').textContent;
     $('dockReview').hidden=!active;
     $('clockReset').hidden=!running&&!clock.ms;
     $('clockUse').hidden=running||!clock.ms;

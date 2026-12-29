@@ -10,7 +10,7 @@ body[data-view=board] #checkIns {font-size:13px;padding:5px 0;margin:0}
 #activeCount {color:var(--mute);font-size:14px;letter-spacing:normal;font-weight:400;margin-left:6px}
 #sprintViews {gap:2px;border-radius:9px;background:var(--sunk);padding:3px}
 #sprintViews .chip {background:none;border-color:transparent;color:var(--mute);font-size:14px;min-height:34px}
-#sprintViews .chip[aria-pressed=true] {background:var(--bg);color:var(--h3);box-shadow:0 1px 3px #0002;font-weight:600}
+#sprintViews .chip[aria-pressed=true] {background:var(--bg);color:var(--h3);border-color:var(--line);font-weight:600}
 #newT {margin-left:auto}
 #v-board #picBar {display:grid;grid-template-columns:auto minmax(190px,1fr) auto;gap:10px;align-items:center;padding-bottom:12px;border-bottom:1px solid var(--line)}
 #picBar .finder {margin:0}
@@ -114,12 +114,48 @@ body:has(#tdlg[open]) {overflow:hidden}
 .pulseSegment:is(:focus-visible,:hover){box-shadow:inset 0 0 0 2px var(--ink)}
 [data-view=pulse] [data-dr].lk {text-decoration:underline;text-underline-offset:3px}
 body[data-view=pulse] .cap .sbar {height:24px}
-#timerDock {position:fixed;bottom:max(12px,env(safe-area-inset-bottom));right:14px;z-index:15;display:flex;align-items:center;gap:10px;background:var(--bg);border:1px solid var(--line);padding:5px 9px;border-radius:12px;box-shadow:0 4px 20px #0002;font-size:14px}
+/* The timer stays in the header flow so it never covers report cells. */
+#timerDock {display:flex;align-items:center;justify-content:center;gap:12px;font-size:14px}
+#timerDock:has(#dockElapsed:not(:empty)){order:6;flex-basis:100%;border-top:1px solid var(--line);padding:5px 0}
 #dockElapsed {font-weight:600;color:var(--h3)}
 #dockElapsed:empty{display:none}
-#timerDock .btn {padding-inline:10px}
-body:has(#timerDock:not([hidden])) main{padding-bottom:100px}
-body:has(#timerDock:not([hidden])) #undoTray {bottom:84px}
+#timerDock .btn {padding-inline:10px;min-height:36px}
+#dockElapsed:empty + #dockToggle {width:36px;padding:0;font-size:0;gap:0}
+#dockElapsed:empty + #dockToggle::before {content:"";width:18px;height:18px;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='14' r='8'/%3E%3Cpath d='M10 2h4M12 10v4l3 2M18 7l2-2'/%3E%3C/svg%3E") center/contain no-repeat}
+#laneNav {display:flex;gap:4px}
+#laneNav .chip {min-width:54px;justify-content:center;gap:6px;font-variant-numeric:tabular-nums}
+#laneNav .chip:disabled {color:var(--mute);opacity:.55;cursor:default}
+#ticketGrid .aging {color:var(--warn-ink);font-weight:600}
+#dueOnly[aria-pressed=true] {color:var(--warn-ink)}
+#dueOnly .shortLabel {display:none}
+body>header .wrap {column-gap:16px}
+@media(min-width:701px) and (max-width:1320px){
+  body>header .wrap {column-gap:9px}
+  body>header nav {gap:12px}
+  #opsButton .wideLabel,nav .wideLabel,#globalButton span {display:none}
+  #opsButton .shortLabel,nav .shortLabel {display:inline}
+}
+@media(max-width:1080px){
+  #dueOnly .wideLabel {display:none}
+  #dueOnly .shortLabel {display:inline}
+  #v-board #picBar .boardQuick {gap:4px}
+  #v-board #picBar .boardQuick .chip {padding-inline:6px;gap:4px}
+}
+@media(max-width:900px){
+  #picBar:has(#laneNav:not([hidden])) .viewChoices {grid-column:1/-1;grid-row:3;justify-content:space-between}
+  #picBar:has(#laneNav:not([hidden])) .finder {grid-column:1/-1}
+}
+@media(max-width:700px){
+  body>header nav {width:calc(100% - 48px);flex:1 0 calc(100% - 48px)}
+  body>header #shortcutButton {order:5;width:38px}
+  #signOutBtn {padding:0;width:34px;display:grid;place-items:center}
+  #signOutBtn span {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+}
+@media(min-width:701px){#signOutBtn svg{display:none}}
+@media(max-width:375px){
+  #v-board #picBar .boardQuick .chip{padding-inline:3px;font-size:12px}
+  #dockElapsed:empty + #dockToggle,#signOutBtn,#globalButton,#shortcutButton{width:32px;padding:0}
+}
 #recentTemplates summary{cursor:pointer;color:var(--h3);font-size:14px;font-weight:500}
 #planner progress {accent-color:var(--h3);height:14px;width:100%}
 #planner progress.over {accent-color:var(--bad)}

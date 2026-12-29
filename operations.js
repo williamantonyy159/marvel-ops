@@ -1,5 +1,5 @@
 'use strict';
-window.MarvelOperations=function({$,esc:e,LS,state,openT,norm,workdaysFrom,prepareWorkbook,selectedLogs,filters,apply,shift,today,wdays,H,capacity,isWork,longQ,resolveWork,completeBoard,offerUndo,toast}){
+window.MarvelOperations=function({$,esc:e,LS,state,openT,norm,workdaysFrom,prepareWorkbook,selectedLogs,filters,apply,onLimitChange,shift,today,wdays,H,capacity,isWork,longQ,resolveWork,completeBoard,offerUndo,toast}){
   const C=window.OpsCore;
   const button=(id,text)=>`<button type="button" class="btn" id="${id}">${text}</button>`;
   const option=(k,l)=>`<option value="${e(k)}">${e(l)}</option>`;
@@ -11,6 +11,7 @@ window.MarvelOperations=function({$,esc:e,LS,state,openT,norm,workdaysFrom,prepa
   let page='',token,activeTicket,inbox=[],scope='',stopInbox,stopPresence,stopNotes,heartbeat,editingUntil=0;
   let editorUid=null,notes=[],editors=[],reply='',bulk=[],mapping=[],planList=[],viewFilters=[],report='';
   let stopPrefs,inboxMore=false,inboxLimit=25,noteLimit=25,historyCache,accountSession;
+  const stageLimit=()=>LS.get(pref('sla'),5);
   const seenKey=()=>pref('seen.'+state().me);
   function savePref(field,value){
     const s=state(),session=accountSession;
@@ -201,7 +202,7 @@ window.MarvelOperations=function({$,esc:e,LS,state,openT,norm,workdaysFrom,prepa
     say('');
   }
   function brief(s,kind,work=[],board=s.tickets){
-    const day=today(),limit=LS.get(pref('sla'),5);
+    const day=today(),limit=stageLimit();
     const mine=s.people.find(p=>p.id===s.me)?.n;
     const past=shift(day,-1);
     const lines=['Active board · '+day];
@@ -417,7 +418,7 @@ window.MarvelOperations=function({$,esc:e,LS,state,openT,norm,workdaysFrom,prepa
     const escalations=C.escalations(active,work,board);
     if(detail)Object.assign(detail,{owners:m.owners,escalations});
     const comparison=C.comparison(plan,items,board);
-    const risks=C.risk(active,work,today(),wdays,LS.get(pref('sla'),5),board);
+    const risks=C.risk(active,work,today(),wdays,stageLimit(),board);
     const late=m.done.filter(r=>r.t.statusSince>end);
     const open=m.rows.filter(r=>r.t&&!C.delivered(r.t));
     const lines=[plan.name+' · '+start+' to '+end,plan.goal||'',
@@ -701,11 +702,11 @@ window.MarvelOperations=function({$,esc:e,LS,state,openT,norm,workdaysFrom,prepa
         if(b.id==='risks'){
           const blockers=blockList(C.escalations(s.tickets,work,board));
           body.querySelector('pre').insertAdjacentHTML('beforebegin',blockers);
-          body.insertAdjacentHTML('afterbegin',`<label>Stage SLA in working days <input class="in" type="number" min="1" max="365" id="slaLimit" value="${e(LS.get(pref('sla'),5))}"></label> ${button('slaChange','Apply')}`);
+          body.insertAdjacentHTML('afterbegin',`<label>Stage SLA in working days <input class="in" type="number" min="1" max="365" id="slaLimit" value="${e(stageLimit())}"></label> ${button('slaChange','Apply')}`);
           $('slaChange').onclick=()=>{
             const v=Number($('slaLimit').value);
             if(!Number.isInteger(v)||v<1||v>365)return say('Enter 1–365 working days.');
-            LS.set(pref('sla'),v);output(title,brief(s,'risks',work,board));body.querySelector('pre').insertAdjacentHTML('beforebegin',blockers);
+            LS.set(pref('sla'),v);onLimitChange?.();output(title,brief(s,'risks',work,board));body.querySelector('pre').insertAdjacentHTML('beforebegin',blockers);
           };
         }
         break;
@@ -752,5 +753,5 @@ window.MarvelOperations=function({$,esc:e,LS,state,openT,norm,workdaysFrom,prepa
     catch{if(run===token)say(page==='redmine'?'Import failed. Check your session or try a JSON export.':'Unable to complete this action. Check access, connection and recent changes.')}
     finally{if(run===token){busy=false;if(b.id!=='writeLogs'||!notice.textContent.startsWith('Updated '))b.disabled=false}}
   });
-  return {sync,reset,ticket};
+  return {sync,reset,ticket,stageLimit};
 };
