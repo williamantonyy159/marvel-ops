@@ -2,16 +2,29 @@
   "name": "marvel-ops-checks",
   "private": true,
   "scripts": {
-    "test": "node scripts/test_app.mjs && node scripts/test_sprint.cjs && node scripts/test_workspace.cjs && node scripts/test_reminders.cjs && node scripts/test_log_summary.cjs && node --test scripts/backup/backup.test.mjs",
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "npm run typecheck && vite build",
+    "preview": "vite preview",
+    "pretest": "npm run build",
+    "test": "node scripts/test_app.mjs && node scripts/test_sprint.cjs && node scripts/test_workspace.cjs && node scripts/test_reminders.cjs && node scripts/test_log_summary.cjs && node --test scripts/board.test.mts scripts/backup/backup.test.mjs",
     "test:firestore": "node scripts/test_ranges.mjs && node scripts/test_access.mjs",
     "test:browser": "node scripts/test_browser.mjs",
     "test:engineering": "node --test scripts/test_engineering.cjs"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "5.0.2",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
     "axe-core": "4.10.3",
     "firebase": "12.19.0",
     "jsdom": "26.1.0",
-    "playwright-core": "1.56.1"
+    "playwright-core": "1.56.1",
+    "typescript": "7.1.2",
+    "vite": "8.4.6"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   }
 }

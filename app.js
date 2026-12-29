@@ -1,20 +1,11 @@
-{
+import { stages as STAGES, archive as ARCH, ticketHealth, selectBoard } from './src/board'
+
+export function startApp(renderGrid) {
 const CFG=window.MARVEL_OPS_CONFIG||{};
 const MODE=CFG.mode||'auto';
 const SEEDS=[{n:'Pengky',team:'Internal',c:'#2f5bd3'},{n:'William',team:'Internal',c:'#6a4bd8'},{n:'Rani',team:'Internal',c:'#d6127e'},{n:'Slamet Yulianto',team:'Outsource',c:'#0b8a8a'},{n:'Zulkifli Machmur',team:'Outsource',c:'#a8680a',s:'Zulkifli'}];
 let PEOPLE=roster({entries:{}});
 let INTERNAL=PEOPLE.filter(p=>p.team==='Internal').map(p=>p.n);
-// kind: dev = developer is working (needs check-ins); wait = waiting on someone else; done = nothing left for dev
-const STAGES=[
- {k:'Dev Queue',kind:'wait',sub:'waiting to start'},
- {k:'On Development',kind:'dev',sub:'dev working'},
- {k:'SIT',kind:'dev',sub:'dev working'},
- {k:'UAT Queue',kind:'wait',sub:'waiting on user'},
- {k:'UAT',kind:'wait',sub:'waiting on user'},
- {k:'Sign Off',kind:'wait',sub:'waiting on user'},
- {k:'Deploy Request',kind:'wait',sub:'waiting on approver'},
- {k:'Deploy Approval',kind:'wait',sub:'waiting on approver'}];
-const ARCH=['Review','Complete','Closed'];
 const SK=STAGES.map(s=>s.k);
 const LEGACY={'IT - Dev. Queue':'Dev Queue','IT - Grooming':'Dev Queue','Grooming':'Dev Queue','IT - On Development':'On Development','IT - SIT':'SIT','IT - UAT/Data Check Queue':'UAT Queue','IT - UAT/Data Check':'UAT','IT - Sign Off':'Sign Off','IT - Deploy Request':'Deploy Request','IT - Deployment':'Deploy Request','IT - Deploy Approval':'Deploy Approval','IT - Review':'Review','IT - Complete':'Complete'};
 const norm=s=>LEGACY[s]||s;
@@ -46,7 +37,7 @@ const av=n=>{const p=person(n);return `<span class="av" style="background:${p.c}
 const isClosed=t=>ARCH.includes(t.status);
 const digits=s=>String(s||'').replace(/\D/g,'');
 const sum=a=>a.reduce((x,l)=>x+(+l.minutes||0),0);
-function health(t){if(isClosed(t))return 'done';const s=stage(t.status);if(t.blocked)return 'blocked';if(!s||s.kind==='wait')return 'wait';const w=wdays(t.updatedOn);return w===null||w>=2?'due':'fresh'}
+function health(t){return ticketHealth(t,wdays)}
 function hText(t,h){if(h==='fresh')return `Fresh · ${ago(t.updatedOn)}`;if(h==='due')return t.updatedOn?`Due · last ${ago(t.updatedOn)}`:'Due · no check-in';if(h==='wait'){const d=since(t.statusSince||t.updatedOn);return d===null?'':`in ${slabel(t.status)} ${d}d`}if(h==='blocked')return 'Blocked';return 'Nothing left for dev'}
 let db=null,auth=null,tickets=[],logs=[],canBoard=null,canLog=null,boardReady=false,logReady=false;
 let authState='loading',authError='',authInfo='',authEmail='',unsubs=[];
@@ -1342,46 +1333,11 @@ $('nextAttention').addEventListener('click',()=>{
   $('findTicket').value='';
   findOrigin=null;findOnBoard('attention');
 });
-$('ticketGrid').addEventListener('keydown',e=>{
-  if(e.target.matches('.card')&&['Enter',' '].includes(e.key)){e.preventDefault();e.target.click()}
-});
 // Reveal results only after a filter change. Live snapshots must not move the board.
 const lanes=$('ticketGrid');
-function updateLaneNav(){
-  const frame=lanes.getBoundingClientRect();
-  const overflow=!lanes.classList.contains('priority')&&frame.width>0&&lanes.scrollWidth>lanes.clientWidth+1;
-  $('laneNav').hidden=!overflow;
-  if(!overflow)return;
-  let before=0,after=0;
-  for(const col of lanes.children){
-    const box=col.getBoundingClientRect(),n=Number(col.dataset.count);
-    if(box.left<frame.left-1)before+=n;
-    else if(box.right>frame.right+1)after+=n;
-  }
-  for(const [id,count,end,side] of [
-    ['lanePrev',before,lanes.scrollLeft<1,'left'],
-    ['laneNext',after,lanes.scrollLeft+lanes.clientWidth>=lanes.scrollWidth-1,'right']
-  ]){
-    const btn=$(id);
-    btn.disabled=end;
-    btn.querySelector('span').textContent=count;
-    btn.title=count+' tickets off screen to the '+side;
-    btn.setAttribute('aria-label','Scroll '+side+' · '+btn.title);
-  }
-}
-function moveLanes(direction){
-  const first=lanes.firstElementChild;
-  if(!first?.nextElementSibling)return;
-  const step=first.nextElementSibling.offsetLeft-first.offsetLeft;
-  lanes.scrollLeft+=direction*step*Math.max(1,Math.floor(lanes.clientWidth/step)-1);
-}
-$('lanePrev').onclick=()=>moveLanes(-1);
-$('laneNext').onclick=()=>moveLanes(1);
-lanes.addEventListener('scroll',updateLaneNav);
-if(window.ResizeObserver)new ResizeObserver(updateLaneNav).observe(lanes);
 let previousScope='';
 function positionLanes(scope,filtered,left){
-  if(lanes.classList.contains('priority')){previousScope='';updateLaneNav();return}
+  if(lanes.classList.contains('priority')){previousScope='';return}
   if(scope!==previousScope&&lanes.clientWidth){
     const match=filtered&&(lanes.querySelector('.found')||lanes.querySelector('.card'));
     const col=match&&match.closest('.col');
@@ -1389,9 +1345,8 @@ function positionLanes(scope,filtered,left){
     previousScope=scope;
   }
   lanes.scrollLeft=left;
-  updateLaneNav();
 }
-let blockedOnly=false,dueOnly=false,stageFilter='',layout=null,boardLeft=0,boardMarkup=null;
+let blockedOnly=false,dueOnly=false,stageFilter='',layout=null,boardLeft=0;
 const phoneBoard=window.matchMedia?.('(max-width:700px)');
 phoneBoard?.addEventListener?.('change',()=>{if(canBoard&&view==='board'&&!layout)renderBoard()});
 function setSprintView(mode,refresh=true){
@@ -1426,7 +1381,7 @@ function mineName(){
   const suggested=linkedMember||active.find(p=>p.n===rosterMatch(user,active.map(p=>p.n)))?.id;
   return active.find(p=>p.id===LS.get('workspace.'+user.uid,suggested))?.n;
 }
-$('myTickets').onclick=()=>{
+function toggleMine(){
   const mine=mineName();
   if(!mine){
     if(!workspace){toggleTools('Filters',true);$('mobilePerson').focus();return}
@@ -1440,22 +1395,27 @@ $('myTickets').onclick=()=>{
   renderBoard();
 };
 $('myPerson').addEventListener('change',()=>{if(canBoard)renderBoard()});
-$('blockedOnly').onclick=()=>{blockedOnly=!blockedOnly;dueOnly=false;renderBoard()};
-$('dueOnly').onclick=()=>{dueOnly=!dueOnly;blockedOnly=false;renderBoard()};
-$('clearBoard').onclick=()=>{resetBoardFilters();renderBoard();$('showFilters').focus()};
-$('devOnly').onclick=()=>{
-  devOnly=!devOnly;
-  if(devOnly)stageFilter='';
-  LS.set('devOnly',devOnly);
-  renderBoard();
+const boardActions={
+  toggleMine,
+  toggleBlocked(){blockedOnly=!blockedOnly;dueOnly=false;renderBoard()},
+  toggleDue(){dueOnly=!dueOnly;blockedOnly=false;renderBoard()},
+  clear(){resetBoardFilters();renderBoard();$('showFilters').focus()},
+  toggleDev(){
+    devOnly=!devOnly;
+    if(devOnly)stageFilter='';
+    LS.set('devOnly',devOnly);
+    renderBoard();
+  },
+  selectStage(value){
+    stageFilter=value;
+    if(stageFilter){devOnly=false;LS.set('devOnly',false)}
+    renderBoard();
+  },
+  toggleLayout(){layout=$('ticketGrid').classList.contains('priority')?'board':'list';renderBoard()},
+  create(){if(canEditBoard())openT(null)},
+  open(id,move){openT(id);if(move&&canEditBoard())$('t_status').focus()},
+  quick(id){toolsUI?.quick(id)}
 };
-$('stageFilter').onchange=e=>{
-  stageFilter=e.target.value;
-  if(stageFilter){devOnly=false;LS.set('devOnly',false)}
-  renderBoard();
-};
-$('layoutSwitch').onclick=()=>{layout=$('ticketGrid').classList.contains('priority')?'board':'list';renderBoard()};
-$('newT').onclick=()=>{if(canEditBoard())openT(null)};
 $('copyT').onclick=copyTickets;
 $('exportT').onclick=exportTickets;
 $('searchOutside').onclick=()=>{
@@ -1481,49 +1441,17 @@ function renderBoard(){
   const left=grid.scrollLeft;
   const found=grid.querySelector('.found')?.dataset.id;
   const list=layout?layout==='list':!!phoneBoard?.matches;
-  const active=tickets.filter(t=>!isClosed(t));
-  const healthByTicket=new Map(active.map(t=>[t,health(t)]));
   const mine=mineName();
-  $('newT').hidden=!canEditBoard();
+  const board=selectBoard({tickets,pic,mine,stageFilter,devOnly,blockedOnly,dueOnly,
+    since,wdays,ago,pname,limit:ops?.stageLimit?.()??5});
+  const {counts,filters,rows}=board;
   $('planTab').hidden=!plannerUI;
   $('todayTab').hidden=!workspace;
-  $('activeCount').textContent=active.length+' active';
-  $('myTickets').setAttribute('aria-pressed',!!mine&&pic===mine);
-  $('myTickets').textContent=mine?'Mine '+active.filter(t=>t.pic===mine).length:'Mine';
-  $('blockedOnly').setAttribute('aria-pressed',blockedOnly);
-  $('blockedOnly').textContent='Blocked '+active.filter(t=>t.blocked).length;
-  $('dueOnly').setAttribute('aria-pressed',dueOnly);
-  $('dueCount').textContent=active.filter(t=>healthByTicket.get(t)==='due').length;
-  $('devOnly').setAttribute('aria-pressed',devOnly);
-  $('layoutSwitch').textContent=list?'Show board':'Show list';
-  $('compactBoard').hidden=list||!toolsUI;
   ownerOptions();
-  const owners=active.filter(t=>(!pic||t.pic===pic)&&(!blockedOnly||t.blocked)&&(!dueOnly||healthByTicket.get(t)==='due'));
-  const options='<option value="">All stages</option>'+STAGES.map(s=>
-    `<option value="${esc(s.k)}">${esc(slabel(s.k))} (${owners.filter(t=>t.status===s.k).length})</option>`).join('');
-  if($('stageFilter').innerHTML!==options)$('stageFilter').innerHTML=options;
-  $('stageFilter').value=stageFilter;
-  const filters=[pic,blockedOnly&&'Blocked',dueOnly&&'Check-in due',stageFilter,devOnly&&'Dev stages'].filter(Boolean);
-  const stages=STAGES.filter(s=>(!stageFilter||s.k===stageFilter)&&(!devOnly||s.kind==='dev'));
-  const rank={blocked:0,due:1,fresh:2,wait:3};
-  const rows=owners.filter(t=>stages.some(s=>s.k===t.status)).map(t=>({t,h:healthByTicket.get(t)}))
-    .sort((a,b)=>rank[a.h]-rank[b.h]||((since(b.t.updatedOn)??99)-(since(a.t.updatedOn)??99)));
-  $('filterSummary').hidden=!filters.length;
-  $('filterSummary').firstElementChild.textContent=filters.join(' · ')+' · '+rows.length+' shown';
   const message=$('boardMessage');
-  message.textContent=rows.length?'':!active.length?'No active tickets yet.':'No tickets match these filters.';
+  message.textContent=rows.length?'':!counts.active?'No active tickets yet.':'No tickets match these filters.';
   grid.classList.toggle('priority',list);
-  const limit=ops?.stageLimit?.()??5;
-  const html=!rows.length?'':list?rows.map(({t,h})=>card(t,h,true,limit)).join(''):stages.map(s=>{
-    const cs=rows.filter(({t})=>t.status===s.k);
-    return `<section class="col k-${s.kind}" data-s="${esc(s.k)}" data-count="${cs.length}"><header><h3>${esc(slabel(s.k))}<b>${cs.length}</b></h3><small>${esc(s.sub)}</small></header><div class="cards">${cs.length?cs.map(({t,h})=>card(t,h,false,limit)).join(''):`<div class="empty">${filters.length?'No matches':canEditBoard()?'Drop a card here':'No tickets'}</div>`}</div></section>`;
-  }).join('');
-  // Match highlights and drag classes belong to the browser's current view.
-  // Compare generated markup so unrelated snapshots leave DOM and focus intact.
-  if(boardMarkup!==html){
-    grid.innerHTML=html;
-    boardMarkup=html;
-  }
+  renderGrid({...boardActions,board,list,editable:canEditBoard(),quickEdit:!!toolsUI});
   findOnBoard('refresh',found);
   positionLanes(JSON.stringify(filters),filters.length>0,left);
   if(prior&&!prior.isConnected){
@@ -1587,30 +1515,6 @@ function renderArchive(){
   $('closedList').innerHTML=cl.slice(0,archiveLimit).map(t=>`<button type="button" class="crow" data-id="${esc(t.id)}">${av(t.pic)}<b>#${esc(t.no)}</b><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.title)}</span><span class="tag">${esc(t.status)}</span></button>`).join('')||(q?'':'<p class="muted">Nothing archived. Set a ticket\'s stage to Review, Complete or Closed to move it here.</p>');
   if(cl.length>archiveLimit)$('closedList').insertAdjacentHTML('beforeend','<button class="btn" type="button" id="moreClosed">Show more tickets</button>');
 }
-function card(t,h,list,limit){
-  const age=since(t.statusSince),editable=canEditBoard();
-  const waiting=age!==null&&stage(t.status)?.kind==='wait'&&t.status!=='Dev Queue';
-  const days=waiting?wdays(t.statusSince):null;
-  const aging=waiting&&days>=limit;
-  const warning=h==='blocked'?'Blocked':h==='due'?'Check-in due':'';
-  const reason=t.blocked?t.kendala:h==='due'?(t.updatedOn?'Last check-in '+ago(t.updatedOn):'No check-in yet'):'';
-  const body=`<article class="card" role="button" tabindex="0" data-health="${h}" data-stage="${esc(t.status)}" draggable="${editable&&!list}" data-id="${esc(t.id)}" data-tip="${esc(t.update||'No update text yet')}">
-    <div class="no">#${esc(t.no)}${list?' · '+esc(slabel(t.status)):''}${warning?`<strong>${warning}</strong>`:''}</div>
-    <div class="tt">${esc(t.title)}</div>
-    ${reason?`<div class="kd">${esc(reason)}</div>`:''}
-    <div class="ft"><span>${esc(pname(t.pic)||'Unassigned')}</span>${aging?`<span class="aging" title="Stage threshold: ${limit} working days">Waiting ${days} workdays</span>`:`<span>${age===null?'Stage age unknown':age+'d in stage'}</span>`}</div>
-  </article>`;
-  const quick=editable&&toolsUI?`<button class="quickTicket" aria-label="Quick edit ticket ${esc(t.no)}" aria-haspopup="dialog" title="Change owner, stage or blocker" data-id="${esc(t.id)}">•••</button>`:'';
-  if(!list)return quick?`<div class="quickRow">${body}${quick}</div>`:body;
-  return `<div class="priorityRow">${body}${quick}${editable?`<button class="lk moveTicket" data-id="${esc(t.id)}" aria-label="Move ticket ${esc(t.no)}">Move</button>`:''}</div>`;
-}
-$('ticketGrid').addEventListener('click',e=>{
-  const c=e.target.closest('[data-id]');
-  if(!c)return;
-  if(c.matches('.quickTicket')){toolsUI?.quick(c.dataset.id);return}
-  openT(c.dataset.id);
-  if(c.matches('.moveTicket')&&canEditBoard())$('t_status').focus();
-});
 $('archiveSearch').addEventListener('input',()=>{
   archiveLimit=25;
   renderArchive();
@@ -2245,12 +2149,10 @@ function teardownSubs(){
   plannerUI?.reset();
   workspace?.reset();
   boardSession=null;archiveLimit=25;archiveFilter='';pic='';
-  previousScope='';blockedOnly=dueOnly=false;stageFilter='';layout=null;boardMarkup=null;
+  previousScope='';blockedOnly=dueOnly=false;stageFilter='';layout=null;renderGrid(null);
   setSprintView('board',false);boardLeft=0;$('ticketGrid').scrollLeft=0;
-  $('stageFilter').replaceChildren();
-  $('dueCount').textContent='';$('blockedOnly').textContent='Blocked';$('myTickets').textContent='Mine';
   $('ownerQuery').value='';showBreakdown=false;
-  $('boardMessage').textContent=$('activeCount').textContent=$('filterSummary').firstElementChild.textContent='';
+  $('boardMessage').textContent='';
   toggleTools('Filters',false);toggleTools('More',false);
   stopArchive();stopDelayed();
   $('archivePanel').open=false;
@@ -2281,7 +2183,7 @@ function teardownSubs(){
   grants=null;resetComposer();openForm(!!splitLog?.matches);
   $('archiveSearch').value='';
   $('archiveCount').textContent='';
-  for(const id of ['ticketGrid','ticketRead','boardReport','mobilePerson','closedList','closedSum','logList','logSum','drillBox','reqList','pgrid'])$(id).replaceChildren();
+  for(const id of ['ticketRead','boardReport','mobilePerson','closedList','closedSum','logList','logSum','drillBox','reqList','pgrid'])$(id).replaceChildren();
   tip.hidden=true;drill=null;pulseOrigin=null;DR=[];
   tickets=[];logs=[];syncDuplicate();canBoard=null;canLog=null;boardReady=false;logReady=false;
 }

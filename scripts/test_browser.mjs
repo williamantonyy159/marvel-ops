@@ -36,13 +36,14 @@ try {
         const response=await route.fetch({maxRedirects:0,timeout:15000});
         if(!response.ok())return route.fulfill({response});
         body=await response.text();
-      }else body=await readFile((process.env.SITE_DIR||'.')+'/'+file,'utf8');
+      }else body=await readFile((process.env.SITE_DIR||'dist')+'/'+file,'utf8');
       if(file==='firebaseDb.js')body+='\n;'+fixture;
       await route.fulfill({contentType:type,body});
     });
     await page.goto(root+'#board');
     const q=selector=>page.locator(selector);
     await q('.card').first().waitFor();
+    assert.equal(await q('body').evaluate(e=>getComputedStyle(e).fontVariantNumeric),'tabular-nums');
     assert.equal(await q('.card').count(),3);
     // Leave the first seven stages empty after filtering, then simulate a snapshot.
     await page.evaluate(()=>window.testLateStage(true));
