@@ -1,3 +1,5 @@
+import { Authentication, type AuthHandle } from '@/features/auth/Authentication'
+
 export function Header() {
   return (
     <>
@@ -93,15 +95,7 @@ export function Header() {
               <path d="M7.65 7.65a2.37 2.37 0 0 1 4.73.2c0 1.95-2.38 1.95-2.38 3.6M10 14h.01" />
             </svg>
           </button>
-          <aside id="timerDock" hidden aria-label="Work timer">
-            <span id="dockElapsed"></span>
-            <button className="btn" id="dockToggle" type="button">
-              Start timer
-            </button>
-            <button className="lk" id="dockReview" type="button" hidden>
-              Review time
-            </button>
-          </aside>
+          <aside id="timerDock" hidden aria-label="Work timer"></aside>
           <button type="button" className="hbtn" id="signOutBtn" hidden title="Sign out">
             <span>Sign out</span>
             <svg
@@ -121,7 +115,7 @@ export function Header() {
     </>
   )
 }
-export function Status() {
+export function Status({ authRef }: { authRef: React.Ref<AuthHandle> }) {
   return (
     <>
       <div className="wrap" id="syncNotice" role="status" hidden>
@@ -133,6 +127,7 @@ export function Status() {
       <section className="band">
         <div className="wrap">
           <div id="rangeBar" className="rbar" hidden></div>
+          <Authentication ref={authRef} />
           <div id="band">
             <div className="bhead">
               <b>–</b>

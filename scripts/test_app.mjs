@@ -9,7 +9,7 @@ const ROOT = path.resolve(__dirname, '..');
 const require = createRequire(import.meta.url);
 
 const XLSX = require(path.join(ROOT, 'vendor/xlsx.full.min.js'));
-const FirebaseDb = require(path.join(ROOT, 'firebaseDb.js'));
+import * as FirebaseDb from '../src/infrastructure/firebase/firebaseDb.mts';
 const Exporter = require(path.join(ROOT, 'exporter.js'));
 
 // A clean checkout must exercise real workbook generation without private snapshots.
@@ -236,7 +236,7 @@ async function testFirebaseAdapter() {
   );
   assert.equal(boardLoaded, true);
   assert.equal(unplannedDenied, true);
-  console.log('PASS 1: firebaseDb.js auth, CRUD, live snapshots, and permission-denied gating verified.');
+  console.log('PASS 1: firebaseDb.mts auth, CRUD, live snapshots, and permission-denied gating verified.');
 }
 
 function testUnplannedExcelExport() {

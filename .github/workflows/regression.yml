@@ -26,6 +26,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Frontend standards
+        run: npm run check
       - name: UI, reports, exports and backup tests
         run: npm test
       - run: npm run test:engineering

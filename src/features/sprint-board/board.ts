@@ -14,19 +14,8 @@ type Stage = (typeof stages)[number]
 type Health = 'blocked' | 'due' | 'fresh' | 'wait' | 'done'
 const priority: Record<Health, number> = { blocked: 0, due: 1, fresh: 2, wait: 3, done: 4 }
 
-// Firestore records are normalized by the controller before reaching this view.
-export interface Ticket {
-  readonly id: string
-  readonly no: string | number
-  readonly title: string
-  readonly status: string
-  readonly pic?: string
-  readonly blocked?: boolean
-  readonly kendala?: string
-  readonly update?: string
-  readonly statusSince?: string | null
-  readonly updatedOn?: string | null
-}
+import type { Ticket } from '../../shared/domain.mts'
+export type { Ticket } from '../../shared/domain.mts'
 
 interface Calendar {
   since: (date: string) => number

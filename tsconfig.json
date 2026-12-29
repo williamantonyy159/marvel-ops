@@ -3,6 +3,7 @@
     "target": "ES2022",
     "lib": [
       "ES2022",
+      "ESNext.Temporal",
       "DOM",
       "DOM.Iterable"
     ],
@@ -23,12 +24,16 @@
     "types": [
       "vite/client",
       "node"
-    ]
+    ],
+    "paths": {
+      "@/*": [
+        "./src/*"
+      ]
+    }
   },
   "include": [
     "src",
     "vite.config.mts",
-    "app.d.ts",
-    "scripts/board.test.mts"
+    "app.d.ts"
   ]
 }

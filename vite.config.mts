@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 
@@ -5,13 +6,11 @@ import { defineConfig } from 'vite'
 const runtime = [
   'diagnostics.js',
   'config.js',
-  'firebaseDb.js',
   'holidays.js',
   'exporter.js',
   'sprint.js',
   'workspace.js',
   'productivity.js',
-  'planner.js',
   'reads.js',
   'reports.js',
   'operations-core.js',
@@ -22,6 +21,7 @@ const runtime = [
 export default defineConfig({
   base: './',
   publicDir: false,
+  resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   build: { modulePreload: false, assetsInlineLimit: 0 },
   plugins: [
     {

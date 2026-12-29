@@ -1,3 +1,15 @@
+import { Fragment, type CSSProperties } from 'react'
+import { workTypes } from '../../shared/workTypes.mts'
+import { EntryList } from './EntryList'
+import { Timer } from './Timer'
+const MINS = [
+  [15, '15m'],
+  [30, '30m'],
+  [60, '1h'],
+  [120, '2h'],
+  [240, '4h'],
+  [480, '1 day'],
+] as const
 export function WorkLog() {
   return (
     <>
@@ -5,24 +17,13 @@ export function WorkLog() {
         <div id="unplLocked" className="locked" hidden>
           <h2>Unplanned work access required</h2>
           <p className="muted">
-            You don't have access to the unplanned work log. Ask William to share this page with you.
+            You don't have access to the unplanned work log. Ask William to share this page with
+            you.
           </p>
         </div>
         <div id="workClock" hidden>
           <strong>Work timer</strong>
-          <span id="elapsed" role="timer">
-            00:00:00
-          </span>
-          <button type="button" className="btn" id="clockToggle">
-            Start
-          </button>
-          <button type="button" className="btn" id="clockUse" hidden>
-            Use time
-          </button>
-          <button type="button" className="lk" id="clockReset" hidden>
-            Reset
-          </button>
-          <span id="clockNotice" className="muted" role="status"></span>
+          <Timer />
           <button type="button" id="resumeLog" className="lk" hidden>
             Resume new entry
           </button>
@@ -92,14 +93,36 @@ export function WorkLog() {
             </fieldset>
             <fieldset className="fs">
               <legend>Work type</legend>
-              <div className="chips" id="typeChips"></div>
+              <div className="chips" id="typeChips">
+                {workTypes.map((t, i) => (
+                  <Fragment key={t.n}>
+                    <input type="radio" name="l_type" id={'l_type_' + i} value={t.n} />
+                    <label
+                      className="chip np tchip"
+                      style={{ '--tc': 'var(' + t.v + ')' } as CSSProperties}
+                      htmlFor={'l_type_' + i}
+                    >
+                      {t.n}
+                    </label>
+                  </Fragment>
+                ))}
+              </div>
               <p className="err" id="e_type" hidden>
                 Choose the kind of work.
               </p>
             </fieldset>
             <fieldset className="fs">
               <legend>Time worked</legend>
-              <div className="chips" id="minChips"></div>
+              <div className="chips" id="minChips">
+                {MINS.map(([minutes, label]) => (
+                  <Fragment key={minutes}>
+                    <input type="radio" name="l_min" id={'l_min_' + minutes} value={minutes} />
+                    <label className="chip np" htmlFor={'l_min_' + minutes}>
+                      {label}
+                    </label>
+                  </Fragment>
+                ))}
+              </div>
               <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginTop: '8px' }}>
                 <label htmlFor="l_minc">Custom minutes</label>
                 <input
@@ -135,7 +158,13 @@ export function WorkLog() {
                 <label className="lab" htmlFor="l_req">
                   Requested by
                 </label>
-                <input className="in" id="l_req" maxLength={250} list="reqList" placeholder="Name" />
+                <input
+                  className="in"
+                  id="l_req"
+                  maxLength={250}
+                  list="reqList"
+                  placeholder="Name"
+                />
                 <datalist id="reqList"></datalist>
               </div>
               <div>
@@ -157,7 +186,22 @@ export function WorkLog() {
               <label className="sw">
                 <input type="checkbox" id="l_urg" /> Urgent
               </label>
-              <div className="chips" id="stChips"></div>
+              <div className="chips" id="stChips">
+                {['Done', 'In progress'].map((status, i) => (
+                  <Fragment key={status}>
+                    <input
+                      type="radio"
+                      name="l_st"
+                      id={'l_st_' + i}
+                      value={status}
+                      defaultChecked={i === 0}
+                    />
+                    <label className="chip np" htmlFor={'l_st_' + i}>
+                      {status}
+                    </label>
+                  </Fragment>
+                ))}
+              </div>
             </div>
             <details id="more">
               <summary>More details</summary>
@@ -229,7 +273,12 @@ export function WorkLog() {
               <h2 id="logHead" tabIndex={-1}>
                 Work log
               </h2>
-              <button className="btn" type="button" id="copyLog" title="Copy every entry for Sheets">
+              <button
+                className="btn"
+                type="button"
+                id="copyLog"
+                title="Copy every entry for Sheets"
+              >
                 Copy all
               </button>
               <button className="btn" type="button" id="exportLog">
@@ -268,6 +317,9 @@ export function WorkLog() {
               </select>
               <select className="in" id="l_fty" aria-label="Kind of work">
                 <option value="">All kinds</option>
+                {workTypes.map((t) => (
+                  <option key={t.n}>{t.n}</option>
+                ))}
               </select>
               <select className="in" id="l_fst" aria-label="Show">
                 <option value="">All entries</option>
@@ -277,15 +329,7 @@ export function WorkLog() {
                 <option value="nofix">App fix not answered</option>
               </select>
             </div>
-            <div id="drillBox"></div>
-            <div className="lsum">
-              <span id="logSum" role="status"></span>
-              <button className="btn ghost" type="button" id="clearF" hidden>
-                Clear filters
-              </button>
-            </div>
-            <div id="logList"></div>
-            <div id="logMore" className="more"></div>
+            <EntryList />
           </div>
         </div>
       </section>

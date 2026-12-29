@@ -1,6 +1,6 @@
 # Marvel ops setup and deployment guide
 
-Marvel ops is a static web app backed by Firebase Authentication and Cloud Firestore on the free Spark plan. It runs on GitHub Pages with no build step and no backend server.
+Marvel ops is a static web app backed by Firebase Authentication and Cloud Firestore on the free Spark plan. Vite builds the React and TypeScript frontend for GitHub Pages. No backend server is required.
 
 ## 1. Create the Firebase project
 
@@ -178,7 +178,7 @@ With the Firestore emulator on 127.0.0.1 port 8181, run `node scripts/test_range
 
 ## Pulse ticket history index
 
-Release `index.html`, `firebaseDb.js` and `sprint.js` together. Check **Firestore Database → Indexes → Composite** in the target Firebase project. If absent, create a collection-scope index for `activity` with `kind` ascending followed by `at` descending. Wait for Enabled. No data migration or rule changes are required.
+Release the complete Vite build together. The Firebase adapter is bundled into the application entry. Check **Firestore Database → Indexes → Composite** in the target Firebase project. If absent, create a collection-scope index for `activity` with `kind` ascending followed by `at` descending. Wait for Enabled. No data migration or rule changes are required.
 
 The first report reads all ticket events. Subsequent refreshes use the latest server timestamp inclusively, deduplicating by event ID. The checkpoint advances after all pages arrive. If the composite index is building, a failed precondition on page one retries without the kind filter and keeps the time boundary. Checkpoints live only in the current authorized session. Reload after any out-of-band database restore or historical backfill.
 
@@ -186,7 +186,7 @@ As a reviewer, compare deliveries and cycle times for the same dates before and 
 
 ## Shared sprint plans
 
-Deploy the sprint-aware backup and restore scripts and verify the new Firestore rules before enabling the planner. Publish `index.html`, `planner.js`, `planner.css` and `firebaseDb.js` together. No existing ticket or work log migration is required. The original board remains usable if the planner cannot read the new collections.
+Deploy the sprint-aware backup and restore scripts and verify the new Firestore rules before enabling the planner. Publish the complete Vite build including the planner. No existing ticket or work log migration is required. The original board remains usable if the planner cannot read the new collections.
 
 - `sprints/{id}` stores the sprint name, goal, dates, version and server timestamp. `sprintItems/{sprintId}_{ticketId}` stores a ticket reference, estimated minutes and nullable actual minutes. Each save checks the prior version and advances it atomically with scope changes.
 - Board viewers and editors can read both collections. Editors can change plans and remove commitments. Removing a commitment removes its sprint-specific hours. These documents use version checks and backups, separate from ticket Activity and Undo. No additional work log or leave permissions are granted.

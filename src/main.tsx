@@ -1,35 +1,9 @@
-import { createRef, StrictMode } from 'react'
+import { StrictMode } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { startApp } from '../app.js'
-import { Header, Status, DailyControls } from './Shell'
-import { Dialogs } from './Dialogs'
-import { WorkLog } from './WorkLog'
-import { Sprint } from './Sprint'
-import { Activity, Pulse } from './Reports'
-import type { GridHandle } from './TicketGrid'
-import './styles.css'
-
-const grid = createRef<GridHandle>()
-
-function App() {
-  return (
-    <>
-      <Header />
-      <Status />
-      <main>
-        <div className="wrap">
-          <DailyControls />
-          <Sprint grid={grid} />
-          <WorkLog />
-          <Pulse />
-          <Activity />
-        </div>
-      </main>
-      <Dialogs />
-    </>
-  )
-}
+import { App, auth, grid, planner, editor } from '@/app/App'
+import '@/styles/styles.css'
 
 const container = document.getElementById('root')
 if (!container) throw new Error('Missing application root')
@@ -42,8 +16,21 @@ flushSync(() =>
     </StrictMode>,
   ),
 )
-startApp((view) => {
-  const update = grid.current
-  if (!update) throw new Error('Sprint view is not mounted')
-  flushSync(() => update(view))
-})
+startApp(
+  (view) => {
+    const update = grid.current
+    if (!update) throw new Error('Sprint view is not mounted')
+    flushSync(() => update(view))
+  },
+  (view) => {
+    const update = auth.current
+    if (!update) throw new Error('Authentication is not mounted')
+    flushSync(() => update(view))
+  },
+  (view) => {
+    const update = planner.current
+    if (!update) throw Error('Planner is not mounted')
+    flushSync(() => update(view))
+  },
+  editor,
+)
