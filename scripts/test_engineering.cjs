@@ -34,7 +34,7 @@ test('Diagnostics discard raw content, remain bounded and return a copy',()=>{
   w.close();
 });
 
-const C=require('../operations-core.js');
+const C=require('../src/features/reports/metrics.mts');
 test('Dependency cycles, stages, overdue checks and recurrence',()=>{
   const links=[{kind:'dependency',ticket:'1',target:'2'},{kind:'dependency',ticket:'2',target:'3'}];
   assert.ok(C.cycle(links,'3','1'));

@@ -94,7 +94,6 @@ async function submit(remember){
   assert.equal(w.document.activeElement,el('l_desc'));
 }
 async function run(){
-  w.SprintReport=require('../sprint.js');
   w.eval(readFileSync(__dirname+'/../workspace.js','utf8'));
   w.eval(require('node:fs').readFileSync(__dirname+'/../productivity.js','utf8'));
   require('./load-app.cjs')(w);

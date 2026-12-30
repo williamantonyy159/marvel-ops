@@ -1,6 +1,6 @@
 const {readFileSync}=require('node:fs');
 module.exports = w => {
-  for(const name of ['diagnostics','reads','reports']){
+  for(const name of ['diagnostics','reads']){
     w.eval(readFileSync(__dirname+'/../'+name+'.js','utf8'));
   }
   // Exercise the same compiled React entry as the packaged browser tests.
