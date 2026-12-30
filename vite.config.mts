@@ -8,13 +8,9 @@ const runtime = [
   'config.js',
   'holidays.js',
   'exporter.js',
-  'sprint.js',
   'workspace.js',
   'productivity.js',
   'reads.js',
-  'reports.js',
-  'operations-core.js',
-  'operations.js',
   'vendor/xlsx.full.min.js',
 ]
 

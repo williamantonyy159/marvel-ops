@@ -1,27 +1,11 @@
+import { SprintPerformance } from './SprintPerformance'
+import { PulseGrid } from './PulseGrid'
 export function Pulse() {
   return (
     <>
       <section className="view" id="v-pulse" hidden>
-        <section id="sprintReport" className="panel" hidden>
-          <div className="bar">
-            <h2>Sprint performance</h2>
-            <span className="sp"></span>
-            <div className="seg" id="trendPeriod" hidden>
-              <button type="button" id="trendWeek" aria-pressed="true">
-                Weekly
-              </button>
-              <button type="button" id="trendMonth" aria-pressed="false">
-                Monthly
-              </button>
-            </div>
-            <button className="btn" id="loadSprint" type="button">
-              Load report
-            </button>
-          </div>
-          <p className="lead" id="sprintStatus" role="status"></p>
-          <div id="sprintData"></div>
-        </section>
-        <div className="pg" id="pgrid"></div>
+        <SprintPerformance />
+        <PulseGrid />
       </section>
     </>
   )

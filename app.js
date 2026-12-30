@@ -1,3 +1,10 @@
+import {showPulse,clearPulse,delayedGroups} from './src/features/reports/PulseGrid'
+import {pulseSummary} from './src/features/reports/summary'
+import {delayedTickets} from './src/features/reports/delayed.mts'
+import {createPerformance} from './src/features/reports/performance'
+import {publish} from './src/features/reports/SprintPerformance'
+import {managementSummary} from './src/features/reports/management.mts'
+import {createOperations} from './src/features/reports/operations'
 import { workTypes as TYPES } from './src/shared/workTypes.mts'
 import { createComposer } from './src/features/work-log/composer'
 import { renderEntries } from './src/features/work-log/EntryList'
@@ -64,7 +71,7 @@ const canEditLog=()=>canLog===true&&grants?.unplanned==='edit';
 let drill=null,DR=[],warnOpen=false;
 let view='board',pic='',editLog=null,editT=null,devOnly=false;
 let rPreset='week',rFrom='',rTo='';
-let delayed=null;
+const delayed=delayedTickets((...args)=>db.watchTicketNumbers(...args),render);
 let dateSession=null,firstLog='';
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem('mops.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('mops.'+k,JSON.stringify(v))}catch{}}};
 
@@ -108,7 +115,7 @@ function offerUndo(change,message,leaveNotice=null){
       await change.undo();
       if(!row.isConnected)return;
       if(leaveNotice&&leaveResult===leaveNotice)leaveMessage('Previous leave restored.');
-      if(change.kind==='tickets'&&sprint){sprint={checkpoint:sprint.checkpoint};if(view==='pulse')render()}
+      if(change.kind==='tickets')performanceReport.invalidate();
       if(view==='activity'&&reviewQueue)loadActivity();
       toast('Change undone');
     }catch(err){
@@ -408,8 +415,8 @@ function renderView(){
   toolsUI?.sync();
   plannerUI?.sync();
   if(view!=='board'||!canBoard)stopArchive();
-  if(sprint&&!canReport())resetSprint();
-  if(view!=='pulse'||!canBoard||!canLog||!logReady)stopDelayed();
+  performanceReport.checkAccess();
+  if(view!=='pulse'||!canBoard||!canLog||!logReady)delayed.stop();
   applyPreset();syncDates();syncRange();DR=[];
   workspace?.sync();
   const holding=holdPulse();
@@ -501,7 +508,7 @@ function presetRange(k){const t=pd(today()),d=new Date(t);const mon=x=>{x.setDat
   if(k==='month')return[ymd(new Date(t.getFullYear(),t.getMonth(),1)),today()];
   if(k==='30d'){d.setDate(d.getDate()-29);return[ymd(d),today()]}
   const first=firstLog||logs.map(l=>l.date).filter(Boolean).sort()[0]||today();
-  const start=k==='all'&&view==='pulse'&&sprint?.time?sprint.changes.reduce((s,c)=>c.date<s?c.date:s,first):first;
+  const start=k==='all'&&view==='pulse'?performanceReport.earliest(first):first;
   return[start,today()]}
 function applyPreset(){if(!['custom','weeks','months','blocks'].includes(rPreset))[rFrom,rTo]=presetRange(rPreset);if(!rFrom||!rTo)[rFrom,rTo]=presetRange('week');if(rFrom>rTo)[rFrom,rTo]=[rTo,rFrom]}
 const HOL=window.HOLIDAYS||{},HOLY=window.HOLIDAY_YEARS||[];
@@ -695,7 +702,6 @@ const pct=(a,b)=>{if(!b)return '–';const p=a/b*100;return p>0&&p<1?'<1%':Math.
 const plural=(n,w)=>n+' '+w+(n===1?'':'s');
 const typeParts=E=>TYPES.map(t=>({t,m:sum(E.filter(l=>l.type===t.n))}));
 const typeTip=E=>typeParts(E).filter(p=>p.m).map(p=>p.t.n+': '+H(p.m)).join('\n');
-const bars=(E,max,trk)=>`<span class="bars${trk?' trk':''}">${typeParts(E).filter(p=>p.m).map(p=>`<i style="width:${p.m/max*100}%;background:var(${p.t.v})"></i>`).join('')}</span>`;
 // A person/date has a single shared leave record, even after overlapping edits.
 let leave=[],leaveState='loading';
 function capacity(from,to,leaveRows=leave){
@@ -814,50 +820,13 @@ function periodFacts(){
   const pr=prevRange(),first=firstLog||logs.reduce((a,l)=>l.date&&l.date<a?l.date:a,'9999');let prev=null;
   if(pr&&first<=pr[0]){const P=counted(inRange(...pr));prev={span:dspan(...pr),L:P,min:sum(P),wd:workdaysFrom(...pr)}}
   return{A,L,min,wd,cap,prev,long:A.filter(longQ)}}
-const diffText=(a,b)=>{const d=Math.round((a-b)/6)/10;return d?`${Math.abs(d)}h ${d>0?'more':'less'}`:'same'};
-function compareText(f){
-  if(rPreset==='all')return '';
-  if(!f.prev)return 'The log doesn’t go back far enough to compare with the period before.';
-  const p=f.prev,d=diffText(f.min,p.min),w=p.wd-f.wd;
-  return `${d==='same'?'The same as':d+' than'} ${p.span} (${H(p.min)}${w?`, with ${plural(Math.abs(w),(w>0?'more':'fewer')+' working day')}`:''}).`}
-/* Pace. This week and this month are unfinished, so they get a forecast: hours per working day so far, carried to the
-   end of the period, against the whole week or month before. Finished periods compare hours per working day. */
-function paceFacts(f){
-  if(!f.wd||!f.L.length)return null;
-  const rate=f.min/f.wd,first=firstLog||logs.reduce((a,l)=>l.date&&l.date<a?l.date:a,'9999');
-  const judge=(a,b)=>{const r=a/b;return r>1.1?'hi':r<.9?'lo':'eq'};
-  if(rPreset==='week'||rPreset==='month'){
-    const d=pd(rFrom),wk=rPreset==='week',end=wk?shift(rFrom,6):ymd(new Date(d.getFullYear(),d.getMonth()+1,0));
-    const bf=wk?shift(rFrom,-7):ymd(new Date(d.getFullYear(),d.getMonth()-1,1)),bt=shift(rFrom,-1);
-    let last=end;while(last>=rFrom&&!isWork(last))last=shift(last,-1);
-    const tot=workdaysFrom(rFrom,end),bwd=workdaysFrom(bf,bt),exp=Math.max(f.min,rate*tot),base=first<=bf&&bwd?sum(counted(inRange(bf,bt))):0;
-    const name=wk?'last week':pd(bf).toLocaleDateString('en-GB',{month:'long'}),brate=bwd?base/bwd:0;
-    return{live:true,rate,now:f.min,exp,end:last,over:last<rTo,base,name,st:base?judge(rate,brate):null,brate,bwd,tot,wd:f.wd,hols:holidaysIn(rFrom,end).length,unit:wk?'week':'month'}}
-  const p=f.prev,base=p&&p.wd?p.min/p.wd:0;
-  return{live:false,rate,now:rate,exp:rate,base,brate:base,name:p?p.span:'',st:base?judge(rate,base):null,wd:f.wd}}
-const rateText=m=>Math.round(m/6)/10+'h a working day';
-function paceText(p){
-  const cmp=p.st&&{hi:`${pct(p.rate-p.brate,p.brate)} higher a day than ${p.name}`,lo:`${pct(p.brate-p.rate,p.brate)} lower a day than ${p.name}`,eq:`about the same a day as ${p.name}`}[p.st];
-  return p.live?(p.over?`${H(p.now)} this ${p.unit}, no working days left`:`On pace for ${H(p.exp)} by ${fd(p.end)}`)+(cmp?', '+cmp:''):`${rateText(p.rate)}${cmp?', '+cmp.replace(' a day',''):''}`}
-function paceBox(f){
-  const p=paceFacts(f);if(!p)return '';
-  const mx=Math.max(p.exp,p.base)*1.04,w=v=>Math.min(100,v/mx*100)+'%',unit=H;
-  return `<section class="pace" aria-label="Pace"><h2>Pace</h2><p class="st ${p.st||''}">${esc(paceText(p))}</p>
-  <div class="pbar" aria-hidden="true">${p.live?`<i class="ex" style="width:${w(p.exp)}"></i>`:''}<i class="so" style="width:${w(p.now)}"></i>${p.base?`<i class="mk" style="left:${w(p.base)}"></i>`:''}</div>
-  <ul><li><i class="pk-so"></i>${p.live?'Logged so far':'This period, per day'} ${unit(p.now)}</li>${p.live?`<li><i class="pk-ex"></i>Expected ${unit(p.exp)}</li>`:''}${p.base?`<li><i class="pk-mk"></i>${esc(p.name[0].toUpperCase()+p.name.slice(1))}${p.live?' total':', per day'} ${unit(p.base)}</li>`:''}</ul>
-  <details class="note"><summary>How pace is calculated</summary>${p.live?`${rateText(p.rate)} so far, over ${plural(p.wd,'working day')}${isWork(rTo)?' with today counted as a full day':''}. This ${p.unit} has ${plural(p.tot,'working day')}${p.hols?`, with ${plural(p.hols,'public holiday')} taken out`:''}.${p.base?` ${esc(p.name[0].toUpperCase()+p.name.slice(1))} had ${p.bwd} and ran at ${rateText(p.brate)}.`:` There is nothing to compare with in ${esc(p.name)} yet.`}`:'Hours of unplanned work for each working day in the period.'}</details></section>`}
-function pulseBand(){
-  const f=periodFacts(),{L,min,cap,prev,long,wd}=f,max=Math.max(min,cap)||1,cmp=compareText(f);
-  return `${holidayBar()}<div class="rep"><div><b class="big-n">${H(min)}</b>
-  <p class="main">${plural(L.length,'request')}${cap?` · <b>${pct(min,cap)}</b> of team time`:''}</p>
-  ${min?`<button type="button" class="lk" data-dr="${dr('Counted work',l=>!longQ(l))}">Explore counted entries →</button>`:''}
-  ${paceBox(f)}</div>
-  <div><div class="cap"><div class="sbar">${typeParts(L).filter(p=>p.m).map(p=>`<button type="button" class="pulseSegment" style="flex:${p.m} 0 0;background:var(${p.t.v})" aria-label="Explore ${esc(p.t.n)}, ${H(p.m)}" data-dr="${dr(p.t.n,l=>l.type===p.t.n)}"></button>`).join('')}${max>min?`<i style="flex:${max-min} 0 0"></i>`:''}</div>${cap&&min>cap?`<span class="mark" style="left:${cap/max*100}%"></span>`:''}</div>
-  <div class="axis"><span style="left:0">0h</span>${cap&&min>cap?`<span class="r" style="left:${cap/max*100}%">team time ${Math.round(cap/60)}h</span>`:`<span class="r" style="left:100%">team time ${Math.round(cap/60)}h</span>`}</div>
-  <table class="tb"><thead><tr><th>Kind of work</th><th class="n">Requests</th><th class="n">Hours</th><th class="n">Share</th>${prev?`<th class="n">vs ${esc(prev.span)}</th>`:''}</tr></thead><tbody>${TYPES.map(t=>{const E=L.filter(l=>l.type===t.n),m=sum(E);return `<tr><td><span class="kind"><i class="dot" style="background:var(${t.v})"></i>${E.length?`<button type="button" class="lk" data-dr="${dr(t.n,l=>l.type===t.n)}">${t.n}</button>`:t.n}</span></td><td class="n sub">${E.length}</td><td class="n">${H(m)}</td><td class="n sub">${pct(m,min)}</td>${prev?`<td class="n sub">${diffText(m,sum(prev.L.filter(l=>l.type===t.n)))}</td>`:''}</tr>`}).join('')}</tbody></table>
-  <div class="rnote">${cmp?`<p>${esc(cmp)}</p>`:''}
-  <p class="note">${leaveState!=='ready'?'Leave '+leaveState+' · Base hours only':wd?`${plural(wd,'working day')} · ${H(capacity(rFrom,rTo).leave)} leave · ${esc(holidayNote(rFrom,rTo))}`:'No working days'}</p>
-  ${long.length?`<p class="note"><button type="button" class="lk" data-dr="${dr('Not counted: over 8h',longQ)}">${long.length} ${long.length>1?'entries':'entry'} (${H(sum(long))})</button> left out for being over 8h.</p>`:''}</div></div></div>`}
+function reportPeriod(){
+  return {rFrom,rTo,capacity,H,pct,plural,reportLabel,slabel,pname,typeParts,typeTip,dr,pd,pad,ymd,fd,workdaysFrom,chartEnd,holidaysIn,HOL,teamSize:INTERNAL.length,today};
+}
+function summaryForPeriod(){
+  return pulseSummary({...reportPeriod(),facts:periodFacts(),firstLog,logs,rPreset,shift,isWork,counted,inRange,
+    holidayBar,holidayNote,leaveState,leave:capacity(rFrom,rTo).leave,esc,longQ,dspan});
+}
 function breakdown(list){
   const parts=TYPES.map(t=>({...t,minutes:sum(list.filter(l=>l.type===t.n))}));
   const current=$('l_fty').value;
@@ -908,7 +877,7 @@ function band(){
   }
   if(view!=='board'&&canLog){
     if(!logReady||leaveState==='loading'){b.innerHTML='<div class="bhead"><b>–</b><span>loading entries…</span></div>';return}
-    b.innerHTML=view==='pulse'?pulseBand():logBand();return;
+    b.innerHTML=view==='pulse'?summaryForPeriod().band():logBand();return;
   }
   if(!boardReady){b.innerHTML='<div class="bhead"><b>–</b><span>loading tickets…</span></div>';return}
   const c=boardHealth(tickets.filter(t=>!isClosed(t)));const act=c.fresh.length+c.due.length+c.blocked.length;
@@ -1057,7 +1026,7 @@ const boardSession=createBoardSession({
   publish:rows=>{canBoard=boardReady=true;tickets=rows;route()},
   failed:()=>{
     tickets=[];canBoard=false;boardReady=true;
-    stopArchive();stopDelayed();resetSprint();
+    stopArchive();delayed.stop();performanceReport.reset();
     accessStatus='error';window.MarvelDiagnostics?.record('listener');
     route();
   },
@@ -1088,31 +1057,8 @@ const ticketEditor=createEditor({
 editorRef.current=ticketEditor;
 function openT(id,latest){ticketEditor.open(id,latest)}
 
-/* column chart (stacked by type) */
-function buckets(from,to,weekly){const out=[];const d=pd(from),e=pd(to);if(weekly)d.setDate(d.getDate()-(d.getDay()+6)%7);while(d<=e){const s=ymd(d);const n=new Date(d);n.setDate(n.getDate()+(weekly?7:1));const end=ymd(new Date(n-864e5));out.push({s,end,lab:weekly?pd(s).toLocaleDateString('en-GB',{day:'numeric',month:'short'}):pd(s).toLocaleDateString('en-GB',{weekday:'short',day:'numeric'}),wk:!weekly&&(d.getDay()===0||d.getDay()===6)});d.setTime(n)}return out}
-// average pace for one column: hours per working day, times 5 for a week
-function avgPace(L,from,to,weekly){const wd=workdaysFrom(from,to);return wd?sum(L)/wd*(weekly?5:1):0}
-// what the whole team could work in one column; a holiday week has fewer days
-const colCap=(b,weekly)=>capacity(b.s<rFrom?rFrom:b.s,weekly&&b.end>rTo?rTo:b.end).total;
 // this week and this month are drawn to their end, so the holidays still ahead can be seen
 const chartEnd=()=>rPreset==='week'?shift(rFrom,6):rPreset==='month'?shift(ymd(new Date(pd(rFrom).getFullYear(),pd(rFrom).getMonth()+1,1)),-1):rTo;
-function colChart(L,from,to,weekly){
-  const bs=buckets(from,weekly?to:chartEnd(),weekly),capM=Math.max(0,...bs.map(b=>colCap(b,weekly)));
-  bs.forEach(b=>{b.E=L.filter(l=>l.date>=b.s&&l.date<=b.end);b.tot=sum(b.E)});
-  const top=Math.max(...bs.map(b=>b.tot)),avg=avgPace(L,from,to,weekly);
-  const need=Math.max(capM*1.08,top*1.08)/60,step=[.5,1,2,4,5,6,8,10,20,30,40,50,100,200,500].find(x=>need/x<=5)||1000,ymax=need*60;
-  const grid=[];for(let v=0;v<=ymax/60+.001;v+=step)grid.push(v);
-  const n=bs.length,every=Math.ceil(n/7);
-  // one dashed line for each run of columns with the same team time
-  const runs=[];bs.forEach((b,i)=>{const c=colCap(b,weekly),l=runs.at(-1);if(l&&l.c===c)l.n++;else runs.push({c,i,n:1})});
-  const caps=runs.filter(r=>r.c).map(r=>`<div class="capc" style="left:${r.i/n*100}%;width:${r.n/n*100}%;bottom:${r.c/ymax*100}%"></div>`).join('');
-  const lab=(b,i)=>n<=10?b.lab:weekly?(i%every?'':b.lab):pd(b.s).getDay()===1?pd(b.s).toLocaleDateString('en-GB',{day:'numeric',month:'short'}):'';
-  return `<div class="cc">${grid.map(v=>`<div class="gl" style="bottom:${v*60/ymax*100}%"><span>${v}h</span></div>`).join('')}${avg?`<div class="avgl" style="bottom:${avg/ymax*100}%"></div>`:''}<div class="cols">${bs.map(b=>{const name=weekly?'Week of '+b.lab:fd(b.s),hs=holidaysIn(b.s,b.end),cp=colCap(b,weekly),off=!weekly&&hs.length,t=name+'\n'+H(cp)+' available\n'+(hs.length?(weekly?plural(hs.length,'public holiday'):'Public holiday: '+HOL[hs[0]])+'\n':'')+(b.E.length?plural(b.E.length,'request')+', '+H(b.tot)+(cp?' ('+pct(b.tot,cp)+' of the team’s '+(weekly?'week':'day')+')':'')+'\n'+typeTip(b.E):b.s>today()?'Still to come':'Nothing logged');
-    if(off&&!b.E.length)return `<div class="c hol" role="img" aria-label="${esc(t.replace(/\n/g,', '))}" data-tip="${esc(t)}">${n<=10?'<em><span>Holiday</span></em>':''}</div>`;
-    return `<button type="button" class="c${off?' hol':''}" tabindex="-1" ${b.E.length?`data-dr="${dr(name,l=>l.date>=b.s&&l.date<=b.end)}"`:'disabled'} aria-label="${esc(t.replace(/\n/g,', '))}" data-tip="${esc(t)}">${typeParts(b.E).filter(p=>p.m).map(p=>`<i style="height:calc(${p.m/ymax*100}% - 2px);background:var(${p.t.v})"></i>`).join('')}${b.tot&&(n<=7||b.tot===top)?`<span class="v" style="bottom:${b.tot/ymax*100}%">${H(b.tot)}</span>`:''}</button>`}).join('')}</div>${caps}<div class="capl" style="bottom:${capM/ymax*100}%"><span>before leave · full team ${weekly?'week':'day'} ${H(capM)} (${INTERNAL.length} people × ${weekly?40:8}h)${weekly&&bs.some(b=>holidaysIn(b.s,b.end).length)?', less in holiday weeks':''}</span></div></div>
-  <div class="cx" aria-hidden="true">${bs.map((b,i)=>`<span class="${b.s<=today()&&today()<=b.end?'td':''}">${esc(lab(b,i))}</span>`).join('')}</div>`;
-}
-
 /* unplanned */
 const TSVH=['Date','Ticket no.','Ticket link','Type','Description','Handled by','Minutes spent','Hours spent','Story points','Urgent','Request time','Requested by','Status','Delayed ticket no.','Delayed ticket link','Root cause / notes','App fix could remove it?'];
 const cell=v=>String(v??'').replace(/[\t\r\n]+/g,' ');
@@ -1182,215 +1128,33 @@ async function copyTickets(){
   try{await navigator.clipboard.writeText([['Ticket #','Title','PIC','Team','Stage','Blocked?','Kendala','Latest Update','Last check-in','Health'].join('\t'),...rows].join('\n'));toast(`Copied ${rows.length} tickets`)}catch{toast('Copy was blocked by the browser')}}
 
 /* pulse */
-const heatLv=(v,mx)=>Math.min(4,Math.max(1,Math.ceil(v/mx*4)));
-const heat=lv=>`background:var(--h${lv});color:var(--hi${lv})`;
-const ramp=w=>`<div class="ramp">Fewer ${w} <i class="z"></i>${[1,2,3,4].map(i=>`<i style="background:var(--h${i})"></i>`).join('')} More</div>`;
-function peopleHeat(L,wd){
-  const available=new Map(capacity(rFrom,rTo).people.map(p=>[p.name,p.available]));
-  const names=[...new Set([...available.keys(),...L.map(l=>l.by).filter(Boolean)])];
-  if(!names.length)return '<p>No members in this period.</p>';
-  const rows=names.map(p=>{const E=L.filter(l=>l.by===p);return{p,E,m:sum(E),parts:typeParts(E)}}).sort((a,b)=>b.m-a.m),mx=Math.max(1,...rows.flatMap(r=>r.parts.map(x=>x.m))),tot=sum(L);
-  return `<p class="lead"><b>${esc(reportLabel(rows[0].p))}</b> handled the most: ${H(rows[0].m)}, or ${pct(rows[0].m,tot)} of the total.</p>
-  <table class="hp"><thead><tr><th></th>${TYPES.map(t=>`<th scope="col" title="${t.n}" aria-label="${t.n}"><i class="dot" style="background:var(${t.v})"></i><span class="fullType">${t.s}</span><span class="compactType">${({'Patching':'Patch','Prod case':'Prod','Regulatory':'Reg.'})[t.s]||t.s}</span></th>`).join('')}<th class="tot">Total</th></tr></thead><tbody>${rows.map(r=>`<tr><th scope="row">${r.E.length?`<button type="button" class="lk" data-dr="${dr('Handled by '+r.p,l=>l.by===r.p)}">${esc(reportLabel(r.p))}</button>`:esc(reportLabel(r.p))}</th>${r.parts.map(({t,m})=>{const n=r.E.filter(l=>l.type===t.n).length,nm=r.p+', '+t.n.toLowerCase();return m?`<td><button type="button" style="${heat(heatLv(m,mx))}" data-dr="${dr(nm,l=>l.by===r.p&&l.type===t.n)}" aria-label="${esc(nm)}, ${H(m)}" data-tip="${esc(nm+'\n'+plural(n,'request')+', '+H(m))}">${H(m)}</button></td>`:'<td class="z"></td>'}).join('')}<td class="tot">${H(r.m)}${available.get(r.p)?`<small>${pct(r.m,available.get(r.p))} of ${H(available.get(r.p))}</small>`:''}</td></tr>`).join('')}</tbody></table>${ramp('hours')}
-  <p class="unote">Percentages use each person’s available hours.</p>`}
-const reqKey=l=>(l.reqBy||'').trim().toLowerCase();
-// the same job logged twice often differs only by a policy or ticket number
-const jobKey=l=>{const k=String(l.desc||'').toLowerCase().replace(/\S*\d\S*/g,' ').replace(/[^\p{L}]+/gu,' ').trim();return k.length>3?k:String(l.desc||'').toLowerCase().trim()};
-function groupBy(L,key){const g=new Map();L.forEach(l=>{const k=key(l);if(!g.has(k))g.set(k,{k,E:[]});g.get(k).E.push(l)});return[...g.values()].map(r=>({...r,m:sum(r.E)})).sort((a,b)=>b.m-a.m||b.E.length-a.E.length)}
-const commonest=a=>{const c={};a.forEach(x=>c[x]=(c[x]||0)+1);return Object.keys(c).sort((x,y)=>c[y]-c[x])[0]};
-function requesterTable(L){
-  const G=groupBy(L,reqKey).map(r=>({...r,n:r.k?commonest(r.E.map(l=>l.reqBy.trim())):'No name given'})),top=G.slice(0,8),rest=G.slice(8),max=G[0].m||1;
-  const tr=(name,E,m,d)=>`<tr><td><button type="button" class="lk" data-dr="${d}">${esc(name)}</button></td><td data-tip="${esc(name+'\n'+typeTip(E))}">${bars(E,max)}</td><td class="n">${H(m)}</td><td class="n sub">${E.length}</td></tr>`;
-  const ks=new Set(rest.map(r=>r.k)),RE=rest.flatMap(r=>r.E);
-  return `<table class="tb"><thead><tr><th style="width:30%">Requester</th><th style="width:42%"></th><th class="n">Hours</th><th class="n">Requests</th></tr></thead><tbody>${top.map(r=>tr(r.n,r.E,r.m,dr(r.k?'Requested by '+r.n:'No requester name',l=>reqKey(l)===r.k))).join('')}${rest.length?`<tr><td><button type="button" class="lk" data-dr="${dr(plural(rest.length,'other requester'),l=>ks.has(reqKey(l)))}">${plural(rest.length,'other')}</button></td><td></td><td class="n">${H(sum(RE))}</td><td class="n sub">${RE.length}</td></tr>`:''}</tbody></table>`}
-const FIXES=['Yes','Maybe','No'];
-const fixAnswer=E=>{const a=FIXES.find(a=>E.some(l=>l.appFix===a)),n=E.filter(l=>l.appFix===a).length;return a?n<E.length?`${a} (${n} of ${E.length})`:a:''};
-// a job whose only answers are No isn't a candidate
-const fixJobs=L=>groupBy(L,jobKey).filter(r=>(r.E.length>1||r.E[0].appFix==='Yes')&&!fixAnswer(r.E).startsWith('No')).slice(0,7).map(r=>({...r,n:r.E.length>1?commonest(r.E.map(l=>String(l.desc).replace(/\s*\S*\d\S*/g,' ').replace(/\s+/g,' ').trim()||l.desc)):r.E[0].desc,fix:fixAnswer(r.E)}));
-function fixTable(L){
-  const J=fixJobs(L),yes=L.filter(l=>l.appFix==='Yes'),none=L.filter(l=>!l.appFix);
-  return `<p class="lead">${yes.length?`<b>${H(sum(yes))}</b> is marked as work an app fix could remove.`:'No request is marked as work an app fix could remove.'}${none.length?` ${none.length} of ${plural(L.length,'request')} <span style="white-space:nowrap"><button type="button" class="lk" data-dr="${dr('App fix not answered',l=>!l.appFix)}">have no answer yet</button>.</span>`:''}</p>
-  ${J.length?`<table class="tb"><thead><tr><th>Job</th><th class="n">Times</th><th class="n">Hours</th><th class="n">App fix?</th></tr></thead><tbody>${J.map(r=>`<tr><td><button type="button" class="lk" data-dr="${dr(r.n,l=>jobKey(l)===r.k)}">${esc(r.n)}</button></td><td class="n sub">${r.E.length}</td><td class="n">${H(r.m)}</td><td class="n sub">${r.fix||'Not answered'}</td></tr>`).join('')}</tbody></table><p class="note unote">Jobs logged more than once, or marked Yes, by hours. Jobs marked No are left out. Numbers in the description are ignored when matching.</p>`:'<div class="nodata">No repeated job to fix in this period.</div>'}`}
-function arrivals(L){
-  const days=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],full=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
-  const slot=l=>{const h=parseInt(l.reqTime,10);return h<8?0:h>17?11:h-7},dow=l=>(pd(l.date).getDay()+6)%7;
-  const E=L.filter(l=>l.reqTime&&l.date);
-  if(!E.length)return '<div class="nodata">Add request times when logging to see this.</div>';
-  const slots=['Before 8',...Array.from({length:10},(_,i)=>pad(i+8)),'After 18'],long=s=>s===0?'before 08:00':s===11?'from 18:00':`${pad(s+7)}:00–${pad(s+7)}:59`;
-  const g={};let mx=3;E.forEach(l=>{const k=dow(l)+'|'+slot(l);(g[k]=g[k]||[]).push(l);mx=Math.max(mx,g[k].length)});
-  const byH=slots.map((_,s)=>E.filter(l=>slot(l)===s).length),work=byH.slice(1,11),pk=work.indexOf(Math.max(...work)),out=E.filter(l=>dow(l)>4||[0,11].includes(slot(l))).length;
-  const rows=days.map((_,i)=>i).filter(i=>i<5||E.some(l=>dow(l)===i));
-  return `<p class="lead">${work[pk]?`Most came between <b>${pad(pk+8)}:00 and ${pad(pk+9)}:00</b> (${work[pk]} of ${E.length}). `:''}${out||'None'} came outside working hours (08:00–18:00, Monday to Friday).${E.length<L.length?` ${L.length-E.length} had no time.`:''}</p>
-  <table class="ar"><thead><tr><th></th>${slots.map((s,i)=>`<th scope="col">${i===0?'&lt;8':i===11?'18+':s}</th>`).join('')}</tr></thead><tbody>${rows.map(d=>`<tr><th scope="row">${days[d]}</th>${slots.map((_,s)=>{const c=g[d+'|'+s];if(!c)return '<td class="z"></td>';const lv=heatLv(c.length,mx),nm=full[d]+' '+long(s);return `<td><button type="button" style="${heat(lv)}" data-dr="${dr(nm,l=>!!l.reqTime&&dow(l)===d&&slot(l)===s)}" aria-label="${nm}, ${plural(c.length,'request')}" data-tip="${esc(nm+'\n'+plural(c.length,'request')+', '+H(sum(c)))}">${c.length}</button></td>`}).join('')}</tr>`).join('')}</tbody></table>${ramp('requests')}`}
-function stopDelayed(){
-  delayed?.stop?.();
-  delayed=null;
-}
-function delayedTable(L){
-  const G=groupBy(L.filter(l=>l.delayed),l=>l.delayed);
-  const numbers=G.slice(0,8).map(r=>r.k).filter(no=>!tickets.some(t=>t.no===no||t.id===no));
-  const key=JSON.stringify(numbers);
-  if(delayed?.key!==key){
-    stopDelayed();
-    if(canBoard&&numbers.length){
-      const state=delayed={key,rows:[]};
-      state.stop=db.watchTicketNumbers(numbers,rows=>{
-        if(delayed!==state)return;
-        state.rows=rows;
-        render();
-      },()=>{if(delayed===state){state.rows=[];render()}});
-    }
-  }
-  const linked=tickets.concat(delayed?.rows.map(ticketRow)||[]);
-  if(!G.length)return '<div class="nodata">No entry names a delayed ticket. Fill in “Sprint ticket it delayed” when logging.</div>';
-  return `<table class="tb"><thead><tr><th>Sprint ticket</th><th class="n">Interruptions</th><th class="n">Hours</th></tr></thead><tbody>${G.slice(0,8).map(r=>{const t=linked.find(x=>x.no===r.k||x.id===r.k);return `<tr><td><button type="button" class="lk" data-dr="${dr('Delayed #'+r.k,l=>l.delayed===r.k)}">#${esc(r.k)}${t?' '+esc(t.title):''}</button>${t?`<div class="unote">${esc(slabel(t.status))}, ${esc(pname(t.pic))}</div>`:''}</td><td class="n sub">${r.E.length}</td><td class="n">${H(r.m)}</td></tr>`}).join('')}</tbody></table>${G.length>8?`<p class="unote">${G.length-8} more tickets, ${H(sum(G.slice(8).flatMap(r=>r.E)))}.</p>`:''}`}
 $('copyManagement').addEventListener('click',async()=>{
   if(view!=='pulse'||!canBoard||!canLog)return;
   const from=rFrom,to=rTo;
   const board=await completeBoard();
   if(!board||view!=='pulse'||!canLog||!logReady||from!==rFrom||to!==rTo)return;
-  const text=window.MarvelReports.managementSummary(board,periodFacts(),from,to,
+  const text=managementSummary(board,periodFacts(),from,to,
     {boardHealth,ARCH,today,plural,H,leaveState,pct,typeParts,sum});
   try{await navigator.clipboard.writeText(text);toast('Management summary copied')}
   catch{toast('Copy was blocked by the browser')}
 });
 $('copySum').addEventListener('click',async()=>{
-  const f=periodFacts(),{L,min,cap}=f,ln=(t,a)=>a.length?['',t,...a.map(x=>'- '+x)]:[];
-  const txt=[`Unplanned work, ${dspan(rFrom,rTo)}`,`${H(min)} from ${plural(L.length,'request')}, ${leaveState!=='ready'?'leave unavailable.':cap?`${pct(min,cap)} of team time (${H(cap)}).`:'0h available.'}`,...(paceFacts(f)?['Pace: '+paceText(paceFacts(f))+'.']:[]),compareText(f),
-    ...ln('By kind',typeParts(L).filter(p=>p.m).map(p=>`${p.t.n}: ${H(p.m)} (${pct(p.m,min)})`)),
-    ...ln('By person',groupBy(L,l=>reportLabel(l.by)).map(r=>`${r.k}: ${H(r.m)}`)),
-    ...ln('Top requesters',groupBy(L,reqKey).slice(0,5).map(r=>`${r.k?commonest(r.E.map(l=>l.reqBy.trim())):'No name given'}: ${H(r.m)}, ${plural(r.E.length,'request')}`)),
-    ...ln('Fix first',fixJobs(L).slice(0,5).map(r=>`${r.n}: ${r.E.length}×, ${H(r.m)}, app fix: ${r.fix||'not answered'}`)),
-    ...(f.long.length?['',`Not counted: ${plural(f.long.length,'item')} over 8h (${H(sum(f.long))}).`]:[])].filter((x,i)=>x||i>3).join('\n');
+  const txt=summaryForPeriod().text();
   try{await navigator.clipboard.writeText(txt);toast('Summary copied')}catch{toast('Copy was blocked by the browser')}});
-function dotMap(){
-  const act=tickets.filter(t=>!isClosed(t));
-  const ppl=PEOPLE.filter(p=>act.some(t=>t.pic===p.n));
-  if(!ppl.length)return '<div class="nodata">No tickets on the board.</div>';
-  return `<div class="dm" style="grid-template-columns:minmax(90px,130px) repeat(${STAGES.length},minmax(64px,1fr))"><span></span>${STAGES.map(s=>`<span class="h ${s.kind==='wait'?'wait':''}">${esc(s.l||s.k)}</span>`).join('')}
-  ${ppl.map(p=>`<span class="rl" style="display:flex;gap:6px;align-items:center">${av(p.n)}${esc(p.s||p.n)}</span>${STAGES.map(s=>{const ts=act.filter(t=>t.pic===p.n&&t.status===s.k);return `<span class="cell ${s.kind==='wait'?'wait':''}">${ts.map(t=>{const h=health(t);return `<button class="tk ${h}" style="background:${HEALTH[h].c}" data-id="${esc(t.id)}" aria-label="${esc('#'+t.no+' '+HEALTH[h].l)}" data-tip="${esc('#'+t.no+' '+t.title+'\n'+HEALTH[h].l+' · '+hText(t,h))}"></button>`}).join('')}</span>`}).join('')}`).join('')}</div>
-  <div class="leg">${['fresh','due','wait','blocked'].map(k=>`<span><i class="dot ${k}" style="background:${HEALTH[k].c}"></i>${HEALTH[k].l}</span>`).join('')}<span class="muted">Hatched columns = waiting on someone else. Tap a dot to open the ticket.</span></div>`}
-// Reviewers load a snapshot on demand. A session change invalidates pending pages.
-let sprint=null,monthly=false;
-function resetSprint(){
-  sprint=null;
-  $('sprintReport').hidden=true;
-  monthly=false;
-  $('sprintData').replaceChildren();
-  $('sprintStatus').textContent='';
-}
-function canReport(){return reviewQueue!==null&&canBoard&&canLog&&grants?.pulse}
-$('loadSprint').addEventListener('click',async()=>{
-  if(!canReport()||sprint?.loading)return;
-  const previous=sprint?.checkpoint;
-  const state=sprint={loading:true,checkpoint:previous};
-  const current=()=>sprint===state&&canReport();
-  renderSprint();
-  try{
-    const next=await SprintReport.refresh(previous,(...args)=>db.activityPage(...args),norm,current);
-    if(!current())return;
-    state.checkpoint=next;
-    state.changes=Array.from(next.moves.values());
-    state.time=new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
-  }catch{
-    if(!current())return;
-    state.error=true;
-  }
-  state.loading=false;
-  if(view==='pulse')render();
-});
-$('trendWeek').onclick=()=>{monthly=false;renderSprint()};
-$('trendMonth').onclick=()=>{monthly=true;renderSprint()};
-
-function renderSprint(){
-  if(!canReport()){resetSprint();return}
-  $('sprintReport').hidden=false;
-  const ready=sprint?.time;
-  $('loadSprint').disabled=!!sprint?.loading;
-  $('loadSprint').textContent=ready?'Refresh history':sprint?.error?'Retry':'Load report';
-  $('trendPeriod').hidden=!ready;
-  $('trendWeek').setAttribute('aria-pressed',!monthly);
-  $('trendMonth').setAttribute('aria-pressed',monthly);
-  const output=$('sprintData'),status=$('sprintStatus');
-  output.replaceChildren();
-  if(!ready){
-    status.textContent=sprint?.error?'Could not load ticket history. Try again.':sprint?.loading?'Reading activity history…':
-      'Delivery trends, cycle time and delays.';
-    return;
-  }
-  const elapsed=(start,end)=>workdaysFrom(start,shift(end,-1));
-  const byId=sprint.checkpoint.byId;
-  const {deliveries,stages}=SprintReport.analyze(sprint.changes,byId,rFrom,rTo,elapsed);
-  const series=SprintReport.series(deliveries,rFrom,rTo,monthly);
-  const peak=series.reduce((n,b)=>Math.max(n,b.count),1);
-  const people=new Map();
-  for(const row of deliveries){
-    if(!people.has(row.person))people.set(row.person,[]);
-    people.get(row.person).push(row);
-  }
-  function average(rows){
-    const measured=rows.filter(r=>r.cycle!==null);
-    return measured.length?(measured.reduce((n,r)=>n+r.cycle,0)/measured.length).toFixed(1)+'d':'—';
-  }
-  const measured=deliveries.filter(d=>d.cycle!==null).length;
-  const {cap,min}=periodFacts(),remaining=cap-min;
-  const metric=(label,value,detail)=>`<div><span class="muted">${label}</span><strong>${value}</strong><small>${detail}</small></div>`;
-  const slow=stages.filter(s=>s.slow.size>=2);
-  status.textContent=`${rFrom} – ${rTo} · History loaded at ${sprint.time}. Refresh after ticket changes.`;
-  output.innerHTML=`<div class="sprintMetrics">
-    ${metric('Delivered',deliveries.length,'First recorded completion')}
-    ${metric('Average cycle',average(deliveries),measured+' of '+deliveries.length+' measured')}
-    ${metric('Recurring delays',slow.length,'Stages with 2+ slow tickets')}
-    ${metric(remaining<0?'Over capacity':'Left for sprint',leaveState==='ready'?H(Math.abs(remaining)):'—',H(min)+' unplanned') }
-    </div>
-    <div class="pg">
-      <section><h3>Delivery trend</h3><p class="unote">${monthly?'Calendar month':'Week starting Monday'} · Selected dates only</p>
-        <div class="trendRows">${series.slice().reverse().map(b=>`<div><span>${b.key}</span><span class="bars trk"><i style="width:${100*b.count/peak}%;background:var(--good)"></i></span><b>${b.count}</b></div>`).join('')}</div>
-      </section>
-      <section><h3>By developer</h3><p class="unote">Assigned at completion</p>
-        ${people.size?`<table class="tb"><thead><tr><th>Developer</th><th class="n">Delivered</th><th class="n">Avg cycle</th></tr></thead><tbody>
-        ${[...people].sort((a,b)=>b[1].length-a[1].length).map(([name,rows])=>`<tr><td>${esc(name)}</td><td class="n">${rows.length}</td><td class="n">${average(rows)}</td></tr>`).join('')}</tbody></table>`:'No recorded completions in this period.'}
-      </section>
-    </div>
-    ${deliveries.length?`<details class="unote" style="margin-bottom:24px">
-      <summary>View ${plural(deliveries.length,'delivered ticket')}</summary>
-      <div style="overflow:auto"><table class="tb"><thead><tr><th>Ticket</th><th>Developer</th><th>Delivered</th><th class="n">Cycle</th></tr></thead><tbody>
-      ${deliveries.slice().reverse().map(d=>{
-        const t=byId.get(d.id);
-        return `<tr><td><a href="${RM+encodeURIComponent(t.no||d.id)}" target="_blank" rel="noopener noreferrer">#${esc(t.no||d.id)}</a> ${esc(t.title)}</td>
-          <td>${esc(d.person)}</td><td>${esc(d.date)}</td><td class="n">${d.cycle===null?'Unknown start':d.cycle+'d'}</td></tr>`;
-      }).join('')}</tbody></table></div>
-    </details>`:''}
-    <h3>Time in stage</h3>
-    <p class="unote">Visits ending in this period. A slow ticket spent at least 3 working days in one visit.</p>
-    ${stages.length?`<table class="tb"><thead><tr><th>Stage</th><th class="n">Visits</th><th class="n">Average</th><th class="n">Slow tickets</th></tr></thead><tbody>
-    ${stages.map(s=>`<tr><td>${esc(s.name)}</td><td class="n">${s.count}</td><td class="n">${(s.total/s.count).toFixed(1)}d</td><td class="n" style="${s.slow.size>=2?'color:var(--warn-ink);font-weight:600':''}">${s.slow.size}</td></tr>`).join('')}</tbody></table>`:'No recorded stage exits with known start dates.'}
-    <details class="unote"><summary>How these figures are calculated</summary>
-      Each ticket counts once when it first moves to Complete or Closed. Deleted tickets and tickets created already complete are excluded.
-      Cycle time starts at the first known On Development entry. Missing starts are excluded from averages.
-      Durations count weekdays before the exit date, excluding public holidays. Same-day changes take zero days.
-      History before Activity was enabled may be missing. Remaining sprint capacity is available team time minus counted unplanned hours. Actual sprint effort is not logged.
-    </details>`;
-}
-
+const performanceReport=createPerformance({
+  canReport:()=>!!(reviewQueue!==null&&canBoard&&canLog&&grants?.pulse),
+  active:()=>view==='pulse',render,read:(...args)=>db.activityPage(...args),norm,
+  period:()=>({rFrom,rTo,leaveState}),periodFacts,H,plural,RM,
+  elapsed:(start,end)=>workdaysFrom(start,shift(end,-1))
+},publish);
 function renderPulse(){
-  renderSprint();
-  if(!canLog){$('pgrid').innerHTML='';return}
+  performanceReport.show();
+  if(!canLog){clearPulse();return}
   const L=counted(inRange(rFrom,rTo));
-  if(!L.length){stopDelayed();$('pgrid').innerHTML=logReady?'<div class="empty" style="grid-column:1/-1">Nothing counted in this period. Choose a longer one above.</div>':'';return}
-  const weekly=(pd(rTo)-pd(rFrom))/864e5>35,u=weekly?'week':'day';
-  const bs=buckets(rFrom,rTo,weekly).map(b=>({...b,m:sum(L.filter(l=>l.date>=b.s&&l.date<=b.end))})),pk=bs.reduce((a,b)=>b.m>a.m?b:a);
-  const peak=`Busiest: <b>${weekly?'week of '+esc(pk.lab):esc(fd(pk.s))}</b>, ${H(pk.m)}${colCap(pk,weekly)?`, or ${pct(pk.m,colCap(pk,weekly))} of the team’s ${H(colCap(pk,weekly))} that ${u}`:''}.`;
-  $('pgrid').innerHTML=`<section class="panel w8"><h2>Hours by ${u}</h2><p class="muted">Select a bar to open the matching work log.</p><p class="lead">${peak}</p>${colChart(L,rFrom,rTo,weekly)}<div class="leg">${TYPES.map(t=>`<span><i class="dot" style="background:var(${t.v})"></i>${t.n}</span>`).join('')}${avgPace(L,rFrom,rTo,weekly)?`<span><i class="ln"></i>Average pace ${H(avgPace(L,rFrom,rTo,weekly))} a ${weekly?'5-day week':'working day'}</span>`:''}${!weekly&&holidaysIn(rFrom,chartEnd()).length?'<span><i class="hsw"></i>Public holiday</span>':''}</div></section>
-  <section class="panel w4"><h2>Hours by person</h2>${peopleHeat(L,workdaysFrom(rFrom,rTo))}</section>
-  <section class="panel"><h2>Hours by requester</h2>${requesterTable(L)}</section>
-  <section class="panel"><h2>Recurring requests</h2>${fixTable(L)}</section>
-  <section class="panel"><h2>Request times</h2>${arrivals(L)}</section>
-  <section class="panel"><h2>Delayed sprint tickets</h2>${delayedTable(L)}</section>`;
-  $('pgrid').querySelector('.cc button.c:not(:disabled)')?.setAttribute('tabindex','0');
+  if(!L.length){delayed.stop();clearPulse(logReady);return}
+  const groups=delayedGroups(L);
+  showPulse(L,reportPeriod(),groups,delayed.linked(groups,tickets,canBoard,ticketRow));
 }
-$('pgrid').addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||!e.target.matches('.cc button.c')||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;const c=[...document.querySelectorAll('.cc button.c:not(:disabled)')],i=c.indexOf(e.target),n=c[e.key==='Home'?0:e.key==='End'?c.length-1:Math.max(0,Math.min(c.length-1,i+(e.key==='ArrowLeft'?-1:1)))];e.preventDefault();e.target.tabIndex=-1;n.tabIndex=0;n.focus()});
-$('pgrid').addEventListener('click',e=>{const d=e.target.closest('.tk');if(d)openT(d.dataset.id)});
 
 /* Reviewer history. Keep the cursor and results scoped to this sign-in. */
 let activity=null;
@@ -1492,11 +1256,11 @@ function teardownSubs(){
   $('ownerQuery').value='';showBreakdown=false;
   $('boardMessage').textContent='';
   toggleTools('Filters',false);toggleTools('More',false);
-  stopArchive();stopDelayed();
+  stopArchive();delayed.stop();
   $('archivePanel').open=false;
   clearUndo();
   clearReminders();
-  resetSprint();
+  performanceReport.reset();
   leave=[];leaveState='loading';
   leaveRequest=leaveResult=null;showLeaveResult();
   $('saveLeave').disabled=false;$('saveLeave').textContent='Apply';
@@ -1522,7 +1286,8 @@ function teardownSubs(){
   $('archiveSearch').value='';
   $('archiveCount').textContent='';
   renderEntries(null);
-  for(const id of ['ticketRead','boardReport','mobilePerson','closedList','closedSum','reqList','pgrid'])$(id).replaceChildren();
+  for(const id of ['ticketRead','boardReport','mobilePerson','closedList','closedSum','reqList'])$(id).replaceChildren();
+  clearPulse();
   tip.hidden=true;drill=null;pulseOrigin=null;DR=[];
   tickets=[];logs=[];syncDuplicate();canBoard=null;canLog=null;boardReady=false;logReady=false;
 }
@@ -1956,7 +1721,7 @@ const workspace=window.MarvelWorkspace?.({
     $('picBar').scrollIntoView({block:'start'});
   }
 });
-const ops=window.MarvelOperations?.({
+const ops=createOperations({
   $,esc,LS,openT,shift,today,wdays,H,capacity,isWork,longQ,resolveWork,completeBoard,offerUndo,toast,
   state:()=>({db,auth,user:auth?.currentUser(),board:!!canBoard,log:!!canLog,logReady,
     edit:canEditBoard(),logEdit:canEditLog(),pulse:!!grants?.pulse,reviewer:!!reviewQueue,

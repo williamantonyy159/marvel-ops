@@ -31,6 +31,7 @@ const logs=[
 let refreshBoard,user,signIn,boardReads=0,logReads=0,historyReads=0;
 const auth={currentUser:()=>user,onAuthStateChanged:fn=>{signIn=fn}};
 const db={
+  async presence(){},
   watchAccess(account,fn){
     fn(account.reviewer?null:{email:account.email,status:'approved',permissions:account.permissions});
     return ()=>{};

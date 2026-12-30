@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const {transition,analyze,series} = require('../sprint.js');
+const {transition,analyze,series} = require('../src/features/reports/history.mts');
 const change=(id,before,after,date,since,person='William')=>({id,before,after,date,since,person});
 const ids=new Set(['a','b','c','d','e']);
 const rows=[
@@ -33,7 +33,7 @@ for(const patch of [{kind:'unplanned'},{restoredFrom:'x'},{after:null},{after:{s
 console.log('PASS: cycles, attribution, repeats, missing dates, exclusions and trend boundaries');
 
 async function testRefresh(){
-  const {refresh}=require('../sprint.js');
+  const {refresh}=require('../src/features/reports/history.mts');
   const start={status:'On Development',statusSince:'2027-01-01',no:'5'};
   const end={...start,status:'Complete',statusSince:'2027-01-08',pic:'Rani'};
   const events=[];
