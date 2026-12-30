@@ -1,11 +1,9 @@
 const assert = require('node:assert/strict');
 const {JSDOM} = require('jsdom');
-const {readFileSync} = require('node:fs');
 const test = require('node:test');
 
 test('Concurrent reads share one request, isolated by session and cleared on failure',async()=>{
-  const w = {};
-  new Function('window',readFileSync('reads.js','utf8'))(w);
+  const w={MarvelReads:require('../src/shared/reads.mts').concurrentReads()};
   let calls=0;
   const scope={}, load=()=>++calls;
   const first=w.MarvelReads(scope,load);
@@ -18,8 +16,7 @@ test('Concurrent reads share one request, isolated by session and cleared on fai
 });
 test('Diagnostics discard raw content, remain bounded and return a copy',()=>{
   const {window:w}=new JSDOM('',{runScripts:'outside-only'});
-  w.eval(readFileSync('diagnostics.js','utf8'));
-  const api=w.MarvelDiagnostics;
+  const api=require('../src/shared/diagnostics.mts').installDiagnostics(w);
   for(let i=0;i<55;i++)api.record('render',120);
   api.record('secret');
   w.dispatchEvent(new w.ErrorEvent('error',{message:'secret'}));

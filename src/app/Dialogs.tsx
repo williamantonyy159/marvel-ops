@@ -1,3 +1,5 @@
+import { BulkList } from '../features/sprint-board/BulkList'
+import { SearchResults } from '../features/workspace/SearchResults'
 import { TicketEditor } from '@/features/sprint-board/TicketEditor'
 import type { TicketActions } from '@/features/sprint-board/editor'
 export function Dialogs({ editor }: { editor: React.RefObject<TicketActions | null> }) {
@@ -87,7 +89,7 @@ export function Dialogs({ editor }: { editor: React.RefObject<TicketActions | nu
             <input type="checkbox" id="bulkAll" /> Select all visible tickets{' '}
             <span id="bulkCount"></span>
           </label>
-          <div id="bulkList"></div>
+          <BulkList />
           <div className="row2">
             <label>
               Assign to<select className="in" id="bulkOwner"></select>
@@ -156,7 +158,7 @@ export function Dialogs({ editor }: { editor: React.RefObject<TicketActions | nu
             <div id="searchHistory"></div>
           </details>
           <div className="muted" role="status" id="globalStatus"></div>
-          <div id="globalResults"></div>
+          <SearchResults />
         </form>
       </dialog>
       <TicketEditor actions={editor} />

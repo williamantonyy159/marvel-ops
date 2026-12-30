@@ -11,8 +11,8 @@
     "test:firestore": "node scripts/test_ranges.mjs && node scripts/test_access.mjs",
     "test:browser": "node scripts/test_browser.mjs",
     "test:engineering": "node --test scripts/test_engineering.cjs",
-    "lint": "eslint src app.d.ts vite.config.mts",
-    "format:check": "prettier --check \"src/**/*.{ts,tsx,mts}\" app.d.ts vite.config.mts eslint.config.mjs scripts/architecture*.mjs",
+    "lint": "eslint src vite.config.mts",
+    "format:check": "prettier --check \"src/**/*.{ts,tsx,mts}\" vite.config.mts eslint.config.mjs scripts/architecture*.mjs",
     "check:architecture": "node --test scripts/architecture.test.mjs && node scripts/architecture.mjs",
     "check": "npm run lint && npm run format:check && npm run check:architecture && npm run typecheck"
   },

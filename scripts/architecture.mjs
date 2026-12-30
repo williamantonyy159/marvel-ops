@@ -43,7 +43,7 @@ export function check(files) {
       const path = spec.startsWith('@/')
         ? posix.normalize(spec.slice(2))
         : posix.join(posix.dirname(from), spec)
-      if (path.endsWith('.css') || (from === 'main.tsx' && path === '../app.js')) continue
+      if (path.endsWith('.css')) continue
       const target = ['', '.ts', '.tsx', '.mts', '/index.ts', '/index.tsx', '/index.mts']
         .map((ext) => path + ext)
         .find((p) => files.has(p))

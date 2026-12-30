@@ -76,8 +76,6 @@ const phone={matches:true,addEventListener(){}};
 w.matchMedia=query=>query==='(max-width:700px)'?phone:{matches:false,addEventListener(){}};
 async function run(){
   w.localStorage.setItem('mops.range',JSON.stringify({p:'custom',f:'2025-02-01',t:'2025-02-02'}));
-  w.eval(read('workspace.js'));
-  w.eval(require('node:fs').readFileSync(__dirname+'/../productivity.js','utf8'));
   require('./load-app.cjs')(w);
   await testDailyViews();
   await testApprovals();

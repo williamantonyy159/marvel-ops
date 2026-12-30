@@ -1,3 +1,4 @@
+import { ActivityRows } from './ActivityRows'
 import { SprintPerformance } from './SprintPerformance'
 import { PulseGrid } from './PulseGrid'
 export function Pulse() {
@@ -40,7 +41,7 @@ export function Activity() {
           </button>
         </div>
         <p className="muted" role="status" id="activityCount"></p>
-        <div id="activityRows"></div>
+        <ActivityRows />
         <button className="btn" id="activityMore" hidden>
           Load older activity
         </button>

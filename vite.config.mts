@@ -2,17 +2,8 @@ import { fileURLToPath } from 'node:url'
 import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 
-// Classic scripts keep their original order and URLs until their controllers migrate.
-const runtime = [
-  'diagnostics.js',
-  'config.js',
-  'holidays.js',
-  'exporter.js',
-  'workspace.js',
-  'productivity.js',
-  'reads.js',
-  'vendor/xlsx.full.min.js',
-]
+// Deployment configuration, generated holiday data and the lazy spreadsheet vendor asset.
+const runtime = ['config.js', 'holidays.js', 'vendor/xlsx.full.min.js']
 
 export default defineConfig({
   base: './',

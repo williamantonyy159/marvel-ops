@@ -2,6 +2,7 @@
   "compilerOptions": {
     "target": "ES2022",
     "lib": [
+      "ES2023.Array",
       "ES2022",
       "ESNext.Temporal",
       "DOM",
@@ -33,7 +34,6 @@
   },
   "include": [
     "src",
-    "vite.config.mts",
-    "app.d.ts"
+    "vite.config.mts"
   ]
 }

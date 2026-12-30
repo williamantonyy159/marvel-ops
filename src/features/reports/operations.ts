@@ -26,7 +26,7 @@ type NoteData<T extends Note = Note> = T extends Note ? Omit<T, 'author' | 'tick
 type Log = Awaited<ReturnType<Database['planningInputs']>>['logs'][number]
 type State = {
   db: Database
-  auth: { signOut: () => Promise<void> }
+  auth: { signOut: () => Promise<void> } | null
   user: Identity | null
   board: boolean
   log: boolean
@@ -67,19 +67,6 @@ type Options = {
   completeBoard: () => Promise<Ticket[] | null>
   offerUndo: (change: unknown, message: string) => void
   toast: (s: string) => void
-}
-type ExcelSheet = Record<string, { t: string; z?: string } | { wch: number }[]>
-declare global {
-  interface Window {
-    XLSX?: {
-      utils: {
-        book_new: () => object
-        aoa_to_sheet: (rows: Cell[][]) => ExcelSheet
-        book_append_sheet: (book: object, sheet: ExcelSheet, name: string) => void
-      }
-      writeFile: (book: object, name: string) => void
-    }
-  }
 }
 type Detail = {
   owners: ReturnType<typeof C.sprint>['owners']
@@ -1075,7 +1062,7 @@ export function createOperations({
     const idle = Number(LS.get(pref('idle'), 0))
     if (idle && Date.now() - lastUse >= idle * 60000) {
       lastUse = Date.now()
-      s.auth.signOut().catch(() => toast('Sign out failed. Please sign out manually.'))
+      s.auth?.signOut().catch(() => toast('Sign out failed. Please sign out manually.'))
       return
     }
     if (

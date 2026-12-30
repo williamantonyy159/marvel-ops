@@ -10,7 +10,7 @@ const require = createRequire(import.meta.url);
 
 const XLSX = require(path.join(ROOT, 'vendor/xlsx.full.min.js'));
 import * as FirebaseDb from '../src/infrastructure/firebase/firebaseDb.mts';
-const Exporter = require(path.join(ROOT, 'exporter.js'));
+const Exporter = require(path.join(ROOT, 'src/features/exports/workbooks.mts'));
 
 // A clean checkout must exercise real workbook generation without private snapshots.
 const fixture = name => JSON.parse(fs.readFileSync(path.join(ROOT,'data',name+'.json'),'utf8'));

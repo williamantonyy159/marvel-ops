@@ -1,8 +1,5 @@
 const {readFileSync}=require('node:fs');
 module.exports = w => {
-  for(const name of ['diagnostics','reads']){
-    w.eval(readFileSync(__dirname+'/../'+name+'.js','utf8'));
-  }
   // Exercise the same compiled React entry as the packaged browser tests.
   const html=readFileSync(__dirname+'/../dist/index.html','utf8');
   const entry=html.match(/<script type="module"[^>]*src="([^"]+)"/)?.[1];

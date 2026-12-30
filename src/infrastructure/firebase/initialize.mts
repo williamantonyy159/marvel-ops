@@ -5,8 +5,9 @@ interface BrowserRuntime {
   firebase?: typeof firebase
   FirebaseDb?: { createFirebaseAdapter: typeof createFirebaseAdapter }
 }
-export function initializeFirebase(runtime: BrowserRuntime, config?: FirebaseConfig) {
+export function initializeFirebase(runtime: BrowserRuntime | Window, config?: FirebaseConfig) {
   if (
+    !('firebase' in runtime) ||
     !runtime.firebase ||
     !config?.apiKey ||
     !config.projectId ||

@@ -94,8 +94,6 @@ async function submit(remember){
   assert.equal(w.document.activeElement,el('l_desc'));
 }
 async function run(){
-  w.eval(readFileSync(__dirname+'/../workspace.js','utf8'));
-  w.eval(require('node:fs').readFileSync(__dirname+'/../productivity.js','utf8'));
   require('./load-app.cjs')(w);
   login('a','William Example');
   assert.equal(selected(),'William');
@@ -259,14 +257,13 @@ async function run(){
   assert.match(copied,/#125/);
   assert.equal(fullReads,1);
   let workbook;
-  w.MarvelExporter={exportTicketsExcel:opts=>{
-    workbook=opts;
-    return {exported:true,rowCount:28,filename:'test.xlsx'};
-  }};
+  const xlsx=require('../vendor/xlsx.full.min.js');
+  w.XLSX={...xlsx,writeFile:book=>{workbook=book}};
+  const rowCount=(book,name)=>xlsx.utils.sheet_to_json(book.Sheets[name],{header:1}).length-1;
   el('exportT').click();
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(workbook.archived.length,27);
-  assert.equal(workbook.active.length,1);
+  assert.equal(rowCount(workbook,'Archive'),27);
+  assert.equal(rowCount(workbook,'Active board'),1);
   const fetchBoard=db.allTickets;
   db.allTickets=async()=>{throw new Error('offline')};
   workbook=null;
@@ -377,16 +374,19 @@ async function run(){
   available(64);
   await apply('Rani',240,from);
   available(68);
-  const exporter=require('../exporter.js'),xlsx=require('../vendor/xlsx.full.min.js');
   let rows;
-  w.MarvelExporter={exportUnplannedExcel(opts){
-    const {workbook}=exporter.buildUnplannedWorkbook(xlsx,opts);
-    const data=xlsx.write(workbook,{type:'buffer',bookType:'xlsx'});
+  w.XLSX.writeFile=book=>{
+    const data=xlsx.write(book,{type:'buffer',bookType:'xlsx'});
     rows=xlsx.utils.sheet_to_json(xlsx.read(data).Sheets.Summary,{header:1});
-    return {exported:true,rowCount:1,filename:'test.xlsx'};
-  }};
+  };
   el('exportLog').click();
   await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(rows,undefined,'An empty range must not download a workbook');
+  const emptyExport=db.exportLogs;
+  db.exportLogs=async()=>[{id:'capacity',by:'Rani',desc:'Example',type:'Other',minutes:60,date:from}];
+  el('exportLog').click();
+  await new Promise(resolve=>setImmediate(resolve));
+  db.exportLogs=emptyExport;
   assert.equal(rows.find(row=>row[0]==='Team hours available')[1],68);
   assert.deepEqual(rows.at(-1).slice(0,3),['Rani',28,4]);
   await apply('Rani',0);
@@ -522,11 +522,11 @@ async function run(){
   typeDescription('Hist');
   assert.match(el('descOptions').textContent,/Historic item/);
   let exported;
-  w.MarvelExporter.exportUnplannedExcel=opts=>{exported=opts;return {exported:true}};
+  w.XLSX.writeFile=book=>{exported=book};
   el('exportLog').click();
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(exported.all.length,2);
-  assert.equal(exported.filtered.length,1);
+  assert.equal(rowCount(exported,'All entries'),2);
+  assert.equal(rowCount(exported,'Unplanned log'),1);
   preset('all');
   assert.ok(old.stopped);
   assert.equal(queries.at(-1).bounds,null);
