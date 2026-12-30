@@ -6,8 +6,8 @@ role checks, revision checks, unsubscribe behavior and GitHub Pages relative URL
 
 ## Source layout
 
-- `src/main.tsx` mounts React and connects the remaining root JavaScript controller.
-  Keep this bridge small. Compose screens and shared dialogs in `src/app`.
+- `src/main.tsx` mounts React and starts the typed controller in `src/app/controller.ts`.
+  Keep the entry point small. Compose screens and shared dialogs in `src/app`.
 - Keep UI, hooks, pure behavior and tests together under `src/features/<feature>`.
   Add subfolders when they help navigation. Keep business rules outside JSX.
   Features must not import each other or the app. Compose them in the app or
@@ -16,8 +16,8 @@ role checks, revision checks, unsubscribe behavior and GitHub Pages relative URL
 - Keep Firebase SDK imports in `src/infrastructure/firebase`. Use typed services
   from feature logic. React components must not access Firebase directly.
   Infrastructure may depend on shared code and other infrastructure.
-- Keep the CSS cascade in `src/styles/styles.css` in order. Classic assets still
-  listed in `vite.config.mts` must keep their URLs until their controllers migrate.
+- Keep the CSS cascade in `src/styles/styles.css` in order. Preserve the relative URLs
+  for configuration, generated holidays and the spreadsheet library in `vite.config.mts`.
 - Use `@/` for Vite imports from `src`. Node executes tests without Vite, so use
   relative imports with explicit extensions throughout modules loaded by Node.
   Avoid cycles, including type-only cycles. Use ES imports and literal paths.

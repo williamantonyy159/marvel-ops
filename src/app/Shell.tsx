@@ -1,3 +1,6 @@
+import { ReminderRows, CapacityRows } from './TeamRows'
+import { RangeBar } from './RangeBar'
+import { AccessReview } from '../features/access/AccessReview'
 import { Authentication, type AuthHandle } from '@/features/auth/Authentication'
 
 export function Header() {
@@ -126,8 +129,9 @@ export function Status({ authRef }: { authRef: React.Ref<AuthHandle> }) {
       </div>
       <section className="band">
         <div className="wrap">
-          <div id="rangeBar" className="rbar" hidden></div>
+          <RangeBar />
           <Authentication ref={authRef} />
+          <AccessReview />
           <div id="band">
             <div className="bhead">
               <b>–</b>
@@ -156,7 +160,7 @@ export function DailyControls() {
           </label>
         </div>
         <p className="unote" id="reminderNote"></p>
-        <div id="reminderRows"></div>
+        <ReminderRows />
       </details>
 
       <details id="capacityPlan" className="panel" hidden>
@@ -173,7 +177,7 @@ export function DailyControls() {
                   <th className="n">Unplanned</th>
                 </tr>
               </thead>
-              <tbody id="capacityRows"></tbody>
+              <CapacityRows />
             </table>
             <form
               id="leaveForm"

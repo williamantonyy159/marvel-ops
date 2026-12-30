@@ -1,7 +1,7 @@
 import { StrictMode } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
-import { startApp } from '../app.js'
+import { startApp } from '@/app/controller'
 import { App, auth, grid, planner, editor } from '@/app/App'
 import '@/styles/styles.css'
 
