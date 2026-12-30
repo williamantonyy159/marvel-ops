@@ -1,7 +1,7 @@
 // Synthetic, isolated Firestore emulator benchmark. Never points to production.
 import assert from 'node:assert/strict';
 import {initializeTestEnvironment} from '@firebase/rules-unit-testing';
-import FirebaseDb from '../firebaseDb.js';
+import * as FirebaseDb from '../src/infrastructure/firebase/firebaseDb.mts';
 const env=await initializeTestEnvironment({projectId:'demo-marvel-ranges',firestore:{host:'127.0.0.1',port:8181}});
 try{
   await env.clearFirestore();

@@ -128,10 +128,10 @@ body[data-view=pulse] .cap .sbar {height:24px}
 #ticketGrid .aging {color:var(--warn-ink);font-weight:600}
 #dueOnly[aria-pressed=true] {color:var(--warn-ink)}
 #dueOnly .shortLabel {display:none}
-body>header .wrap {column-gap:16px}
+body>:where(#root)>header .wrap {column-gap:16px}
 @media(min-width:701px) and (max-width:1320px){
-  body>header .wrap {column-gap:9px}
-  body>header nav {gap:12px}
+  body>:where(#root)>header .wrap {column-gap:9px}
+  body>:where(#root)>header nav {gap:12px}
   #opsButton .wideLabel,nav .wideLabel,#globalButton span {display:none}
   #opsButton .shortLabel,nav .shortLabel {display:inline}
 }
@@ -146,8 +146,8 @@ body>header .wrap {column-gap:16px}
   #picBar:has(#laneNav:not([hidden])) .finder {grid-column:1/-1}
 }
 @media(max-width:700px){
-  body>header nav {width:calc(100% - 48px);flex:1 0 calc(100% - 48px)}
-  body>header #shortcutButton {order:5;width:38px}
+  body>:where(#root)>header nav {width:calc(100% - 48px);flex:1 0 calc(100% - 48px)}
+  body>:where(#root)>header #shortcutButton {order:5;width:38px}
   #signOutBtn {padding:0;width:34px;display:grid;place-items:center}
   #signOutBtn span {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 }
@@ -215,10 +215,10 @@ body>header .wrap {column-gap:16px}
 @media(max-width:700px){
   #opsButton .wideLabel {display:none}
   #opsButton .shortLabel {display:inline}
-  body>header .wrap {column-gap:5px}
+  body>:where(#root)>header .wrap {column-gap:5px}
 }
 @media(max-width:375px){
-  body>header .wrap {padding-inline:9px}
+  body>:where(#root)>header .wrap {padding-inline:9px}
   header #signOutBtn,header #opsButton {padding-inline:5px}
   header h1 {font-size:16px}
 }

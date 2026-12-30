@@ -1,6 +1,6 @@
 // Run only against a local Firestore emulator. See SETUP.md.
 import assert from 'node:assert/strict';
-import FirebaseDb from '../firebaseDb.js';
+import * as FirebaseDb from '../src/infrastructure/firebase/firebaseDb.mts';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';

@@ -36,13 +36,14 @@ try {
         const response=await route.fetch({maxRedirects:0,timeout:15000});
         if(!response.ok())return route.fulfill({response});
         body=await response.text();
-      }else body=await readFile((process.env.SITE_DIR||'.')+'/'+file,'utf8');
-      if(file==='firebaseDb.js')body+='\n;'+fixture;
+      }else body=await readFile((process.env.SITE_DIR||'dist')+'/'+file,'utf8');
+      if(file==='config.js')body+='\n;'+fixture;
       await route.fulfill({contentType:type,body});
     });
     await page.goto(root+'#board');
     const q=selector=>page.locator(selector);
     await q('.card').first().waitFor();
+    assert.equal(await q('body').evaluate(e=>getComputedStyle(e).fontVariantNumeric),'tabular-nums');
     assert.equal(await q('.card').count(),3);
     // Leave the first seven stages empty after filtering, then simulate a snapshot.
     await page.evaluate(()=>window.testLateStage(true));
@@ -85,6 +86,14 @@ try {
     await q('#tabPulse').click();
     await q('#timerDock').waitFor();
     assert.ok(await q('#timerDock').evaluate(e=>e.closest('header')&&getComputedStyle(e).position!=='fixed'));
+    await q('#dockToggle').click();
+    assert.equal(await q('#dockToggle').innerText(),'Pause');
+    await q('#dockReview').click();
+    await q('#clockUse').waitFor();
+    await q('#clockUse').click();
+    assert.ok(Number(await q('#l_minc').inputValue())>=1);
+    page.once('dialog',dialog=>dialog.accept());
+    await q('#logDraft [data-discard]').click();
     await q('#tabBoard').click();
     await q('.card').first().waitFor();
     await q('#blockedOnly').click();
@@ -266,7 +275,18 @@ try {
     });
     assert.deepEqual(pulseTrace,Array(17).fill(true));
     await q('#tabBoard').click();
+    await q('#planTab').click();
+    await q('#planChart svg').waitFor();
+    assert.equal(await q('#planRows [data-hours=estimate]').inputValue(),'2');
+    await q('#planRows [data-hours=actual]').fill('3');
+    assert.equal(await q('#planRows [data-variance]').innerText(),'+1h');
+    await q('#planCapacity .sprintMetrics').waitFor();
+    await q('[data-mode=board]').click();
     await q('#newT').click();
+    await q('#t_blocked').check();
+    assert.ok(await q('#t_kendala').isVisible());
+    await q('#t_blocked').uncheck();
+    assert.ok(await q('#t_kendala').isHidden());
     await q('#ticketTemplate').selectOption('incident');
     assert.match(await q('#t_update').inputValue(),/Mitigation/);
     await page.keyboard.press('Escape');
@@ -277,8 +297,26 @@ try {
     await page.evaluate(()=>window.testEndSession());
     await q('#googleSignInBtn').waitFor();
     assert.equal(await q('dialog[open]').count(),0);
+    assert.equal(await q('#planRows tr').count(),0);
     assert.equal(await q('#opsBody').innerText(),'');
     assert.ok(await q('#opsButton').isHidden());
+    // Deliberately deliver callbacks retained from the signed-out reviewer.
+    await page.evaluate(()=>{
+      window.testQueue([]);
+      window.testAccess({email:'review@example.invalid',status:'editor'});
+    });
+    await q('details:has(#authForm) summary').click();
+    await q('#auth_email').fill('guest@example.invalid');
+    await q('#authResetBtn').click();
+    await page.getByText(/If this address uses a password/).waitFor();
+    await q('#auth_pass').fill('synthetic');
+    await q('#authCreateBtn').click();
+    await q('[data-action=refresh]').click();
+    await page.getByText('Request pending',{exact:true}).waitFor();
+    await page.evaluate(()=>window.testQueue([]));
+    assert.ok(await page.getByText('Request pending',{exact:true}).isVisible());
+    assert.ok(await q('#tabAccess').isHidden());
+    assert.equal(await q('.card').count(),0);
     // A document can finish loading while a late asset (e.g. favicon) is
     // still being fetched through the route. Drain handlers before closing.
     await page.unrouteAll({behavior:'wait'});

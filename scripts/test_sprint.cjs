@@ -85,7 +85,7 @@ async function testRefresh(){
 testRefresh().catch(err=>{console.error(err);process.exitCode=1});
 
 {
-  const {dates,metrics,forecast}=require('../planner.js');
+  const {dates,metrics,forecast}=require('../src/features/sprint-board/planning.mts');
   assert.deepEqual(dates('2027-02-29','2027-03-01'),[]);
   assert.equal(dates('2028-01-01','2028-12-31').length,366);
   assert.deepEqual(dates('2027-01-02','2027-01-01'),[]);

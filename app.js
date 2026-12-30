@@ -1,20 +1,27 @@
-{
+import { workTypes as TYPES } from './src/shared/workTypes.mts'
+import { createComposer } from './src/features/work-log/composer'
+import { renderEntries } from './src/features/work-log/EntryList'
+import { createLogList } from './src/features/work-log/controller'
+import { createDrafts } from './src/shared/drafts'
+import { createTimer } from './src/features/work-log/stopwatch'
+import { renderTimer } from './src/features/work-log/Timer.tsx'
+import { stages as STAGES, archive as ARCH, ticketHealth } from './src/features/sprint-board/board'
+
+import { accessFor, presets } from './src/shared/domain.mts'
+import { isPermissionDenied } from './src/infrastructure/firebase/firebaseAuth.mts'
+import { initializeFirebase } from './src/infrastructure/firebase/initialize.mts'
+import { createSession } from './src/features/auth/session.mts'
+
+import { mountPlanner } from './src/features/sprint-board/planner'
+import { createBoardSession } from './src/features/sprint-board/boardSession.mts'
+import { createBoard } from './src/features/sprint-board/controller'
+import { createEditor } from './src/features/sprint-board/editor'
+export function startApp(renderGrid,renderAuth,renderRows,editorRef) {
 const CFG=window.MARVEL_OPS_CONFIG||{};
 const MODE=CFG.mode||'auto';
 const SEEDS=[{n:'Pengky',team:'Internal',c:'#2f5bd3'},{n:'William',team:'Internal',c:'#6a4bd8'},{n:'Rani',team:'Internal',c:'#d6127e'},{n:'Slamet Yulianto',team:'Outsource',c:'#0b8a8a'},{n:'Zulkifli Machmur',team:'Outsource',c:'#a8680a',s:'Zulkifli'}];
 let PEOPLE=roster({entries:{}});
 let INTERNAL=PEOPLE.filter(p=>p.team==='Internal').map(p=>p.n);
-// kind: dev = developer is working (needs check-ins); wait = waiting on someone else; done = nothing left for dev
-const STAGES=[
- {k:'Dev Queue',kind:'wait',sub:'waiting to start'},
- {k:'On Development',kind:'dev',sub:'dev working'},
- {k:'SIT',kind:'dev',sub:'dev working'},
- {k:'UAT Queue',kind:'wait',sub:'waiting on user'},
- {k:'UAT',kind:'wait',sub:'waiting on user'},
- {k:'Sign Off',kind:'wait',sub:'waiting on user'},
- {k:'Deploy Request',kind:'wait',sub:'waiting on approver'},
- {k:'Deploy Approval',kind:'wait',sub:'waiting on approver'}];
-const ARCH=['Review','Complete','Closed'];
 const SK=STAGES.map(s=>s.k);
 const LEGACY={'IT - Dev. Queue':'Dev Queue','IT - Grooming':'Dev Queue','Grooming':'Dev Queue','IT - On Development':'On Development','IT - SIT':'SIT','IT - UAT/Data Check Queue':'UAT Queue','IT - UAT/Data Check':'UAT','IT - Sign Off':'Sign Off','IT - Deploy Request':'Deploy Request','IT - Deployment':'Deploy Request','IT - Deploy Approval':'Deploy Approval','IT - Review':'Review','IT - Complete':'Complete'};
 const norm=s=>LEGACY[s]||s;
@@ -22,11 +29,11 @@ const archiveStages=[...ARCH,...Object.keys(LEGACY).filter(k=>ARCH.includes(norm
 const ticketRow=t=>resolveWork({...t,status:norm(t.status)},'pic');
 const stage=k=>STAGES.find(s=>s.k===k);
 const slabel=k=>stage(k)?.l||k;
-const TYPES=[{n:'Data patching',v:'--t1',s:'Patching'},{n:'Production case',v:'--t2',s:'Prod case'},{n:'Regulatory task',v:'--t3',s:'Regulatory'},{n:'Other',v:'--t4',s:'Other'}];
+
 const tc=n=>`var(${(TYPES.find(t=>t.n===n)||TYPES[3]).v})`;
 const HEALTH={fresh:{l:'Fresh',c:'var(--good)',ink:'#fff'},due:{l:'Check-in due',c:'var(--warn)',ink:'#111'},wait:{l:'Waiting on others',c:'var(--wait)',ink:'#fff'},blocked:{l:'Blocked',c:'var(--bad)',ink:'#fff'},done:{l:'Archived',c:'transparent',ink:'var(--ink)'}};
-const MINS=[[15,'15m'],[30,'30m'],[60,'1h'],[120,'2h'],[240,'4h'],[480,'1 day']];
-const QUP=['SIT: On Progress','UAT: fixing findings','Waiting for user feedback','Waiting sign off','Deploy request submitted'];
+
+
 const RM='https://simashelpdesk.simasjiwa.co.id/issues/';
 const DAY=8*60;
 const $=i=>document.getElementById(i);
@@ -46,31 +53,19 @@ const av=n=>{const p=person(n);return `<span class="av" style="background:${p.c}
 const isClosed=t=>ARCH.includes(t.status);
 const digits=s=>String(s||'').replace(/\D/g,'');
 const sum=a=>a.reduce((x,l)=>x+(+l.minutes||0),0);
-function health(t){if(isClosed(t))return 'done';const s=stage(t.status);if(t.blocked)return 'blocked';if(!s||s.kind==='wait')return 'wait';const w=wdays(t.updatedOn);return w===null||w>=2?'due':'fresh'}
+function health(t){return ticketHealth(t,wdays)}
 function hText(t,h){if(h==='fresh')return `Fresh · ${ago(t.updatedOn)}`;if(h==='due')return t.updatedOn?`Due · last ${ago(t.updatedOn)}`:'Due · no check-in';if(h==='wait'){const d=since(t.statusSince||t.updatedOn);return d===null?'':`in ${slabel(t.status)} ${d}d`}if(h==='blocked')return 'Blocked';return 'Nothing left for dev'}
 let db=null,auth=null,tickets=[],logs=[],canBoard=null,canLog=null,boardReady=false,logReady=false;
-let authState='loading',authError='',authInfo='',authEmail='',unsubs=[];
-let accessStatus='',reviewQueue=null,stopAccess=null,stopQueue=null;
-const presets={
-  'Board viewer':{board:'view',unplanned:'none',pulse:false},
-  'PM':{board:'view',unplanned:'view',pulse:true},
-  'Outsource':{board:'edit',unplanned:'view',pulse:true},
-  'Internal':{board:'edit',unplanned:'edit',pulse:true}
-};
-function accessFor(r){
-  if(r.status==='approved')return r.permissions;
-  if(r.status==='editor')return {...presets['Board viewer'],board:'edit'};
-  if(r.status==='viewer')return presets['Board viewer'];
-  return null;
-}
+let authState='loading',authEmail='',unsubs=[];
+let accessStatus='',reviewQueue=null;
 let grants=null;
 const canEditBoard=()=>canBoard===true&&grants?.board==='edit';
 const canEditLog=()=>canLog===true&&grants?.unplanned==='edit';
 let drill=null,DR=[],warnOpen=false;
-let view='board',pic='',editLog=null,editT=null,devOnly=false,shown=25;
+let view='board',pic='',editLog=null,editT=null,devOnly=false;
 let rPreset='week',rFrom='',rTo='';
-let archive=null,delayed=null,boardSession=null;
-let dateSession=null,firstLog='',archiveLimit=25,archiveFilter='';
+let delayed=null;
+let dateSession=null,firstLog='';
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem('mops.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('mops.'+k,JSON.stringify(v))}catch{}}};
 
 const undoTray=$('undoTray'),pendingUndo=new Map();
@@ -118,7 +113,7 @@ function offerUndo(change,message,leaveNotice=null){
       toast('Change undone');
     }catch(err){
       if(!row.isConnected)return;
-      const conflict=err.code==='undo-conflict'||window.FirebaseDb.isPermissionDenied(err);
+      const conflict=err.code==='undo-conflict'||isPermissionDenied(err);
       toast(conflict?'Cannot undo. The record, time window or access changed.':'Undo failed. Check your connection.');
     }finally{remove()}
   };
@@ -242,14 +237,6 @@ $('memberForm').onsubmit=async e=>{
     if(memberEdit===edit)error.textContent=err.code==='edit-conflict'?'Team changed. Reopen the member and try again.':'Could not save. Check your connection and access.';
   }finally{if(memberEdit===edit)$('memberSave').disabled=false}
 };
-$('typeChips').innerHTML=TYPES.map((t,i)=>`<input type="radio" name="l_type" id="l_type_${i}" value="${t.n}"><label class="chip np tchip" style="--tc:var(${t.v})" for="l_type_${i}">${t.n}</label>`).join('');
-$('l_fty').innerHTML+=TYPES.map(t=>`<option>${t.n}</option>`).join('');
-$('minChips').innerHTML=MINS.map(([m,l])=>`<input type="radio" name="l_min" id="l_min_${m}" value="${m}"><label class="chip np" for="l_min_${m}">${l}</label>`).join('');
-$('stChips').innerHTML=['Done','In progress'].map((s,i)=>`<input type="radio" name="l_st" id="l_st_${i}" value="${s}"${i?'':' checked'}><label class="chip np" for="l_st_${i}">${s}</label>`).join('');
-$('t_status').innerHTML=[...STAGES.map(s=>`<option value="${esc(s.k)}">${esc(s.l||s.k)}</option>`),`<optgroup label="Archive">${ARCH.map(a=>`<option value="${a}">${a}</option>`).join('')}</optgroup>`].join('');
-$('qup').innerHTML=QUP.map(q=>`<button type="button">${esc(q)}</button>`).join('');
-$('qup').addEventListener('click',e=>{if(e.target.tagName==='BUTTON'){$('t_update').value=e.target.textContent;toolsUI?.save('ticket')}});
-
 function logDefault(user){
   if(!user?.uid||!user.emailVerified)return '';
   const saved=byId(LS.get('by.'+user.uid,''))?.n;
@@ -264,233 +251,6 @@ function rosterMatch(user,roster){
   const matches=roster.filter(n=>names.includes(first(n)));
   return matches.length===1?matches[0]:'';
 }
-// Match only descriptions already available to this viewer.
-const description=$('l_desc'),options=$('descOptions'),duplicate=$('duplicateLog');
-const normalizeWords=s=>String(s||'').toLowerCase().match(/[\p{L}\p{N}]+/gu)||[];
-const loggedAt=l=>Number(l.ts)||Date.parse(l.date+'T'+(l.reqTime||'00:00'))||0;
-let activeOption=-1;
-function descriptionMatches(value){
-  const terms=normalizeWords(value),query=terms.join(' ');
-  if(terms.join('').length<2)return [];
-  const matches=new Map();
-  for(const l of suggestionRows()){
-    const words=normalizeWords(l.desc),key=words.join(' ');
-    if(key===query||!terms.every(t=>words.some(w=>w.startsWith(t))))continue;
-    const time=loggedAt(l),match=matches.get(key);
-    if(match){
-      match.count++;
-      if(time>match.time){match.time=time;match.text=l.desc}
-    }else{
-      const rank=key.startsWith(query)?2:key.includes(' '+query)?1:0;
-      matches.set(key,{text:l.desc,rank,count:1,time});
-    }
-  }
-  return [...matches.values()].sort((a,b)=>b.rank-a.rank||b.count-a.count||b.time-a.time).slice(0,5);
-}
-function closeMatches(){
-  activeOption=-1;
-  options.hidden=true;
-  options.replaceChildren();
-  description.setAttribute('aria-expanded','false');
-  description.removeAttribute('aria-activedescendant');
-}
-function showMatches(){
-  closeMatches();
-  if(!canEditLog()||document.activeElement!==description)return;
-  for(const item of descriptionMatches(description.value)){
-    const option=document.createElement('div');
-    option.id='descChoice'+options.childElementCount;
-    option.setAttribute('role','option');
-    option.setAttribute('aria-selected','false');
-    option.textContent=item.text;
-    options.append(option);
-  }
-  options.hidden=!options.childElementCount;
-  description.setAttribute('aria-expanded',!options.hidden);
-}
-function logEstimate(){
-  const key=normalizeWords(description.value).join(' ');
-  const matches=key&&!editLog&&canEditLog()?suggestionRows().filter(l=>
-    normalizeWords(l.desc).join(' ')===key&&l.minutes>0&&!longQ(l)&&TYPES.some(t=>t.n===l.type)):[];
-  const counts=new Map();
-  for(const l of matches)counts.set(l.type,(counts.get(l.type)||0)+1);
-  const type=[...counts].sort((a,b)=>b[1]-a[1])[0]?.[0];
-  const durations=matches.filter(l=>l.type===type).map(l=>Number(l.minutes)).sort((a,b)=>a-b);
-  if(!durations.length)return;
-  const mid=Math.floor(durations.length/2);
-  return {type,minutes:Math.round((durations[mid]+durations[Math.floor((durations.length-1)/2)])/2),count:durations.length};
-}
-function suggestEstimate(){
-  const hint=logEstimate(),button=$('useEstimate');
-  button.hidden=!hint;
-  button.textContent=hint?'Use '+hint.type+' · '+hint.minutes+' min (from '+hint.count+' similar entries)':'';
-}
-description.addEventListener('change',suggestEstimate);
-description.addEventListener('input',()=>{$('useEstimate').hidden=true});
-$('useEstimate').onclick=()=>{
-  const hint=logEstimate();if(!hint)return;
-  $('l_type_'+TYPES.findIndex(t=>t.n===hint.type)).checked=true;
-  $('l_minc').value=hint.minutes;
-  $('l_minc').dispatchEvent(new Event('input',{bubbles:true}));
-  $('useEstimate').hidden=true;
-};
-function acceptMatch(option){
-  if(!option||!canEditLog())return;
-  description.value=option.textContent;suggestEstimate();
-  draftChanged=hasEntryDetails=true;
-  toolsUI?.save('log');
-  closeMatches();
-  description.focus();
-  description.setAttribute('aria-invalid','false');
-  $('e_desc').hidden=true;
-}
-description.addEventListener('input',e=>{if(!e.isComposing)showMatches()});
-description.addEventListener('compositionend',showMatches);
-description.addEventListener('blur',closeMatches);
-options.addEventListener('mousedown',e=>e.preventDefault());
-options.addEventListener('click',e=>acceptMatch(e.target.closest('[role=option]')));
-description.addEventListener('keydown',e=>{
-  if(e.isComposing||e.ctrlKey||e.metaKey||e.altKey)return;
-  const arrow=e.key==='ArrowDown'||e.key==='ArrowUp';
-  if(arrow&&options.hidden)showMatches();
-  if(options.hidden)return;
-  if(e.key==='Escape'){e.preventDefault();closeMatches();return}
-  if(e.key==='Enter'&&activeOption>=0){
-    e.preventDefault();acceptMatch(options.children[activeOption]);return;
-  }
-  if(!arrow)return;
-  e.preventDefault();
-  const items=options.children,n=items.length;
-  if(activeOption>=0)items[activeOption].setAttribute('aria-selected','false');
-  activeOption=e.key==='ArrowDown'?(activeOption+1)%n:activeOption<=0?n-1:activeOption-1;
-  const option=items[activeOption];
-  option.setAttribute('aria-selected','true');
-  description.setAttribute('aria-activedescendant',option.id);
-  option.scrollIntoView({block:'nearest'});
-});
-function previousLog(){
-  const by=document.querySelector('input[name=l_by]:checked')?.value;
-  if(!by||editLog||!canEditLog())return null;
-  let previous=null;
-  for(const l of suggestionRows()){
-    if(l.by===by&&l.desc&&(!previous||loggedAt(l)>loggedAt(previous)))previous=l;
-  }
-  return previous;
-}
-function syncDuplicate(){
-  const previous=previousLog();
-  $('moreHistory').hidden=!canEditLog()||!dateSession||dateSession.done||rPreset==='all';
-  duplicate.hidden=!previous;
-  const templates=$('recentTemplates'),rows=$('templateRows');
-  templates.hidden=!previous;
-  if(!previous){templates.open=false;rows.replaceChildren()}
-  else if(templates.open)renderTemplates();
-  duplicate.title=previous?'Reuse '+previous.by+'’s last entry: '+previous.desc:'';
-}
-$('byChips').addEventListener('change',syncDuplicate);
-function renderTemplates(){
-  const selected=previousLog(),rows=$('templateRows');
-  rows.replaceChildren();
-  if(!selected)return;
-  const seen=new Set();
-  const recent=suggestionRows().filter(l=>l.by===selected.by&&l.desc).sort((a,b)=>loggedAt(b)-loggedAt(a));
-  for(const l of recent){
-    const key=JSON.stringify([l.desc.trim().toLowerCase(),l.type,l.reqBy]);
-    if(seen.has(key))continue;
-    seen.add(key);
-    const b=document.createElement('button');
-    b.type='button';b.className='workRow';
-    b.textContent=[l.desc,l.reqBy,l.type].filter(Boolean).join(' · ');
-    b.onclick=()=>reuseLog(l);
-    rows.append(b);
-    if(seen.size===5)break;
-  }
-}
-$('recentTemplates').ontoggle=()=>{if($('recentTemplates').open)renderTemplates()};
-duplicate.addEventListener('click',()=>reuseLog(previousLog()));
-function reuseLog(previous,copyRow=false){
-  if(!canEditLog()||!previous||(!copyRow&&previousLog()?.by!==previous.by))return;
-  if(copyRow&&editLog){toast('Finish editing before duplicating a log.');return}
-  if($('logDraft').querySelector('[data-recover]')&&!$('logDraft').hidden){
-    toast('Restore or discard your saved draft first.');return;
-  }
-  if(!previous||$('logBtn').disabled)return;
-  if(hasEntryDetails&&!confirm('Replace the current draft with “'+previous.desc+'”?'))return;
-  resetComposer();
-  const handler=$('l_by_'+person(previous.by).id);
-  if(handler)handler.checked=true;
-  else document.querySelectorAll('input[name=l_by]').forEach(r=>r.checked=false);
-  description.value=previous.desc;
-  openForm(true);
-  if(copyRow){$('l_minc').value=previous.minutes||'';minRead()}
-  else suggestEstimate();
-  $('l_req').value=previous.reqBy||'';
-  const type=TYPES.findIndex(t=>t.n===previous.type);
-  if(type>=0)$('l_type_'+type).checked=true;
-  draftChanged=hasEntryDetails=true;
-  toolsUI?.save('log');
-  syncDuplicate();
-  description.focus();
-  $('recentTemplates').open=false;
-  description.select();
-}
-function resetComposer(entry=null){
-  $('useEstimate').hidden=true;
-  $('logConflict').hidden=true;
-  closeMatches();
-  draftChanged=hasEntryDetails=false;
-  const by=entry?entry.by:logDefault(auth?.currentUser());
-  $('rememberByLabel').hidden=!!entry;
-  $('logf').reset();
-  handlerChoices(entry);
-  if(by&&$('l_by_'+(person(by).id||by)))$('l_by_'+(person(by).id||by)).checked=true;
-  $('l_date').value=today();
-  const n=new Date();$('l_time').value=pad(n.getHours())+':'+pad(n.getMinutes());
-  editLog=null;$('logf').classList.remove('editing');$('cTitle').textContent='Log work';$('cSub').textContent='';
-  $('logBtn').textContent='Save entry';$('cancelEdit').hidden=true;$('delLog').hidden=true;minRead();formErr([]);markEditing();
-  syncDuplicate();
-  if(!entry)toolsUI?.bind('log');
-}
-function markEditing(){document.querySelectorAll('.log tr.e').forEach(r=>r.classList.toggle('now',r.dataset.id===editLog?.id))}
-let draftChanged=false,hasEntryDetails=false;
-const splitLog=window.matchMedia?.('(min-width:1001px)');
-splitLog?.addEventListener?.('change',()=>{
-  if(!editLog&&!draftChanged&&!$('logf').contains(document.activeElement))openForm(splitLog.matches);
-});
-$('logf').addEventListener('input',e=>{
-  draftChanged=true;
-  if(e.target.name!=='l_by')hasEntryDetails=true;
-});
-function placeClock(){
-  const clock=$('workClock');
-  const inside=$('logf').classList.contains('open')||($('clockReset').hidden&&$('resumeLog').hidden);
-  if(inside&&clock.parentElement!==$('logf'))$('cSub').after(clock);
-  if(!inside&&clock.parentElement===$('logf'))$('unplBody').before(clock);
-}
-new MutationObserver(placeClock).observe($('workClock'),{attributes:true,attributeFilter:['hidden'],subtree:true});
-function openForm(on){
-  $('logf').classList.toggle('open',on);
-  placeClock();
-  toolsUI?.drawClock();
-  $('openLog').setAttribute('aria-expanded',on);
-  $('openLog').hidden=on||!canEditLog();
-  $('openLog').textContent=editLog?'Resume edit':draftChanged?'Resume draft':'Log work';
-}
-function foldComposer(){
-  openForm(false);
-  $('openLog').focus();
-}
-$('foldLog').addEventListener('click',foldComposer);
-$('logf').addEventListener('keydown',e=>{
-  if(e.key==='Escape'&&!e.isComposing&&!e.defaultPrevented){e.preventDefault();foldComposer()}
-});
-function formErr(miss){for(const k of['desc','by','type','min'])$('e_'+k).hidden=!miss.includes(k);$('l_desc').setAttribute('aria-invalid',miss.includes('desc'));$('l_minc').setAttribute('aria-invalid',miss.includes('min'))}
-$('openLog').addEventListener('click',()=>{if(!canEditLog())return;openForm(true);$('l_desc').focus()});
-function getMin(){const c=parseInt($('l_minc').value,10);if(c>0)return c;const r=document.querySelector('input[name=l_min]:checked');return r?+r.value:0}
-function minRead(){const m=getMin();$('minRead').textContent=m?`= ${H(m)}${m>DAY?' · more than one working day':''}`:''}
-$('l_minc').addEventListener('input',()=>{if($('l_minc').value)document.querySelectorAll('input[name=l_min]').forEach(r=>r.checked=false);minRead()});
-$('minChips').addEventListener('change',()=>{$('l_minc').value='';minRead()});
-
 async function showConflict(ticket){
   const current=ticket?editT:editLog;
   if(!current)return;
@@ -581,7 +341,7 @@ function syncNotice(){
     failed?'Some workspace data could not load.':checking?'Loading tickets…':'';
   $('retrySync').hidden=!failed||offline;
 }
-$('retrySync').onclick=()=>{if(auth?.currentUser())startSession(auth.currentUser())};
+$('retrySync').onclick=()=>{if(auth?.currentUser())session.retry()};
 addEventListener('online',syncNotice);
 addEventListener('offline',syncNotice);
 function updateConn(){
@@ -698,7 +458,8 @@ function renderView(){
   if(holding)return;
   band();
   if(pending&&['pulse','unplanned'].includes(view)){
-    for(const id of ['logList','logMore','logSum','pgrid','sprintData','reqList'])$(id).replaceChildren();
+    renderEntries(null);
+    for(const id of ['pgrid','sprintData','reqList'])$(id).replaceChildren();
     return;
   }
   if(view==='activity'){if(!activity)loadActivity();return}
@@ -885,7 +646,7 @@ function syncRange(){
 }
 function saveRange(){
   closeEditor();
-  shown=25;
+  logList.resetPage();
   render();
   LS.set('range',{p:rPreset,f:rFrom,t:rTo});
 }
@@ -1124,43 +885,25 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-dr]');if(!
   const index=+b.dataset.dr;
   if(source.test!==longQ)drill={label:source.label,test:l=>!longQ(l)&&source.test(l)};
   pulseOrigin={index,label:source.label,top:document.documentElement.scrollTop,from:rFrom,to:rTo};
-  clearFilters();shown=25;location.hash='unplanned';setTimeout(()=>{if(view!=='unplanned')return;$('logHead').focus({preventScroll:true});$('logHead').scrollIntoView({block:'start'})},60)});
+  clearFilters();location.hash='unplanned';setTimeout(()=>{if(view!=='unplanned')return;$('logHead').focus({preventScroll:true});$('logHead').scrollIntoView({block:'start'})},60)});
 $('band').addEventListener('toggle',e=>{if(e.target.matches('.warnline'))warnOpen=e.target.open},true);
 $('band').addEventListener('toggle',e=>{
   if(e.target.id==='logBreakdown')showBreakdown=e.target.open;
 },true);
 function band(){
   const b=$('band');
+  const showAuth=authState!=='signed_in'||(!reviewQueue&&!allowedViews().length&&
+    (boardReady&&logReady||accessStatus==='verify'||accessStatus==='error'));
+  renderAuth(showAuth?{phase:authState,access:accessStatus,email:authEmail,auth,
+    retry:authState==='adapter_error'?boot:session.retry,verify:session.verify,request:()=>db.requestAccess()}:null);
+  if(showAuth){b.replaceChildren();return}
   if(reviewQueue&&view==='access'){renderAccess(b);return}
   if(reviewQueue&&view==='activity'){
     b.innerHTML='<div class="bhead"><b>Activity history</b><span>Jakarta time (WIB)</span></div>';
     return;
   }
-  if(authState==='adapter_error'){
-    b.innerHTML='<div class="bhead" role="alert"><b>Could not load sign-in</b><span>Check your connection and try again.</span></div><button class="btn pri" id="retryLoad">Try again</button>';
-    $('retryLoad').onclick=boot;
-    return;
-  }
-  if(authState==='unconfigured'){
-    b.innerHTML=`<div class="bhead"><b>Setup needed</b><span>Copy <code>config.example.js</code> to <code>config.js</code> and paste your Firebase Web App config. See <code>SETUP.md</code> for setup steps.</span></div>`;
-    return;
-  }
-  if(authState==='loading'){
-    b.innerHTML='<div class="bhead"><b>–</b><span>Connecting…</span></div>';
-    return;
-  }
-  if(authState==='signed_out'){
-    b.innerHTML=`<div class="bhead"><b>Sign in</b><span>Sign in to open Marvel ops or request access.</span></div>${authError?`<p class="bsub" style="color:var(--bad)">${esc(authError)}</p>`:''}${authInfo?`<p class="bsub" style="color:var(--good)">${esc(authInfo)}</p>`:''}<div class="authacts"><button type="button" class="btn pri" id="googleSignInBtn">Sign in with Google</button></div><details style="margin-top:14px"><summary class="muted" style="cursor:pointer;font-size:14px">Or sign in with email and password</summary><form id="authForm" class="authform"><div><label class="lab" for="auth_email">Email</label><input class="in" id="auth_email" type="email" autocomplete="email" required value="${esc(authEmail)}" placeholder="name@example.com"></div><div><label class="lab" for="auth_pass">Password</label><input class="in" id="auth_pass" type="password" autocomplete="current-password" required placeholder="Password"></div><div class="authacts" style="margin:0"><button type="submit" class="btn" id="authSubmitBtn">Sign in</button><button type="button" class="btn ghost" id="authResetBtn">Reset password</button><button type="submit" class="btn" id="authCreateBtn">Create account</button></div></form></details>`;
-    return;
-  }
-  const ok=allowedViews();
-  const done=(MODE==='board'&&boardReady)||(MODE==='internal'&&logReady)||(MODE==='auto'&&boardReady&&logReady);
-  if(!ok.length){
-    if(done||accessStatus==='verify'||accessStatus==='error'||reviewQueue){
-      renderAccess(b);
-    }else{
-      b.innerHTML='<div class="bhead"><b>–</b><span>Checking access…</span></div>';
-    }
+  if(!allowedViews().length){
+    b.innerHTML='<div class="bhead"><b>–</b><span>Checking access…</span></div>';
     return;
   }
   if(view!=='board'&&canLog){
@@ -1303,425 +1046,47 @@ function checkNewDay(){
 setInterval(checkNewDay,60000);
 document.addEventListener('visibilitychange',checkNewDay);
 
-let matchIndex=-1,findOrigin=null;
-function findOnBoard(action='search',previous){
-  const q=$('findTicket').value.trim().toLowerCase().replace(/^#/,'');
-  if(action==='search'){
-    if(q&&findOrigin===null)findOrigin=$('ticketGrid').scrollLeft;
-    if(!q&&findOrigin!==null){
-      $('ticketGrid').scrollLeft=findOrigin;
-      findOrigin=null;
-    }
-  }
-  const cards=[...$('ticketGrid').querySelectorAll('.card')];
-  const attention=action==='attention'||(action==='refresh'&&!q&&previous);
-  const matches=cards.filter(c=>attention?['due','blocked'].includes(c.dataset.health):
-    q&&[c.querySelector('.no'),c.querySelector('.tt')].some(x=>x.textContent.toLowerCase().includes(q)));
-  const retained=matches.findIndex(c=>c.dataset.id===previous);
-  matchIndex=!matches.length?-1:action==='refresh'?Math.max(0,retained):action==='search'?0:(matchIndex+1)%matches.length;
-  const current=matches[matchIndex];
-  for(const c of cards)c.classList.toggle('found',c===current);
-  $('matchCount').textContent=current?`${matchIndex+1} of ${matches.length}`:q||action==='attention'?'No matches in view':'';
-  $('nextMatch').disabled=!q||!matches.length;
-  $('nextMatch').hidden=!q;
-  $('searchOutside').hidden=!q||!!matches.length||!workspace;
-  if(q&&!current&&(pic||stageFilter||blockedOnly||dueOnly||devOnly))$('matchCount').textContent='No matches with current filters';
-  if(current&&action!=='refresh'){
-    const board=$('ticketGrid'),r=current.getBoundingClientRect(),frame=board.getBoundingClientRect();
-    if(r.left<frame.left||r.right>frame.right)board.scrollLeft+=r.left-frame.left-10;
-    if(action!=='search')current.scrollIntoView({block:'nearest',inline:'nearest'});
-  }
-}
-$('findTicket').addEventListener('input',()=>findOnBoard());
-$('findTicket').addEventListener('keydown',e=>{
-  if(e.key==='Enter')$('ticketGrid').querySelector('.found')?.click();
-});
-$('nextMatch').addEventListener('click',()=>findOnBoard('next'));
-$('nextAttention').addEventListener('click',()=>{
-  if($('findTicket').value)matchIndex=-1;
-  $('findTicket').value='';
-  findOrigin=null;findOnBoard('attention');
-});
-$('ticketGrid').addEventListener('keydown',e=>{
-  if(e.target.matches('.card')&&['Enter',' '].includes(e.key)){e.preventDefault();e.target.click()}
-});
-// Reveal results only after a filter change. Live snapshots must not move the board.
-const lanes=$('ticketGrid');
-function updateLaneNav(){
-  const frame=lanes.getBoundingClientRect();
-  const overflow=!lanes.classList.contains('priority')&&frame.width>0&&lanes.scrollWidth>lanes.clientWidth+1;
-  $('laneNav').hidden=!overflow;
-  if(!overflow)return;
-  let before=0,after=0;
-  for(const col of lanes.children){
-    const box=col.getBoundingClientRect(),n=Number(col.dataset.count);
-    if(box.left<frame.left-1)before+=n;
-    else if(box.right>frame.right+1)after+=n;
-  }
-  for(const [id,count,end,side] of [
-    ['lanePrev',before,lanes.scrollLeft<1,'left'],
-    ['laneNext',after,lanes.scrollLeft+lanes.clientWidth>=lanes.scrollWidth-1,'right']
-  ]){
-    const btn=$(id);
-    btn.disabled=end;
-    btn.querySelector('span').textContent=count;
-    btn.title=count+' tickets off screen to the '+side;
-    btn.setAttribute('aria-label','Scroll '+side+' · '+btn.title);
-  }
-}
-function moveLanes(direction){
-  const first=lanes.firstElementChild;
-  if(!first?.nextElementSibling)return;
-  const step=first.nextElementSibling.offsetLeft-first.offsetLeft;
-  lanes.scrollLeft+=direction*step*Math.max(1,Math.floor(lanes.clientWidth/step)-1);
-}
-$('lanePrev').onclick=()=>moveLanes(-1);
-$('laneNext').onclick=()=>moveLanes(1);
-lanes.addEventListener('scroll',updateLaneNav);
-if(window.ResizeObserver)new ResizeObserver(updateLaneNav).observe(lanes);
-let previousScope='';
-function positionLanes(scope,filtered,left){
-  if(lanes.classList.contains('priority')){previousScope='';updateLaneNav();return}
-  if(scope!==previousScope&&lanes.clientWidth){
-    const match=filtered&&(lanes.querySelector('.found')||lanes.querySelector('.card'));
-    const col=match&&match.closest('.col');
-    left=col?col.offsetLeft-lanes.firstElementChild.offsetLeft:0;
-    previousScope=scope;
-  }
-  lanes.scrollLeft=left;
-  updateLaneNav();
-}
-let blockedOnly=false,dueOnly=false,stageFilter='',layout=null,boardLeft=0,boardMarkup=null;
-const phoneBoard=window.matchMedia?.('(max-width:700px)');
-phoneBoard?.addEventListener?.('change',()=>{if(canBoard&&view==='board'&&!layout)renderBoard()});
-function setSprintView(mode,refresh=true){
-  if(!$('boardPane').hidden)boardLeft=$('ticketGrid').scrollLeft;
-  for(const button of $('sprintViews').children)button.setAttribute('aria-pressed',button.dataset.mode===mode);
-  $('boardPane').hidden=mode!=='board';
-  $('reportsPane').hidden=!['today','insights'].includes(mode);
-  $('insightMenu').hidden=$('boardReport').hidden=mode==='today';
-  $('reportsPane').classList.toggle('personal',mode==='today');
-  $('planPane').hidden=mode!=='plan';
-  if(mode==='plan')$('planner').open=true;
-  if(refresh&&canBoard&&view==='board')workspace?.renderPanel();
-  if(mode==='board')$('ticketGrid').scrollLeft=boardLeft;
-}
-$('sprintViews').onclick=e=>{if(e.target.dataset.mode)setSprintView(e.target.dataset.mode)};
-function toggleTools(which,on){
-  const button=$('show'+which);
-  button.setAttribute('aria-expanded',on);
-  $(button.getAttribute('aria-controls')).hidden=!on;
-}
-for(const name of ['Filters','More'])$('show'+name).onclick=()=>{
-  toggleTools(name,$('show'+name).getAttribute('aria-expanded')!=='true');
-  toggleTools(name==='Filters'?'More':'Filters',false);
-};
-function resetBoardFilters(){
-  pic=stageFilter=$('ownerQuery').value='';
-  devOnly=blockedOnly=dueOnly=false;
-  LS.set('devOnly',false);
-}
 function mineName(){
   const user=auth.currentUser(),active=PEOPLE.filter(p=>p.active);
   const suggested=linkedMember||active.find(p=>p.n===rosterMatch(user,active.map(p=>p.n)))?.id;
   return active.find(p=>p.id===LS.get('workspace.'+user.uid,suggested))?.n;
 }
-$('myTickets').onclick=()=>{
-  const mine=mineName();
-  if(!mine){
-    if(!workspace){toggleTools('Filters',true);$('mobilePerson').focus();return}
-    setSprintView('insights');
-    if($('myChoice').hidden||$('insightPanel').hidden)$('insightMenu').querySelector('[data-insight=mine]').click();
-    $('myPerson').focus();
-    return;
-  }
-  pic=pic===mine?'':mine;
-  $('ownerQuery').value='';
-  renderBoard();
-};
-$('myPerson').addEventListener('change',()=>{if(canBoard)renderBoard()});
-$('blockedOnly').onclick=()=>{blockedOnly=!blockedOnly;dueOnly=false;renderBoard()};
-$('dueOnly').onclick=()=>{dueOnly=!dueOnly;blockedOnly=false;renderBoard()};
-$('clearBoard').onclick=()=>{resetBoardFilters();renderBoard();$('showFilters').focus()};
-$('devOnly').onclick=()=>{
-  devOnly=!devOnly;
-  if(devOnly)stageFilter='';
-  LS.set('devOnly',devOnly);
-  renderBoard();
-};
-$('stageFilter').onchange=e=>{
-  stageFilter=e.target.value;
-  if(stageFilter){devOnly=false;LS.set('devOnly',false)}
-  renderBoard();
-};
-$('layoutSwitch').onclick=()=>{layout=$('ticketGrid').classList.contains('priority')?'board':'list';renderBoard()};
-$('newT').onclick=()=>{if(canEditBoard())openT(null)};
-$('copyT').onclick=copyTickets;
-$('exportT').onclick=exportTickets;
-$('searchOutside').onclick=()=>{
-  $('globalButton').click();
-  $('globalQuery').value=$('findTicket').value;
-  $('globalQuery').focus();
-};
-function ownerOptions(){
-  const q=$('ownerQuery').value.trim().toLowerCase();
-  const names=new Set([...PEOPLE.map(p=>p.n),...tickets.map(t=>t.pic).filter(Boolean)]);
-  const options='<option value="">Everyone</option>'+[...names].filter(n=>n===pic||n.toLowerCase().includes(q))
-    .map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('');
-  const select=$('mobilePerson');
-  if(select.innerHTML!==options)select.innerHTML=options;
-  select.value=pic;
-}
-$('ownerQuery').oninput=ownerOptions;
-$('mobilePerson').onchange=e=>{pic=e.target.value;renderBoard()};
-function renderBoard(){
-  if(!canBoard)return;
-  const grid=$('ticketGrid'),focused=grid.contains(document.activeElement)?document.activeElement:null;
-  const prior=focused?.matches('.moveTicket,.quickTicket')?focused.parentElement.querySelector('.card'):focused?.closest('.card');
-  const left=grid.scrollLeft;
-  const found=grid.querySelector('.found')?.dataset.id;
-  const list=layout?layout==='list':!!phoneBoard?.matches;
-  const active=tickets.filter(t=>!isClosed(t));
-  const healthByTicket=new Map(active.map(t=>[t,health(t)]));
-  const mine=mineName();
-  $('newT').hidden=!canEditBoard();
-  $('planTab').hidden=!plannerUI;
-  $('todayTab').hidden=!workspace;
-  $('activeCount').textContent=active.length+' active';
-  $('myTickets').setAttribute('aria-pressed',!!mine&&pic===mine);
-  $('myTickets').textContent=mine?'Mine '+active.filter(t=>t.pic===mine).length:'Mine';
-  $('blockedOnly').setAttribute('aria-pressed',blockedOnly);
-  $('blockedOnly').textContent='Blocked '+active.filter(t=>t.blocked).length;
-  $('dueOnly').setAttribute('aria-pressed',dueOnly);
-  $('dueCount').textContent=active.filter(t=>healthByTicket.get(t)==='due').length;
-  $('devOnly').setAttribute('aria-pressed',devOnly);
-  $('layoutSwitch').textContent=list?'Show board':'Show list';
-  $('compactBoard').hidden=list||!toolsUI;
-  ownerOptions();
-  const owners=active.filter(t=>(!pic||t.pic===pic)&&(!blockedOnly||t.blocked)&&(!dueOnly||healthByTicket.get(t)==='due'));
-  const options='<option value="">All stages</option>'+STAGES.map(s=>
-    `<option value="${esc(s.k)}">${esc(slabel(s.k))} (${owners.filter(t=>t.status===s.k).length})</option>`).join('');
-  if($('stageFilter').innerHTML!==options)$('stageFilter').innerHTML=options;
-  $('stageFilter').value=stageFilter;
-  const filters=[pic,blockedOnly&&'Blocked',dueOnly&&'Check-in due',stageFilter,devOnly&&'Dev stages'].filter(Boolean);
-  const stages=STAGES.filter(s=>(!stageFilter||s.k===stageFilter)&&(!devOnly||s.kind==='dev'));
-  const rank={blocked:0,due:1,fresh:2,wait:3};
-  const rows=owners.filter(t=>stages.some(s=>s.k===t.status)).map(t=>({t,h:healthByTicket.get(t)}))
-    .sort((a,b)=>rank[a.h]-rank[b.h]||((since(b.t.updatedOn)??99)-(since(a.t.updatedOn)??99)));
-  $('filterSummary').hidden=!filters.length;
-  $('filterSummary').firstElementChild.textContent=filters.join(' · ')+' · '+rows.length+' shown';
-  const message=$('boardMessage');
-  message.textContent=rows.length?'':!active.length?'No active tickets yet.':'No tickets match these filters.';
-  grid.classList.toggle('priority',list);
-  const limit=ops?.stageLimit?.()??5;
-  const html=!rows.length?'':list?rows.map(({t,h})=>card(t,h,true,limit)).join(''):stages.map(s=>{
-    const cs=rows.filter(({t})=>t.status===s.k);
-    return `<section class="col k-${s.kind}" data-s="${esc(s.k)}" data-count="${cs.length}"><header><h3>${esc(slabel(s.k))}<b>${cs.length}</b></h3><small>${esc(s.sub)}</small></header><div class="cards">${cs.length?cs.map(({t,h})=>card(t,h,false,limit)).join(''):`<div class="empty">${filters.length?'No matches':canEditBoard()?'Drop a card here':'No tickets'}</div>`}</div></section>`;
-  }).join('');
-  // Match highlights and drag classes belong to the browser's current view.
-  // Compare generated markup so unrelated snapshots leave DOM and focus intact.
-  if(boardMarkup!==html){
-    grid.innerHTML=html;
-    boardMarkup=html;
-  }
-  findOnBoard('refresh',found);
-  positionLanes(JSON.stringify(filters),filters.length>0,left);
-  if(prior&&!prior.isConnected){
-    const next=[...grid.querySelectorAll('.card')].find(c=>c.dataset.id===prior.dataset.id);
-    const target=focused.matches('.quickTicket')?next?.parentElement.querySelector('.quickTicket'):
-      focused.matches('.moveTicket')?next?.parentElement.querySelector('.moveTicket'):next;
-    (target||next||grid).focus({preventScroll:true});
-    if(!next||next.dataset.stage!==prior.dataset.stage)
-      message.textContent=next?'Ticket moved to '+next.dataset.stage:'Ticket left this view. '+message.textContent;
-  }
-  renderArchive();
-  workspace?.renderPanel();
-}
-function stopArchive(){
-  archive?.stop?.();
-  archive=null;
-  $('closedList').replaceChildren();
-  $('archiveCount').textContent='';
-  $('closedSum').textContent='Archive: Review, Complete, Closed';
-}
-$('archivePanel').addEventListener('toggle',()=>renderArchive());
-function renderArchive(){
-  if(!$('archivePanel').open||!canBoard||view!=='board'){
-    archiveLimit=25;
-    stopArchive();
-    return;
-  }
-  if(archiveFilter!==pic){archiveFilter=pic;archiveLimit=25}
-
-  const q=$('archiveSearch').value.trim().replace(/^#/,'').toLowerCase();
-  // A global text search or resolved roster name can match outside the visible window.
-  const limit=q||pic?null:archiveLimit+1;
-  if(!archive||limit!==archive.limit){
-    const focusNext=archive?.focusNext;
-    stopArchive();
-    const state=archive={limit,focusNext};
-    $('archiveCount').textContent='Loading archive…';
-    state.stop=db.watchTickets(archiveStages,true,limit,rows=>{
-      if(archive!==state)return;
-      state.rows=rows;
-      renderArchive();
-      if(state.focusNext!=null){
-        ($('closedList').children[state.focusNext]||$('archiveSearch')).focus();
-        state.focusNext=null;
-      }
-    },()=>{
-      if(archive!==state)return;
-      state.rows=null;
-      $('closedSum').textContent='Archive: Review, Complete, Closed';
-      $('archiveCount').textContent='Archive unavailable.';
-      $('closedList').innerHTML='<button class="btn" type="button" id="retryArchive">Retry</button>';
-    });
-    return;
-  }
-  if(!archive.rows)return;
-  const archived=archive.rows.map(ticketRow).filter(t=>!pic||t.pic===pic);
-  const partial=limit!==null&&archive.rows.length===limit;
-  const cl=q?archived.filter(t=>String(t.no).includes(q)||(t.title||'').toLowerCase().includes(q)):archived;
-  $('archiveCount').textContent=q?cl.length===1?'1 match':cl.length+' matches':'';
-  $('closedSum').textContent=`Archive: Review, Complete, Closed (${partial?archiveLimit+'+':archived.length})`;
-  $('closedList').innerHTML=cl.slice(0,archiveLimit).map(t=>`<button type="button" class="crow" data-id="${esc(t.id)}">${av(t.pic)}<b>#${esc(t.no)}</b><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.title)}</span><span class="tag">${esc(t.status)}</span></button>`).join('')||(q?'':'<p class="muted">Nothing archived. Set a ticket\'s stage to Review, Complete or Closed to move it here.</p>');
-  if(cl.length>archiveLimit)$('closedList').insertAdjacentHTML('beforeend','<button class="btn" type="button" id="moreClosed">Show more tickets</button>');
-}
-function card(t,h,list,limit){
-  const age=since(t.statusSince),editable=canEditBoard();
-  const waiting=age!==null&&stage(t.status)?.kind==='wait'&&t.status!=='Dev Queue';
-  const days=waiting?wdays(t.statusSince):null;
-  const aging=waiting&&days>=limit;
-  const warning=h==='blocked'?'Blocked':h==='due'?'Check-in due':'';
-  const reason=t.blocked?t.kendala:h==='due'?(t.updatedOn?'Last check-in '+ago(t.updatedOn):'No check-in yet'):'';
-  const body=`<article class="card" role="button" tabindex="0" data-health="${h}" data-stage="${esc(t.status)}" draggable="${editable&&!list}" data-id="${esc(t.id)}" data-tip="${esc(t.update||'No update text yet')}">
-    <div class="no">#${esc(t.no)}${list?' · '+esc(slabel(t.status)):''}${warning?`<strong>${warning}</strong>`:''}</div>
-    <div class="tt">${esc(t.title)}</div>
-    ${reason?`<div class="kd">${esc(reason)}</div>`:''}
-    <div class="ft"><span>${esc(pname(t.pic)||'Unassigned')}</span>${aging?`<span class="aging" title="Stage threshold: ${limit} working days">Waiting ${days} workdays</span>`:`<span>${age===null?'Stage age unknown':age+'d in stage'}</span>`}</div>
-  </article>`;
-  const quick=editable&&toolsUI?`<button class="quickTicket" aria-label="Quick edit ticket ${esc(t.no)}" aria-haspopup="dialog" title="Change owner, stage or blocker" data-id="${esc(t.id)}">•••</button>`:'';
-  if(!list)return quick?`<div class="quickRow">${body}${quick}</div>`:body;
-  return `<div class="priorityRow">${body}${quick}${editable?`<button class="lk moveTicket" data-id="${esc(t.id)}" aria-label="Move ticket ${esc(t.no)}">Move</button>`:''}</div>`;
-}
-$('ticketGrid').addEventListener('click',e=>{
-  const c=e.target.closest('[data-id]');
-  if(!c)return;
-  if(c.matches('.quickTicket')){toolsUI?.quick(c.dataset.id);return}
-  openT(c.dataset.id);
-  if(c.matches('.moveTicket')&&canEditBoard())$('t_status').focus();
+const writes={db:()=>db,tickets:()=>tickets,today,canEditBoard,offerUndo,saveError};
+const boardSession=createBoardSession({
+  stages:archiveStages,normalize:ticketRow,readOnce:window.MarvelReads,
+  publish:rows=>{canBoard=boardReady=true;tickets=rows;route()},
+  failed:()=>{
+    tickets=[];canBoard=false;boardReady=true;
+    stopArchive();stopDelayed();resetSprint();
+    accessStatus='error';window.MarvelDiagnostics?.record('listener');
+    route();
+  },
+  readFailed:()=>toast('Could not load the full board. Try again.')
 });
-$('archiveSearch').addEventListener('input',()=>{
-  archiveLimit=25;
-  renderArchive();
+const boardController=createBoard({
+ currentSession:boardSession.current,
+ ...writes,since,wdays,ago,pname,mineName,openT,renderGrid,band,slabel,copyTickets,exportTickets,esc,av,LS,archiveStages,ticketRow,
+ get pic(){return pic},set pic(value){pic=value},get devOnly(){return devOnly},set devOnly(value){devOnly=value},
+ get canBoard(){return canBoard}, get view(){return view}, get workspace(){return workspace},
+ get toolsUI(){return toolsUI},names:()=>PEOPLE.map(p=>p.n),
+ limit:()=>ops?.stageLimit?.()??5,watchTickets:(...args)=>db.watchTickets(...args)
 });
-$('closedList').addEventListener('click',e=>{
-  if(e.target.id==='retryArchive'){stopArchive();renderArchive();return}
-  if(e.target.id==='moreClosed'){
-    const next=archiveLimit;
-    archiveLimit+=25;
-    if(archive.limit!==null)archive.focusNext=next;
-    renderArchive();
-    if(archive?.limit===null)$('closedList').children[next]?.focus();
-    return;
-  }
-  const row=e.target.closest('.crow');
-  if(row)openT(row.dataset.id);
+const {renderBoard,stopArchive,setSprintView,toggleTools,resetBoardFilters}=boardController;
+const ticketEditor=createEditor({
+ ...writes,current:()=>editT,choose:t=>{editT=t},owner:()=>pic,people:()=>PEOPLE,
+ lookup:id=>{
+   const active=tickets.find(t=>t.id===id);
+   if(active)return active;
+   const archived=boardController.lookup(id);
+   return archived&&ticketRow(archived);
+ },
+ person,ticketChoices,fd,slabel,RM,toast,isPermissionDenied,
+ bind:t=>{toolsUI?.bind('ticket');workspace?.setTicket(t);ops?.ticket(t)},
+ capture:()=>toolsUI?.capture('ticket'),saveDraft:()=>toolsUI?.save('ticket'),
+ retainOffline:()=>retainOffline('ticket')
 });
-let dragId=null,dragRevision=null;
-$('ticketGrid').addEventListener('dragstart',e=>{if(!canEditBoard())return;const c=e.target.closest('.card');if(!c)return;tip.hidden=true;dragId=c.dataset.id;dragRevision=tickets.find(t=>t.id===dragId)?.revision??null;c.classList.add('drag');e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',dragId)});
-$('ticketGrid').addEventListener('dragend',e=>{e.target.closest?.('.card')?.classList.remove('drag');document.querySelectorAll('.col.over').forEach(c=>c.classList.remove('over'))});
-$('ticketGrid').addEventListener('dragover',e=>{const c=e.target.closest('.col');if(!c||!dragId)return;e.preventDefault();document.querySelectorAll('.col.over').forEach(x=>x!==c&&x.classList.remove('over'));c.classList.add('over')});
-$('ticketGrid').addEventListener('drop',async e=>{if(!canEditBoard())return;const c=e.target.closest('.col');if(!c||!dragId)return;e.preventDefault();c.classList.remove('over');const t=tickets.find(x=>x.id===dragId);const s=c.dataset.s;dragId=null;if(!t||(t.revision??null)!==dragRevision){saveError({code:'edit-conflict'});return}if(t.status===s)return;
-  const prev={status:t.status,updatedOn:t.updatedOn,statusSince:t.statusSince};
-  Object.assign(t,{status:s,updatedOn:today(),statusSince:today()});renderBoard();band();
-  try{const change=await db.doc('tickets/'+t.id).update({status:s,closed:ARCH.includes(s),updatedOn:today(),statusSince:today()},dragRevision);offerUndo(change,`#${t.no} moved to ${slabel(s)}`)}catch(err){Object.assign(t,prev);renderBoard();band();saveError(err)}});
-
-const ticketTemplates={
-  dev:['Develop ','Goal: \nAcceptance criteria: \nNext step: '],
-  incident:['Incident · ','Impact: \nFirst observed: \nMitigation: \nNext update: '],
-  bug:['Fix ','Steps to reproduce: \nExpected: \nActual: ']
-};
-$('ticketTemplate').onchange=()=>{
-  const select=$('ticketTemplate'),pair=ticketTemplates[select.value];
-  if(editT||!canEditBoard()||!pair)return;
-  if(($('t_title').value||$('t_update').value)&&!confirm('Replace the title and check-in with this template?')){select.value='';return}
-  [$('t_title').value,$('t_update').value]=pair;
-  $('t_title').dispatchEvent(new Event('input',{bubbles:true}));$('t_title').focus();
-};
-function openT(id,latest){
-  tip.hidden=true;
-  const archived=archive?.rows?.find(x=>x.id===id);
-  const t=latest||tickets.find(x=>x.id===id)||(archived?ticketRow(archived):null);
-  if(id&&!t)return;
-  editT=t;
-  $('ticketConflict').hidden=true;
-  $('tform').reset();
-  $('templateLabel').hidden=!!t||!canEditBoard();
-  $('tHead').textContent=t?'#'+t.no:'New ticket';
-  $('tLink').hidden=!t;if(t)$('tLink').href=RM+encodeURIComponent(t.no);
-  $('t_no').value=t?.no||'';$('t_no').readOnly=!!t;
-  $('t_title').value=t?.title||'';$('t_status').value=t?.status||STAGES[0].k;
-  ticketChoices(t);
-  const pi=PEOPLE.findIndex(p=>p.n===(t?.pic||pic));if(pi>=0&&$('t_pic_'+pi))$('t_pic_'+pi).checked=true;
-  $('t_update').value=t?.update||'';$('t_blocked').checked=!!t?.blocked;$('t_kendala').value=t?.kendala||'';
-  $('kWrap').hidden=!$('t_blocked').checked;
-  $('tMeta').textContent=t?(t.updatedOn?`Last check-in ${fd(t.updatedOn)}. Saving counts as today's check-in.`:'No check-in yet. Saving counts as today\'s check-in.'):'';
-  const editable=canEditBoard();
-  for(const field of $('tform').querySelectorAll('input,select,textarea'))field.disabled=!editable;
-  $('qup').hidden=$('tSave').hidden=!editable;
-  $('tCancel').textContent=editable?'Cancel':'Close';
-  $('ticketFields').hidden=!editable;
-  $('ticketRead').hidden=editable;
-  $('ticketRead').replaceChildren();
-  if(!editable&&t){
-    $('tMeta').textContent='View only';
-    const fields=[['Title',t.title],['Stage',slabel(t.status)],['Owner',t.pic||'Unassigned'],
-      ['Last check-in',t.updatedOn?fd(t.updatedOn):'No check-in yet'],['Latest update',t.update||'—']];
-    if(t.blocked)fields.push(['Blocked',t.kendala||'No reason provided']);
-    for(const [name,value] of fields){
-      const label=document.createElement('strong'),text=document.createElement('div');
-      label.textContent=name;
-      text.textContent=value;
-      $('ticketRead').append(label,text);
-    }
-  }
-  $('tDel').hidden=!editable||!t;$('tSave').textContent=t?'Save check-in':'Add ticket';
-  toolsUI?.bind("ticket");
-  workspace?.setTicket(t);
-  ops?.ticket(t);
-  $('tdlg').showModal();
-}
-$('t_blocked').addEventListener('change',()=>{$('kWrap').hidden=!$('t_blocked').checked});
-$('closeTicketPanel').onclick=()=>$('tdlg').close();
-$('tCancel').addEventListener('click',()=>$('tdlg').close());
-$('tSave').addEventListener('click',async()=>{
-  if(!canEditBoard())return;
-  const no=digits($('t_no').value);const title=$('t_title').value.trim();const p=document.querySelector('input[name=t_pic]:checked')?.value;
-  if(!no||!title||!p){$('tMeta').textContent='Enter a ticket number, title and PIC.';return}
-  const status=$('t_status').value;
-  const d={no,title,pic:p,team:person(p).team||'',status,blocked:$('t_blocked').checked,kendala:$('t_blocked').checked?$('t_kendala').value.trim():'',update:$('t_update').value.trim(),closed:ARCH.includes(status),updatedOn:today()};
-  if(editT?.pic===p){delete d.pic;delete d.team}
-  else d.memberId=person(p).id;
-  if(!editT||editT.status!==status)d.statusSince=today();
-  if(retainOffline('ticket'))return;
-  const savedDraft=toolsUI?.capture('ticket');
-  const btn=$('tSave');btn.disabled=true;
-  try{
-    let change;
-    if(editT){change=await db.doc('tickets/'+editT.id).update(d,editT.revision??null)}
-    else{if(tickets.some(x=>x.id===no)){toast(`#${esc(no)} is already on the board`);return}await db.doc('tickets/'+no).set({...d,createdOn:today()})}
-    if(savedDraft&&!savedDraft.finish())return;
-    $('tdlg').close();
-    if(change)offerUndo(change,`#${no} checked in`);else toast(`#${esc(no)} checked in · <i>fresh</i>`);
-  }catch(err){
-    if(!editT&&err.code==='edit-conflict')$('tMeta').textContent='Ticket number already exists. Check the board and archive.';
-    else if(!editT&&window.FirebaseDb.isPermissionDenied(err))toast('Check your access. For a deleted ticket number, ask the reviewer to restore it from Activity.');
-    else saveError(err,editT?'ticket':null);
-  }finally{btn.disabled=false}
-});
-$('tDel').addEventListener('click',async()=>{if(!canEditBoard()||!editT)return;const b=$('tDel');if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap again to delete';setTimeout(()=>{b.dataset.armed='';b.textContent='Delete'},3000);return}
-  try{const draft=toolsUI?.capture('ticket'),id=editT.id,change=await db.doc('tickets/'+id).delete(editT.revision??null);if(draft&&!draft.finish())return;$('tdlg').close();offerUndo(change,'Ticket #'+id+' deleted')}catch(err){saveError(err,'ticket')}});
+editorRef.current=ticketEditor;
+function openT(id,latest){ticketEditor.open(id,latest)}
 
 /* column chart (stacked by type) */
 function buckets(from,to,weekly){const out=[];const d=pd(from),e=pd(to);if(weekly)d.setDate(d.getDate()-(d.getDay()+6)%7);while(d<=e){const s=ymd(d);const n=new Date(d);n.setDate(n.getDate()+(weekly?7:1));const end=ymd(new Date(n-864e5));out.push({s,end,lab:weekly?pd(s).toLocaleDateString('en-GB',{day:'numeric',month:'short'}):pd(s).toLocaleDateString('en-GB',{weekday:'short',day:'numeric'}),wk:!weekly&&(d.getDay()===0||d.getDay()===6)});d.setTime(n)}return out}
@@ -1749,96 +1114,6 @@ function colChart(L,from,to,weekly){
 }
 
 /* unplanned */
-$('logOptions').addEventListener('click',()=>{
-  const button=$('logOptions');
-  button.setAttribute('aria-expanded',button.getAttribute('aria-expanded')!=='true');
-});
-function renderLog(){
-  if(!canLog||!logReady)return;
-  for(const button of $('band').querySelectorAll('[data-kind]')){
-    button.setAttribute('aria-pressed',button.dataset.kind===$('l_fty').value);
-  }
-  const reqs=[...new Set(suggestionRows().map(l=>(l.reqBy||'').trim()).filter(Boolean))].sort();
-  $('reqList').innerHTML=reqs.map(r=>`<option value="${esc(r)}">`).join('');
-  const L=filteredLogs().sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.ts||0)-(a.ts||0));
-  const dayTot={};L.forEach(l=>dayTot[l.date]=(dayTot[l.date]||0)+(longQ(l)?0:(+l.minutes||0)));
-  const groups={};L.slice(0,shown).forEach(l=>(groups[l.date]=groups[l.date]||[]).push(l));
-  const nc=L.filter(longQ).length,any=drill||$('l_q').value.trim()||$('l_fby').value||$('l_fty').value||$('l_fst').value;
-  $('logSum').textContent=any||nc?`${L.length} ${L.length===1?'entry':'entries'} · ${H(sum(counted(L)))}${nc?` · ${nc} excluded`:''}`:'';
-  $('clearF').hidden=!any;
-  const filters=['l_fty','l_fby','l_fst'].filter(id=>$(id).value).length;
-  $('logOptions').textContent=filters?`Filters (${filters}) & export`:'Filters & export';
-  $('drillBox').innerHTML=drill?`<button type="button" class="drill" id="dropDrill" aria-label="Remove filter ${esc(drill.label)}" style="margin-bottom:10px"><span>From Pulse: ${esc(drill.label)}</span><b aria-hidden="true">×</b></button> <a class="lk" href="#pulse">Back to Pulse</a>`:'';
-  $('logMore').innerHTML=L.length>shown?`<span>Showing ${shown} of ${L.length}</span><button class="btn" type="button" id="moreBtn">Show 25 more</button>`:(L.length>25?`<span>All ${L.length} entries shown</span><button class="btn ghost" type="button" id="lessBtn">Show fewer</button>`:'');
-  const row=l=>`<tr class="e${longQ(l)?' nc':''}" data-id="${esc(l.id)}"><td class="rq">${canEditLog()?`<button type="button" class="d" aria-label="Edit ${esc(l.desc)}">${esc(l.desc)}</button> <button class="lk copyLog" type="button" aria-label="Duplicate ${esc(l.desc)}">Duplicate</button>`:`<strong>${esc(l.desc)}</strong>`}<div class="m"><span><i class="dot" style="background:${tc(l.type)};margin-right:6px"></i>${esc(l.type)}</span>${l.ticket?`<a href="${RM}${encodeURIComponent(l.ticket)}" target="_blank" rel="noopener">#${esc(l.ticket)}</a>`:''}${l.urgent?'<span class="tag red">Urgent</span>':''}${l.status&&l.status!=='Done'?`<span class="tag or">${esc(l.status)}</span>`:''}${l.delayed?`<span>delayed #${esc(l.delayed)}</span>`:''}${longQ(l)?'<span class="tag or">Not counted: over 8h</span>':''}</div></td><td class="by">${esc(l.originalLabel??l.by)}</td><td class="fr">${esc(l.reqBy||'')}</td><td class="tm">${esc(l.reqTime||'')}</td><td class="h">${H(+l.minutes||0)}</td></tr>`;
-  $('logList').innerHTML=L.length?`<table class="log"><thead><tr><th>Request</th><th class="by">Handled by</th><th class="fr">Requested by</th><th class="tm">Time</th><th class="h">Hours</th></tr></thead>${Object.keys(groups).map(d=>`<tbody><tr class="dayr"><th colspan="5" scope="rowgroup">${d===today()?'Today':esc(fd(d))}<span>${H(dayTot[d])}</span></th></tr>${groups[d].map(row).join('')}</tbody>`).join('')}</table>`:`<div class="empty">${any?'No entries match these filters in this period.':'Nothing logged in this period.'}</div>`;
-  markEditing();
-}
-function clearFilters(){for(const i of['l_q','l_fby','l_fty','l_fst'])$(i).value=''}
-$('clearF').addEventListener('click',()=>{clearFilters();drill=null;shown=25;renderLog();$('l_q').focus()});
-$('drillBox').addEventListener('click',e=>{if(e.target.closest('#dropDrill')){drill=null;shown=25;renderLog();$('l_q').focus()}});
-for(const i of['l_fty','l_fst'])$(i).addEventListener('change',()=>{shown=25;renderLog()});
-$('l_q').addEventListener('input',()=>{shown=25;renderLog()});$('l_fby').addEventListener('change',()=>{shown=25;renderLog()});
-$('logMore').addEventListener('click',e=>{if(e.target.id==='moreBtn'){shown+=25;renderLog()}if(e.target.id==='lessBtn'){shown=25;renderLog();$('logList').scrollIntoView({block:'start'})}});
-$('logList').addEventListener('click',e=>{if(e.target.closest('a'))return;const en=e.target.closest('.e');if(!en)return;const l=logs.find(x=>x.id===en.dataset.id);if(l){if(e.target.closest('.copyLog'))reuseLog(l,true);else editEntry(l)}});
-$('band').addEventListener('click',async e=>{if(!canEditLog())return;const k=e.target.closest('[data-ok]');if(k){try{const change=await db.doc('unplanned/'+k.dataset.ok).update({longOk:true},logs.find(l=>l.id===k.dataset.ok)?.revision??null);offerUndo(change,'Entry included in totals')}catch(err){saveError(err)}return}const b=e.target.closest('.wl');if(!b)return;const l=logs.find(x=>x.id===b.dataset.log);if(!l)return;if(view!=='unplanned')location.hash='unplanned';setTimeout(()=>editEntry(l),60)});
-function editEntry(l){
-  if(!canEditLog()||$('logBtn').disabled)return;
-  if(editLog?.id===l.id){openForm(true);$('l_desc').focus();return}
-  if(draftChanged&&!confirm('Leave this form and edit the selected entry? Only drafts saved on this device can be recovered.'))return;
-  resetComposer(l);editLog=l;syncDuplicate();
-  const ti=TYPES.findIndex(t=>t.n===l.type);if(ti>=0)$('l_type_'+ti).checked=true;
-  $('l_desc').value=l.desc||'';
-  if($('l_min_'+l.minutes))$('l_min_'+l.minutes).checked=true;else $('l_minc').value=l.minutes||'';
-  $('l_ticket').value=l.ticket||'';$('l_req').value=l.reqBy||'';$('l_time').value=l.reqTime||'';$('l_urg').checked=!!l.urgent;
-  $(l.status==='In progress'?'l_st_1':'l_st_0').checked=true;
-  $('l_date').value=l.date||today();$('l_delayed').value=l.delayed||'';$('l_sp').value=l.sp??'';$('l_fix').value=l.appFix||'';$('l_notes').value=l.notes||'';
-  $('more').open=!!(l.delayed||l.notes||l.sp||l.appFix);
-  openForm(true);markEditing();$('logf').classList.add('editing');$('cTitle').textContent='Editing entry';$('cSub').textContent=`Logged ${fd(l.date)} by ${l.by}`;$('logBtn').textContent='Save changes';$('cancelEdit').hidden=false;$('delLog').hidden=false;minRead();
-  toolsUI?.bind('log');
-  $('logf').scrollIntoView({block:'start'});$('l_desc').focus({preventScroll:true});
-}
-// after an edit, go back to the row it started from
-function leaveEdit(id){
-  resetComposer();
-  openForm(!!splitLog?.matches);
-  if(!id)($('openLog').hidden?$('l_desc'):$('openLog')).focus();
-  setTimeout(()=>{const r=id&&document.querySelector(`.log tr[data-id="${CSS.escape(id)}"]`);if(r){r.scrollIntoView({block:'center'});r.querySelector('.d').focus({preventScroll:true})}},30)}
-$('cancelEdit').addEventListener('click',()=>{toolsUI?.clear('log');leaveEdit(editLog?.id)});
-$('delLog').addEventListener('click',async()=>{if(!canEditLog()||!editLog)return;const b=$('delLog');if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap again to delete';setTimeout(()=>{b.dataset.armed='';b.textContent='Delete'},3000);return}
-  try{const draft=toolsUI?.capture('log'),{id,desc}=editLog,change=await db.doc('unplanned/'+id).delete(editLog.revision??null);if(draft&&!draft.finish())return;offerUndo(change,'Deleted · '+desc.slice(0,60));leaveEdit()}catch(err){saveError(err,'log')}});
-$('logf').addEventListener('submit',async e=>{
-  e.preventDefault();
-  if(!canEditLog())return;
-  const by=document.querySelector('input[name=l_by]:checked')?.value,type=document.querySelector('input[name=l_type]:checked')?.value,desc=$('l_desc').value.trim(),minutes=getMin();
-  const miss=[!desc&&'desc',!by&&'by',!type&&'type',!minutes&&'min'].filter(Boolean);
-  formErr(miss);
-  if(miss.length){({desc:$('l_desc'),by:$('byChips').querySelector('input')||$('l_desc'),type:$('l_type_0'),min:$('l_minc')})[miss[0]].focus();return}
-  if(!$('logf').checkValidity()){ $('more').open=true;$('logf').reportValidity();return }
-  const sp=parseFloat($('l_sp').value);
-  const d={date:$('l_date').value||today(),by,type,desc,minutes,ticket:digits($('l_ticket').value),reqBy:$('l_req').value.trim(),reqTime:$('l_time').value,urgent:$('l_urg').checked,status:document.querySelector('input[name=l_st]:checked')?.value||'Done',delayed:digits($('l_delayed').value),sp:isNaN(sp)?null:sp,appFix:$('l_fix').value,notes:$('l_notes').value.trim()};
-  if(editLog?.by===by)delete d.by;else d.memberId=person(by).id;
-  const rememberUid=!editLog&&$('rememberBy').checked?auth.currentUser()?.uid:null;
-  if(retainOffline('log'))return;
-  const savedDraft=toolsUI?.capture('log');
-  const btn=$('logBtn');btn.disabled=true;
-  try{
-    if(editLog && editLog.minutes!==minutes)d.longOk=false;
-    if(editLog){const id=editLog.id,change=await db.doc('unplanned/'+id).update(d,editLog.revision??null);if(savedDraft&&!savedDraft.finish())return;offerUndo(change,'Updated · '+desc.slice(0,48)+' · '+H(minutes));leaveEdit(id)}
-    else{const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);await db.doc('unplanned/'+id).set({...d,ts:Date.now()});
-      if(savedDraft&&!savedDraft.finish())return;
-      if(rememberUid&&rememberUid===auth.currentUser()?.uid)LS.set('by.'+rememberUid,person(by).id);
-      toast(`<i>+${H(minutes)}</i> logged for ${esc(by)}`);
-      resetComposer();
-      const expanded=$('logf').classList.contains('open');
-      openForm(expanded);
-      if(expanded&&view==='unplanned'&&canEditLog()){
-        $('logf').scrollTop=0;
-        $('l_desc').focus();
-      }
-    }
-  }catch(err){saveError(err,editLog?'log':null)}finally{btn.disabled=false;toolsUI?.drawClock()}
-});
 const TSVH=['Date','Ticket no.','Ticket link','Type','Description','Handled by','Minutes spent','Hours spent','Story points','Urgent','Request time','Requested by','Status','Delayed ticket no.','Delayed ticket link','Root cause / notes','App fix could remove it?'];
 const cell=v=>String(v??'').replace(/[\t\r\n]+/g,' ');
 $('copyLog').addEventListener('click',async()=>{
@@ -1847,11 +1122,6 @@ $('copyLog').addEventListener('click',async()=>{
   const L=[...all].sort((a,b)=>(a.date||'').localeCompare(b.date||''));
   const rows=L.map(l=>{const d=pd(l.date);return[`${d.getMonth()+1}/${d.getDate()}/${d.getFullYear()}`,l.ticket,l.ticket?'#'+l.ticket:'',l.type,l.desc,l.originalLabel??l.by,l.minutes,(l.minutes/60).toFixed(1),l.sp??'',l.urgent?'TRUE':'FALSE',l.reqTime,l.reqBy,l.status,l.delayed,l.delayed?'#'+l.delayed:'',l.notes,l.appFix].map(cell).join('\t')});
   try{await navigator.clipboard.writeText([TSVH.join('\t'),...rows].join('\n'));toast(`Copied ${rows.length} rows. Paste into the Log tab.`)}catch{toast('Copy was blocked by the browser')}});
-function filteredLogs(source=logs){
-  const q=$('l_q').value.trim().toLowerCase(),fb=$('l_fby').value,ft=$('l_fty').value,fs=$('l_fst').value;
-  const st={open:l=>l.status==='In progress',urgent:l=>l.urgent,long:longQ,nofix:l=>!l.appFix}[fs];
-  return source.filter(l=>l.date>=rFrom&&l.date<=rTo&&(!drill||drill.test(l))&&(!fb||l.by===fb)&&(!ft||l.type===ft)&&(!st||st(l))&&(!q||[l.desc,l.ticket,l.reqBy,l.type,l.notes].join(' ').toLowerCase().includes(q)));
-}
 let sheetLoader;
 function prepareWorkbook(){
   if(window.XLSX||!window.MarvelExporter?.buildTicketsWorkbook)return Promise.resolve();
@@ -1877,22 +1147,17 @@ $('exportLog').addEventListener('click',async()=>{
   toast(`Exported ${res.rowCount} rows to <i>${esc(res.filename)}</i>${res.format==='csv'?' (CSV fallback)':''}`);
 });
 async function completeBoard(){
-  const session=boardSession;
-  if(!session||!canBoard)return null;
-  try{
-    const rows=await window.MarvelReads(session,()=>db.allTickets());
-    return session===boardSession&&canBoard?rows.map(ticketRow):null;
-  }catch{
-    if(session===boardSession)toast('Could not load the full board. Try again.');
-    return null;
-  }
+  if(!canBoard)return null;
+  const rows=await boardSession.complete();
+  return canBoard?rows:null;
 }
 async function exportTickets(){
   if(!window.MarvelExporter){toast('Export helper failed to load');return}
+  const {blockedOnly,dueOnly,stageFilter}=boardController.filters();
   const owner=pic,development=devOnly,onlyBlocked=blockedOnly,onlyDue=dueOnly,onlyStage=stageFilter;
-  const session=boardSession;
+  const session=boardSession.current();
   const [board]=await Promise.all([completeBoard(),prepareWorkbook()]);
-  if(!board||view!=='board'||session!==boardSession||!canBoard)return;
+  if(!board||view!=='board'||session!==boardSession.current()||!canBoard)return;
   const list=board.filter(t=>!owner||t.pic===owner);
   const rank={blocked:0,due:1,fresh:2,wait:3,done:4};
   const stages=STAGES.filter(s=>!development||s.kind==='dev');
@@ -2218,39 +1483,14 @@ $('activityRefresh').onclick=()=>loadActivity();
 for(const id of ['activityFind','activityKind','activityAction'])$(id).oninput=showActivity;
 
 /* data */
-function isConfigured(){
-  const fc=CFG.firebaseConfig||{};
-  if(!fc.apiKey||fc.apiKey.startsWith('YOUR_'))return false;
-  if(!fc.projectId||fc.projectId.startsWith('YOUR_'))return false;
-  return Boolean(window.firebase);
-}
-
-function loadFreshAdapter(){
-  // A cached adapter can predate the access-request API. Retry once per boot.
-  return new Promise((resolve,reject)=>{
-    const script=document.createElement('script');
-    const url=new URL($('firebaseAdapter').src);
-    url.searchParams.set('retry',Date.now());
-    script.src=url.href;
-    const timer=setTimeout(reject,15000);
-    script.onload=()=>{clearTimeout(timer);resolve()};
-    script.onerror=()=>{clearTimeout(timer);reject()};
-    document.head.append(script);
-  });
-}
-
 function teardownSubs(){
   ops?.reset();
   toolsUI?.reset();
   plannerUI?.reset();
   workspace?.reset();
-  boardSession=null;archiveLimit=25;archiveFilter='';pic='';
-  previousScope='';blockedOnly=dueOnly=false;stageFilter='';layout=null;boardMarkup=null;
-  setSprintView('board',false);boardLeft=0;$('ticketGrid').scrollLeft=0;
-  $('stageFilter').replaceChildren();
-  $('dueCount').textContent='';$('blockedOnly').textContent='Blocked';$('myTickets').textContent='Mine';
+  boardController.reset();
   $('ownerQuery').value='';showBreakdown=false;
-  $('boardMessage').textContent=$('activeCount').textContent=$('filterSummary').firstElementChild.textContent='';
+  $('boardMessage').textContent='';
   toggleTools('Filters',false);toggleTools('More',false);
   stopArchive();stopDelayed();
   $('archivePanel').open=false;
@@ -2274,14 +1514,15 @@ function teardownSubs(){
   $('memberForm').reset();$('memberHistory').textContent='';
   editLog=editT=null;
   applyRoster({version:0,entries:{}});
-  $('tdlg').close();$('tform').reset();editT=null;dragId=null;
+  ticketEditor.reset();
   $('findTicket').value='';
   $('logOptions').setAttribute('aria-expanded','false');
-  $('matchCount').textContent='';matchIndex=-1;findOrigin=null;
+  $('matchCount').textContent='';
   grants=null;resetComposer();openForm(!!splitLog?.matches);
   $('archiveSearch').value='';
   $('archiveCount').textContent='';
-  for(const id of ['ticketGrid','ticketRead','boardReport','mobilePerson','closedList','closedSum','logList','logSum','drillBox','reqList','pgrid'])$(id).replaceChildren();
+  renderEntries(null);
+  for(const id of ['ticketRead','boardReport','mobilePerson','closedList','closedSum','reqList','pgrid'])$(id).replaceChildren();
   tip.hidden=true;drill=null;pulseOrigin=null;DR=[];
   tickets=[];logs=[];syncDuplicate();canBoard=null;canLog=null;boardReady=false;logReady=false;
 }
@@ -2346,91 +1587,37 @@ function renderAccess(b){
     });
     return;
   }
-  const states={
-    verify:['Verify your email','Send a verification link, open it in your inbox, then return here to continue.'],
-    pending:['Request pending','You’ll get access here as soon as your request is approved.'],
-    denied:['Access denied','Contact the reviewer if you need this decision reconsidered.'],
-    error:['Could not check access','Check your connection and try again.'],
-    approved:['No tabs available','Open the full app to use your approved tabs.'],
-    viewer:['Board access only','Your role gives you access to the sprint board.'],
-    editor:['Board access only','Your role gives you access to the sprint board.'],
-    new:['Request access','The reviewer will choose which tabs you can use.']
-  };
-  const [title,description]=states[accessStatus]||states.error;
-  b.innerHTML=`<div class="bhead" role="status"><b>${title}</b><span>${description}</span></div>
-    <p class="muted" style="overflow-wrap:anywhere">Signed in as ${esc(authEmail)}</p>
-    <div class="authacts">
-      ${accessStatus==='new'?'<button class="btn pri" data-action="request">Request access</button>':''}
-      ${accessStatus==='verify'?'<button class="btn pri" data-action="send">Send verification email</button><button class="btn" data-action="refresh">I’ve verified my email</button>':''}
-      ${accessStatus==='error'?'<button class="btn" data-action="retry">Try again</button>':''}
-    </div>`;
 }
 
-function startSession(user){
-  stopAccess?.();stopQueue?.();teardownSubs();
-  reviewQueue=null;accessStatus='';
-  authState=user?'signed_in':'signed_out';
-  authEmail=user?.email||'';
-  authError='';authInfo='';
-  if(!user){render();return}
-  if(!user.emailVerified){accessStatus='verify';render();return}
-  render();
-  const fail=()=>{
-    stopQueue?.();stopAccess?.();teardownSubs();reviewQueue=null;accessStatus='error';window.MarvelDiagnostics?.record('listener');render();
-  };
-  stopAccess=db.watchAccess(user,request=>{
-    stopQueue?.();teardownSubs();reviewQueue=null;
-    if(request){
-      accessStatus=request.email===authEmail.toLowerCase()?request.status:'denied';
-      grants=accessStatus==='denied'?null:accessFor(request);
-      if(grants){linkedMember=request.memberId||null;subscribeCollections()}
-      else{boardReady=logReady=true;render()}
-      return;
+const session=createSession({
+  reset(){teardownSubs();reviewQueue=null},
+  record:kind=>window.MarvelDiagnostics?.record(kind),
+  change(state){
+    const updatingQueue=reviewQueue!==null&&state.queue!==null;
+    authState=state.phase;
+    authEmail=state.email;
+    accessStatus=state.access;
+    grants=state.grants;
+    linkedMember=state.memberId;
+    reviewQueue=state.queue;
+    if(grants){
+      if(!updatingQueue)subscribeCollections();
+      if(reviewQueue)route();
+    }else{
+      if(accessStatus)boardReady=logReady=true;
+      render();
     }
-    // The reviewer has no request document. Only their Google login can list requests.
-    accessStatus='new';
-    stopQueue=db.watchQueue(records=>{
-      const first=!reviewQueue;
-      const previous=new Map((reviewQueue||[]).map(r=>[r.uid,r]));
-      reviewQueue=records.map(r=>{
-        const old=previous.get(r.uid);
-        return old&&old.updatedAt?.isEqual?.(r.updatedAt)&&old.status===r.status?old:r;
-      })
-        .sort((a,b)=>Number(b.status==='pending')-Number(a.status==='pending')||a.email.localeCompare(b.email));
-      if(first){
-        grants=presets.Internal;accessStatus='approved';
-        subscribeCollections();
-      }
-      route();
-    },err=>{
-      if(!reviewQueue&&window.FirebaseDb.isPermissionDenied(err)){stopQueue?.();boardReady=logReady=true;render()}
-      else fail();
-    });
-    render();
-  },fail);
-}
+  }
+});
 
 $('band').addEventListener('click',async e=>{
   const btn=e.target.closest('button[data-action]');
   if(!btn)return;
-  const user=auth.currentUser();
   const action=btn.dataset.action;
   const row=btn.closest('.access-row');
   const buttons=(row||btn.parentElement).querySelectorAll('button');
   buttons.forEach(b=>b.disabled=true);
   try{
-    if(action==='retry')startSession(user);
-    if(action==='send'){
-      await auth.sendVerification();
-      toast('Verification email sent. Check your inbox.');
-    }
-    if(action==='refresh'){
-      const refreshed=await auth.refreshVerification();
-      if(user.uid!==auth.currentUser()?.uid)return;
-      if(refreshed.emailVerified)startSession(refreshed);
-      else toast('Open the verification link first, then try again.');
-    }
-    if(action==='request')await db.requestAccess();
     if(row){
       const value=name=>row.querySelector(`[name=${name}]`).value;
       const permissions={board:value('board'),unplanned:value('unplanned'),pulse:value('pulse')==='view'};
@@ -2568,20 +1755,7 @@ async function completeLogs(){
 
 function subscribeWork(){
   if(MODE!=='internal'&&grants.board!=='none'){
-    const session=boardSession={};
-    unsubs.push(db.watchTickets(archiveStages,false,null,rows=>{
-      if(session!==boardSession)return;
-      canBoard=true;boardReady=true;
-      tickets=rows.map(ticketRow);
-      route();
-    },()=>{
-      if(session!==boardSession)return;
-      boardSession=null;
-      tickets=[];canBoard=false;boardReady=true;
-      stopArchive();stopDelayed();resetSprint();
-      accessStatus='error';window.MarvelDiagnostics?.record('listener');
-      route();
-    }));
+    unsubs.push(boardSession.subscribe(db));
   }else{
     canBoard=false;boardReady=true;
   }
@@ -2594,51 +1768,6 @@ function subscribeWork(){
   route();
 }
 
-$('band').addEventListener('submit',async e=>{
-  if(e.target.id!=='authForm')return;
-  e.preventDefault();
-  const emailEl=$('auth_email'),passEl=$('auth_pass'),btn=e.submitter||$('authSubmitBtn');
-  const create=btn.id==='authCreateBtn';
-  authEmail=emailEl.value.trim();
-  authError='';authInfo='';
-  btn.disabled=true;btn.textContent=create?'Creating account…':'Signing in…';
-  try{
-    await auth.signIn(authEmail,passEl.value,create);
-  }catch(err){
-    authError=err?.message||'Sign-in failed.';
-    render();
-  }
-});
-$('band').addEventListener('click',async e=>{
-  if(e.target.closest('#googleSignInBtn')){
-    const btn=$('googleSignInBtn');
-    authError='';authInfo='';
-    btn.disabled=true;btn.textContent='Signing in…';
-    try{
-      await auth.signInWithGoogle();
-    }catch(err){
-      authError=err?.message||'Google sign-in failed.';
-      render();
-    }
-    return;
-  }
-  if(!e.target.closest('#authResetBtn'))return;
-  const emailEl=$('auth_email');
-  if(!emailEl?.reportValidity())return;
-  const button=$('authResetBtn');
-  if(button.disabled)return;
-  button.disabled=true;
-  authEmail=emailEl.value.trim();
-  authError='';authInfo='';
-  try{
-    await auth.sendPasswordReset(authEmail);
-  }catch(err){
-    if(err.code!=='auth/user-not-found')authError='Could not request a reset. Check the address or try again later.';
-  }
-  if(authState!=='signed_out')return;
-  if(!authError)authInfo='If this address uses a password, check your inbox and spam folder for a reset link. For a Google account, use Sign in with Google.';
-  render();
-});
 $('signOutBtn').addEventListener('click',()=>{
   if(auth)auth.signOut().catch(()=>{});
 });
@@ -2647,29 +1776,18 @@ async function boot(){
   {const rg=LS.get('range',null);if(rg&&typeof rg==='object'){rPreset=rg.p||'week';rFrom=rg.f||'';rTo=rg.t||''}}
   devOnly=LS.get('devOnly',false);
   resetComposer();openForm(!!splitLog?.matches);
-  if(!isConfigured()){
-    authState='unconfigured';
-    render();
-    return;
-  }
   authState='loading';
   render();
-  const create=()=>window.FirebaseDb?.createFirebaseAdapter?.(window.firebase,CFG.firebaseConfig);
   try{
-    let adapter=create();
-    if(!adapter?.db?.restoreActivity||!adapter?.db?.setLeave||!adapter?.db?.watchTickets){
-      await loadFreshAdapter();
-      adapter=create();
-    }
-    if(!adapter?.db?.restoreActivity||!adapter?.db?.setLeave||!adapter?.db?.watchTickets)throw new Error('Incompatible Firebase adapter');
+    const adapter=initializeFirebase(window,CFG.firebaseConfig);
+    if(!adapter){authState='unconfigured';render();return}
     auth=adapter.auth;
     db=adapter.db;
+    session.connect(adapter);
   }catch{
     authState='adapter_error';window.MarvelDiagnostics?.record('access');
     render();
-    return;
   }
-  auth.onAuthStateChanged(startSession);
 }
 // Use the same permission checks, routes and save buttons as pointer input.
 const shortcutDialog=$('shortcutDialog'),keyToggle=$('singleKeys');
@@ -2784,19 +1902,30 @@ function useShortcut(e){
     });
   }
 }
-const plannerUI=window.SprintPlanner?.mount({
-  $,esc,today,shift,isWork,H,capacity,holidayNote,longQ,ticketRow,
+const plannerUI=mountPlanner({
+  renderRows,esc,today,shift,isWork,H,capacity,holidayNote,longQ,ticketRow,
   state:()=>({board:canBoard,edit:canEditBoard(),canLog,logReady,tickets,db})
 });
-const toolsUI=window.MarvelProductivity?.({
+const composer=createComposer({
+ get editLog(){return editLog},set editLog(value){editLog=value},get view(){return view},
+ uid:()=>auth?.currentUser()?.uid,db:()=>db,tools:()=>toolsUI,
+ defaultOwner:()=>logDefault(auth?.currentUser()),moreHistory:()=>!!dateSession&&!dateSession.done&&rPreset!=='all',
+ suggestionRows,person,canEditLog,longQ,handlerChoices,DAY,H,pad,fd,today,toast,esc,digits,offerUndo,saveError,retainOffline,LS
+});
+const {description,closeMatches,showMatches,syncDuplicate,resetComposer,splitLog,openForm,getMin,editEntry,leaveEdit}=composer;
+const logList=createLogList({
+  state:()=>({ready:canLog&&logReady,editable:canEditLog(),view,logs,editing:editLog?.id,scope:dateSession}),
+  range:()=>({from:rFrom,to:rTo,drill,excluded:longQ}),clearDrill:()=>{drill=null},
+  composer,db:()=>db,offerUndo,saveError,suggestionRows,today,hours:H,dateLabel:fd,color:tc,link:RM
+});
+const {renderLog,clearFilters,filteredLogs}=logList;
+const workOptions={
   $,esc,LS,today,openT,openForm,getMin,offerUndo,person,ARCH,toast,
   state:()=>({uid:auth?.currentUser()?.uid,project:CFG.firebaseConfig?.projectId,db,
     view,board:canBoard,log:canEditLog(),ticket:canEditBoard(),editLog,editT,tickets,people:PEOPLE}),
   restored:kind=>{
     if(kind==='log'){
-      draftChanged=hasEntryDetails=true;
-      minRead();syncDuplicate();formErr([]);openForm(true);
-      $('more').open=true;
+      composer.restored();
     }else $('kWrap').hidden=!$('t_blocked').checked;
   },
   discard:kind=>{
@@ -2804,7 +1933,17 @@ const toolsUI=window.MarvelProductivity?.({
     else if(editLog)leaveEdit(editLog.id);
     else resetComposer();
   }
-});
+};
+const bulkUI=window.MarvelProductivity?.(workOptions);
+const drafts=createDrafts(workOptions);
+const timer=createTimer({...workOptions,drafts,render:renderTimer});
+const toolsUI={
+ quick:id=>bulkUI?.quick(id),save:drafts.save,clear:drafts.clear,capture:drafts.capture,
+ bind(kind){drafts.bind(kind);if(kind==='log')timer.drawClock()},
+ drawClock:timer.drawClock,
+ sync(){bulkUI?.sync();drafts.sync();timer.sync()},
+ reset(){bulkUI?.reset();drafts.reset();timer.reset()}
+};
 const workspace=window.MarvelWorkspace?.({
   state:()=>({db,view,canBoard,canLog,logReady,reviewer:!!reviewQueue,people:PEOPLE,tickets,
     stages:[...SK,...ARCH],user:auth?.currentUser(),linkedMember,editT,logs,windowKey:dateSession?.window?.key}),
@@ -2825,10 +1964,10 @@ const ops=window.MarvelOperations?.({
     me:canBoard&&auth?.currentUser()?(linkedMember||PEOPLE.find(p=>p.n===mineName())?.id):null}),
   norm,workdaysFrom,prepareWorkbook,selectedLogs:filteredLogs,
   onLimitChange:renderBoard,
-  filters:()=>({pic,stageFilter,devOnly,blockedOnly,dueOnly}),
+  filters:boardController.filters,
   apply:v=>{
     if(!canBoard)return;
-    resetBoardFilters();pic=v.pic;stageFilter=v.stageFilter;devOnly=!!v.devOnly;blockedOnly=!!v.blockedOnly;dueOnly=!blockedOnly&&!!v.dueOnly;
+    boardController.apply(v);
     setSprintView('board');location.hash='board';renderBoard();
   }
 });

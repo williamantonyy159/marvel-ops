@@ -32,8 +32,13 @@
     async planningInputs(){return {logs:rows,leave:[]}},
     async readSprint(){return [{ticket:'1',estimate:120,actual:null}]},
 
-    watchAccess(user,next){pulseTest.access++;next(null);return noop},
-    watchQueue(next){pulseTest.queue++;next([]);return noop},
+    watchAccess(user,next){
+      pulseTest.access++;
+      window.testAccess=next;
+      next(user.uid==='synthetic'?null:{email:user.email,status:'pending'});
+      return noop
+    },
+    watchQueue(next){pulseTest.queue++;window.testQueue=next;next([]);return noop},
     watchMembers(next){next({version:0,entries:{}});return noop},
     watchTickets(stages,closed,limit,next){
       if(!closed)window.testLateStage=enabled=>{
@@ -56,5 +61,22 @@
   };
   window.MARVEL_OPS_CONFIG={firebaseConfig:{apiKey:'test',projectId:'demo'}};
   window.firebase={};
-  window.FirebaseDb.createFirebaseAdapter=()=>({auth:{currentUser:()=>account,onAuthStateChanged:fn=>{window.testEndSession=()=>{account=null;fn(null)};fn(account)}},db});
+  let notify;
+  const auth={
+    currentUser:()=>account,
+    onAuthStateChanged(fn){
+      notify=fn;
+      window.testEndSession=()=>{account=null;fn(null)};
+      fn(account);
+      return noop;
+    },
+    async signIn(email,password,create){
+      if(!create||password!=='synthetic')throw new Error('Wrong action');
+      account={uid:'guest',email,emailVerified:false};
+      notify(account);
+    },
+    async sendPasswordReset(){throw Object.assign(new Error(),{code:'auth/user-not-found'})},
+    async refreshVerification(){account.emailVerified=true;return account}
+  };
+  window.FirebaseDb={createFirebaseAdapter:()=>({auth,db})};
 })();

@@ -77,7 +77,6 @@ async function run(){
   w.localStorage.setItem('mops.range',JSON.stringify({p:'custom',f:'2025-02-01',t:'2025-02-02'}));
   w.eval(read('workspace.js'));
   w.eval(require('node:fs').readFileSync(__dirname+'/../productivity.js','utf8'));
-  w.eval(require('node:fs').readFileSync(__dirname+'/../planner.js','utf8'));
   require('./load-app.cjs')(w);
   await testDailyViews();
   await testApprovals();
@@ -326,6 +325,26 @@ async function testProductivity(){
   assert.equal(el('elapsed').textContent,'00:00:00');
   assert.ok(!Object.values(w.localStorage).some(v=>v.includes('Expiring draft')));
   console.log('PASS: draft expiration and partial minute rounding');
+  el('openLog').click();
+  type('l_desc','Submitted version');
+  el('l_by_Rani').click();
+  el('l_type_0').click();
+  el('l_min_30').click();
+  const original=db.doc;
+  let complete;
+  db.doc=()=>({set:()=>new Promise(resolve=>{complete=resolve})});
+  el('logf').requestSubmit();
+  type('l_desc','Edited during save');
+  complete();
+  await wait();
+  assert.equal(el('l_desc').value,'Edited during save');
+  assert.match(el('logDraft').textContent,/Newer edits/);
+  login('edit','edit');
+  el('resumeLog').click();
+  assert.equal(el('l_desc').value,'Edited during save');
+  db.doc=original;
+  click('#logDraft [data-discard]');
+  console.log('PASS: a completed write preserves newer edits and their recovery data');
   console.log('PASS: visible selection, cancellation, revision errors, partial success, undo and permissions');
 }
 
@@ -381,6 +400,11 @@ async function testPlanner(){
   assert.equal(items[0].estimate,510);
   assert.equal(items[0].actual,540);
   assert.equal(el('planSelect').value,'test');
+  items=[{...items[0],estimate:600}];
+  el('planReload').click();
+  await wait();
+  assert.equal(one('[data-hours=estimate]').value,'10','refresh replaces the previous input');
+  assert.equal(one('[data-variance]').textContent,'-1h');
   db.saveSprint=async()=>{throw {code:'edit-conflict'}};
   fill(el('planName'),'Unsaved');
   el('planSave').click();
@@ -442,6 +466,31 @@ async function testDailyViews(){
   assert.equal(cards().length,3);
   el('layoutSwitch').click();
   assert.ok(cards()[0].draggable);
+  const writes=[];
+  db.doc=path=>({update:async(data,revision)=>{writes.push({path,data,revision})}});
+  const drag=()=>{
+    const event=new w.Event('dragstart',{bubbles:true});
+    event.dataTransfer={setData(){}};
+    one('.card[data-id="1"]').dispatchEvent(event);
+  };
+  const drop=()=>one('.col[data-s="UAT"]').dispatchEvent(new w.Event('drop',{bubbles:true,cancelable:true}));
+  drag();
+  refreshBoard(tickets.slice(0,3).map(t=>({...t,revision:'new'})));
+  drop();
+  assert.equal(writes.length,0,'a changed revision invalidates a drag');
+  drag();
+  drop();
+  await wait();
+  assert.deepEqual(writes.map(w=>[w.path,w.data.status,w.revision]),[['tickets/1','UAT','new']]);
+  delete db.doc;
+  refreshBoard(tickets.slice(0,3));
+  click('.card[data-id="1"]');
+  el('tDel').click();
+  assert.equal(el('tDel').dataset.armed,'1');
+  el('tCancel').click();
+  click('.card[data-id="2"]');
+  assert.notEqual(el('tDel').dataset.armed,'1','delete confirmation belongs to one ticket');
+  el('tCancel').click();
   el('nextMatch').click();
   const match=one('.found').dataset.id;
   grid.scrollLeft=343;
@@ -493,13 +542,24 @@ async function testDailyViews(){
 }
 async function testApprovals(){
   const watch=db.watchQueue;
-  db.watchQueue=fn=>{fn([{uid:'demo',email:'demo@example.test',status:'pending'}]);return ()=>{}};
+  let refreshQueue;
+  db.watchQueue=fn=>{
+    refreshQueue=()=>fn([{uid:'demo',email:'demo@example.test',status:'pending',
+      updatedAt:{isEqual:other=>other?.version===1,version:1}}]);
+    refreshQueue();
+    return ()=>{};
+  };
   const calls=[];
   db.reviewAccess=async(...args)=>calls.push(args);
   w.history.replaceState(null,'','/#access');
   login('edit','edit',true);
   const approve=one('[data-action=approve]');
   assert.match(one('.accessGroup').textContent,/Awaiting review/);
+  const board=one('.access-row [name=board]');
+  board.value='edit';
+  refreshQueue();
+  assert.equal(one('.access-row [name=board]').value,'edit');
+  board.value='view';
   let prompt;
   w.confirm=text=>{prompt=text;return false};
   approve.click();

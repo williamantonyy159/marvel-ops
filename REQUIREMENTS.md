@@ -7,7 +7,7 @@ This document defines the requirements and architecture for migrating Marvel ops
 The team wants a zero-cost static web app hosted on GitHub Pages that tracks outsourced sprint tickets, logs internal unplanned work, and displays Pulse analytics. The current layout, visual design, interactions, and business rules in `index.html` stay intact.
 
 The migration includes five deliverables:
-1. Replace `sheetsDb.js` with a Firebase Firestore and Firebase Authentication adapter in `firebaseDb.js`.
+1. Replace `sheetsDb.js` with a Firebase Firestore and Firebase Authentication adapter in `src/infrastructure/firebase/firebaseDb.mts`.
 2. Enforce role-based access in `firestore.rules` for each tab as described below.
 3. Add client-side Excel (`.xlsx`) export to both **Unplanned work** and **Sprint board**, keeping the existing **Copy for Sheets** buttons.
 4. Provide a one-time migration script to import `data/tickets.json` (32 documents) and `data/unplanned.json` (238 documents) into Firestore.
@@ -101,20 +101,20 @@ The document ID uses the existing import ID (`rb44566`) or a generated base-36 I
 
 Two implementation shapes were evaluated:
 1. **Direct Firebase calls inside `index.html`.** Replaces every `db.collection` and `db.doc` call in `index.html` with Firestore SDK functions. This couples UI handlers to SDK imports and makes isolated testing harder.
-2. **Adapter and exporter modules (selected).** Keeps `index.html` wired to the existing `db` contract (`collection().onSnapshot()` and `doc().set`, `update`, and `delete`), puts Firestore and Auth in `firebaseDb.js`, and puts Excel generation in `exporter.js`.
+2. **Adapter and exporter modules (selected).** Keeps `index.html` wired to the existing `db` contract (`collection().onSnapshot()` and `doc().set`, `update`, and `delete`), puts Firestore and Auth in `src/infrastructure/firebase/firebaseDb.mts`, and puts Excel generation in `exporter.js`.
 
 The selected layout uses nine files:
 
 | File | Responsibility |
 | --- | --- |
 | `index.html` | UI, styling, routing, board logic, unplanned log, and Pulse charts |
-| `firebaseDb.js` | Firebase Auth wrapper and Firestore adapter exposing `collection().onSnapshot()` and `doc().set`, `update`, and `delete` |
+| `src/infrastructure/firebase/firebaseDb.mts` | Firebase Auth wrapper and Firestore adapter exposing `collection().onSnapshot()` and `doc().set`, `update`, and `delete` |
 | `exporter.js` | Pure functions that build `.xlsx` workbooks for Sprint board and Unplanned work, plus a browser download helper |
 | `config.example.js` | Template holding `firebaseConfig`, optional `mode`, and `boardUrl` |
 | `config.js` | Deployed Firebase web config containing non-secret client identifiers |
 | `firestore.rules` | Enforces team permissions, sprint board roles and access request review |
 | `scripts/import_firestore.mjs` | One-time importer for `data/tickets.json` and `data/unplanned.json` |
-| `scripts/test_app.mjs` | Automated tests for `firebaseDb.js` and `exporter.js` |
+| `scripts/test_app.mjs` | Automated tests for `src/infrastructure/firebase/firebaseDb.mts` and `exporter.js` |
 | `SETUP.md` | Step-by-step Firebase setup, rule deployment, data import, and GitHub Pages guide |
 
 The migration deletes `sheetsDb.js` and `scripts/import_sheets.py` so only one database path exists in the repository.
@@ -181,7 +181,7 @@ The workbook contains two tabs:
 ## Acceptance criteria and verification plan
 
 1. **Automated unit tests (`node scripts/test_app.mjs`).**
-   - Verify `firebaseDb.js` runs `set`, `update`, and `delete`, stamps `updatedAt`, normalizes `LEGACY` ticket stages, and reports `permission-denied` without unhandled rejections.
+   - Verify `src/infrastructure/firebase/firebaseDb.mts` runs `set`, `update`, and `delete`, stamps `updatedAt`, normalizes `LEGACY` ticket stages, and reports `permission-denied` without unhandled rejections.
    - Verify `exporter.js` generates valid `.xlsx` buffers from all 32 tickets in `data/tickets.json` and all 238 entries in `data/unplanned.json`.
    - Assert exact tab names, row counts, numeric cell types (`minutes`, `hours`, `sp`), boolean cell types (`urgent`, `blocked`), Redmine hyperlink targets, summary totals matching `capBar()`, and explicit string typing for text starting with `=`.
 2. **Static checks.**

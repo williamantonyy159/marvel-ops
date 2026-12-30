@@ -1,6 +1,6 @@
 # Marvel ops setup and deployment guide
 
-Marvel ops is a static web app backed by Firebase Authentication and Cloud Firestore on the free Spark plan. It runs on GitHub Pages with no build step and no backend server.
+Marvel ops is a static web app backed by Firebase Authentication and Cloud Firestore on the free Spark plan. Vite builds the React and TypeScript frontend for GitHub Pages. No backend server is required.
 
 ## 1. Create the Firebase project
 
@@ -85,11 +85,14 @@ Expected output confirms `tickets=32, unplanned=238`.
 
 ## 6. Test locally on localhost
 
-Serve the project directory over HTTP (do not open `index.html` over `file://`):
+Use Node 24 and the locked dependencies. The Vite development server compiles React and TypeScript. For an isolated check without a real Firebase account, run `npm test` followed by `npm run test:browser`. The browser suite substitutes a synthetic adapter.
 
 ```powershell
-python -m http.server 5173
+npm ci --ignore-scripts
+npm run dev
 ```
+
+The development server uses the configured Firebase project. Use a test project for write checks. Run `npm run build` for strict type checking and a production build in `dist/`. Run `npm run preview` to serve that build.
 
 Open `http://localhost:5173` and verify these checks:
 1. Sign in with an internal account (`team1@example.test`). Confirm **Sprint board**, **Unplanned work**, and **Pulse** all appear and show live counts in the header.
@@ -99,23 +102,9 @@ Open `http://localhost:5173` and verify these checks:
 
 ## 7. Deploy to GitHub Pages
 
-1. Create a GitHub repository (for example, `marvel-ops`).
-2. Commit and push the runtime files:
-   - `index.html`, `app.js`, `operations.js`, `operations-core.js`, `diagnostics.js`, `reads.js` and `reports.js`
-   - `daily.css` and `favicon.svg`
-   - `workspace.js` and `workspace.css`
-   - `productivity.js` and `productivity.css`
-   - `planner.js` and `planner.css`
-   - `sprint.js` and `holidays.js`
-   - `firebaseDb.js`
-   - `exporter.js`
-   - `config.js`
-   - `config.example.js`
-   - `vendor/xlsx.full.min.js`
-   - `firestore.rules`
-   - `SETUP.md`
-   Leave `data/`, `sheets-import/`, and `legacy/` out of a public repository so exported operational snapshots are not publicly readable in git.
-3. Choose **Settings → Pages → GitHub Actions**. Include the workflow files, test scripts and npm manifests in the repository. Only files listed by `scripts/package_site.mjs` are packaged for public deployment.
+1. Commit the frontend source, public client configuration, npm manifests, Vite and TypeScript configuration, test scripts and workflows. Keep private snapshots, service accounts and backups out of Git.
+2. Test the candidate on an `engineering/` branch. The regression job runs `npm test`, which first compiles the React entry, then tests the packaged output. Vite bundles the components and styles with relative asset URLs and includes only the additional runtime files listed in `vite.config.mts`.
+3. Before merging this migration into `main`, select **Settings → Pages → GitHub Actions**. Branch publishing serves the source HTML and cannot compile TSX. The existing deploy job publishes the tested output through `scripts/package_site.mjs`. Never publish the repository root as the Vite site.
 4. Confirm `<your-github-username>.github.io` is listed in Firebase Authentication under **Settings** and **Authorized domains**.
 5. Share the GitHub Pages URL with the team. Verify each account sees only its assigned tabs.
 
@@ -189,7 +178,7 @@ With the Firestore emulator on 127.0.0.1 port 8181, run `node scripts/test_range
 
 ## Pulse ticket history index
 
-Release `index.html`, `firebaseDb.js` and `sprint.js` together. Check **Firestore Database → Indexes → Composite** in the target Firebase project. If absent, create a collection-scope index for `activity` with `kind` ascending followed by `at` descending. Wait for Enabled. No data migration or rule changes are required.
+Release the complete Vite build together. The Firebase adapter is bundled into the application entry. Check **Firestore Database → Indexes → Composite** in the target Firebase project. If absent, create a collection-scope index for `activity` with `kind` ascending followed by `at` descending. Wait for Enabled. No data migration or rule changes are required.
 
 The first report reads all ticket events. Subsequent refreshes use the latest server timestamp inclusively, deduplicating by event ID. The checkpoint advances after all pages arrive. If the composite index is building, a failed precondition on page one retries without the kind filter and keeps the time boundary. Checkpoints live only in the current authorized session. Reload after any out-of-band database restore or historical backfill.
 
@@ -197,7 +186,7 @@ As a reviewer, compare deliveries and cycle times for the same dates before and 
 
 ## Shared sprint plans
 
-Deploy the sprint-aware backup and restore scripts and verify the new Firestore rules before enabling the planner. Publish `index.html`, `planner.js`, `planner.css` and `firebaseDb.js` together. No existing ticket or work log migration is required. The original board remains usable if the planner cannot read the new collections.
+Deploy the sprint-aware backup and restore scripts and verify the new Firestore rules before enabling the planner. Publish the complete Vite build including the planner. No existing ticket or work log migration is required. The original board remains usable if the planner cannot read the new collections.
 
 - `sprints/{id}` stores the sprint name, goal, dates, version and server timestamp. `sprintItems/{sprintId}_{ticketId}` stores a ticket reference, estimated minutes and nullable actual minutes. Each save checks the prior version and advances it atomically with scope changes.
 - Board viewers and editors can read both collections. Editors can change plans and remove commitments. Removing a commitment removes its sprint-specific hours. These documents use version checks and backups, separate from ticket Activity and Undo. No additional work log or leave permissions are granted.
@@ -207,7 +196,7 @@ Deploy the sprint-aware backup and restore scripts and verify the new Firestore 
 
 Run `npm ci --ignore-scripts`, `npm test`, `npm run test:engineering` and `npm run test:browser`. The browser test uses Chrome or Chromium. Set CHROME_PATH for a different executable location. Run the emulator with `bash scripts/test_emulator.sh /path/to/cloud-firestore-emulator-v1.23.0.jar`. The script verifies the artifact checksum.
 
-Push a candidate to an engineering/ branch to exercise all checks before advancing main. On main the regression workflow verifies the current head and uploads the tested static files. The deploy job reads the existing Pages source. In legacy mode it verifies the published revision. Changing the source remains a manual decision. In legacy mode direct main pushes can publish before tests finish. The gate is enforced only with the Actions source. The visual preview requires integration with app.js and the packaging list before any future release.
+After switching Pages to GitHub Actions, the regression workflow verifies that the tested commit is still the head of main before publishing it. Check the Pages job and the deployed-site browser tests after each release.
 
 The production browser check runs after a successful release workflow and every six hours. It loads deployed static assets, substitutes sample accounts and records, and blocks external service calls. Check Actions for failures and boot/paint samples. It does not test live authentication, Firestore or individual sessions. To inspect an affected tab, use `MarvelDiagnostics.snapshot()` in its console. The last 50 events live in memory and are discarded on reload. They record categories and timings only. There is no third-party telemetry or change to device notification settings.
 

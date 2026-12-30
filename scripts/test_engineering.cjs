@@ -75,7 +75,7 @@ test('Usage aggregates paged counters and never assumes missing rates or samples
 });
 
 test('Missing composite indexes preserve recent-first windows and detach fallback listeners',()=>{
-  const {createFirebaseAdapter}=require('../firebaseDb.js');
+  const {createFirebaseAdapter}=require('../src/infrastructure/firebase/firebaseDb.mts');
   let fail,receive,stopped=false;
   const ordered={limit(n){assert.equal(n,3);return this},onSnapshot(opts,cb,err){fail=err;return ()=>{}}};
   const q={where(field,op,id){assert.deepEqual([field,op,id],['mention','==','Rani']);return this},
